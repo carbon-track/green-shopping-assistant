@@ -97,6 +97,17 @@ export const PROVISIONAL_PAPER_PROFILE: ScoringProfile = {
   thresholds: { A: 80, B: 60, C: 40, D: 20 },
 };
 
+/** Formal rule. Rationale, sources and worked examples: algorithm_log.md. */
+export const PAPER_PROFILE_V1: ScoringProfile = {
+  id: 'copy-paper-materials-packaging',
+  name: 'Copy Paper Materials & Packaging Rating',
+  version: '1.0.0',
+  provisional: false,
+  fiberWeight: 0.9,
+  packagingWeight: 0.1,
+  thresholds: { A: 90, B: 45, C: 27, D: 11 },
+};
+
 const DAY_MS = 24 * 60 * 60 * 1_000;
 const GRADES = ['A', 'B', 'C', 'D', 'E'] as const;
 const UNKNOWN_RANGE: Interval = { min: 0, max: 100 };

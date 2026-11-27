@@ -4,6 +4,7 @@ import { normalizeAsin, parseAmazonProductUrl } from '../src/shared/amazon';
 import { AMAZON_US, COPY_PAPER, type AnalysisRequest } from '../src/shared/contracts';
 import {
   analyze,
+  PAPER_PROFILE_V1,
   PROVISIONAL_PAPER_PROFILE,
   type EvidenceRecord,
   type ListingRecord,
@@ -182,4 +183,26 @@ test('distinguishes unidentified URLs, unsupported categories, and same-spec ref
   assert.equal(unsupported.recommendations.length, 0);
   assert.equal(insufficient.recommendations[0]?.comparison, 'reference');
   assert.deepEqual(insufficient.recommendations.map(({ product }) => product.asin), [fallback.asin]);
+});
+
+test('rule 1.0.0 grades follow the recycled-fiber anchors in algorithm_log.md', () => {
+  const grade = (pcr: number, packaging: number | null) => analyze({
+    request: { asin: PRODUCT_ASIN, marketplace: AMAZON_US, surface: 'web' },
+    now: NOW,
+    profile: PAPER_PROFILE_V1,
+    records: [listing(PRODUCT_ASIN, { fiber: verified(pcr), packaging: packaging === null ? null : verified(packaging) })],
+  }).rating?.grade;
+  // Packaging alone never lifts virgin-fiber paper out of E.
+  assert.equal(grade(0, 100), 'E');
+  assert.equal(grade(10, null), 'E');
+  assert.equal(grade(10, 100), 'D');
+  assert.equal(grade(29, null), 'D');
+  // 30% post-consumer fiber is the EPA CPG and Green Seal GS-7 minimum.
+  assert.equal(grade(30, 0), 'C');
+  assert.equal(grade(30, null), 'C');
+  assert.equal(grade(40, 100), 'B');
+  assert.equal(grade(50, null), 'B');
+  assert.equal(grade(99, null), 'B');
+  assert.equal(grade(100, 0), 'A');
+  assert.equal(grade(100, null), 'A');
 });

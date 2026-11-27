@@ -4,7 +4,8 @@ import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { demoCatalog } from '../scripts/demo-catalog';
-import type { AnalysisResponse } from '../src/shared/contracts';
+import { ratedProducts, realCatalog } from '../scripts/real-catalog';
+import type { AnalysisResponse, ExamplesResponse } from '../src/shared/contracts';
 import type { CatalogImport } from '../src/worker/repository';
 import worker from '../src/worker/index';
 
@@ -200,4 +201,36 @@ test('analysis request validates expected media type, caps size and disallows ra
   assert.equal((await fetch(post('analyses', 'a'.repeat(4096)))).status, 413);
   assert.equal((await fetch(new Request(api('analyses'), { method: 'POST', body: '{}' }))).status, 415);
   assert.equal((await fetch(new Request(api('analyses')))).status, 405);
+});
+
+test('the reviewed real catalog publishes to production under rule 1.0.0 with the documented grades', async (t) => {
+  // Evidence was reviewed on 2026-11-26 and stays valid for 90 days.
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-11-27T12:00:00.000Z') });
+  const { fetch } = environment({ APP_ENV: 'production' });
+  assert.equal((await fetch(post('admin/catalog/import', realCatalog(), key))).status, 422);
+  assert.equal((await fetch(post('admin/catalog/import', realCatalog({ approved: true }), key))).status, 201);
+
+  const expected: Record<string, [string, number, number]> = {
+    B000J05ETS: ['E', 0, 10],
+    B00154Z0L4: ['C', 27, 37],
+    B009R5JB0E: ['C', 27, 37],
+    B079DH1YGT: ['C', 27, 37],
+    B00U0377LW: ['C', 27, 27],
+    B008HTG4AQ: ['C', 27, 37],
+    B000GLU6AW: ['A', 90, 100],
+    B009ZMP31K: ['A', 90, 100],
+  };
+  assert.deepEqual(ratedProducts().map(({ asin }) => asin).sort(), Object.keys(expected).sort());
+  for (const [asin, [grade, min, max]] of Object.entries(expected)) {
+    const result = await (await fetch(post('analyses', { marketplace: 'amazon-us', asin, surface: 'web' }))).json() as AnalysisResponse;
+    assert.equal(result.state, 'rated', asin);
+    assert.equal(result.rating?.grade, grade, asin);
+    assert.deepEqual(result.rating?.score, { min, max }, asin);
+    assert.equal(result.rating?.provisional, false);
+    assert.equal(result.product?.price, null);
+    assert.deepEqual(result.recommendations, []);
+  }
+  const examples = await (await fetch(new Request(api('examples')))).json() as ExamplesResponse;
+  assert.deepEqual(examples.methodology, { fiberWeight: 0.9, packagingWeight: 0.1 });
+  assert.equal(examples.examples.length, 3);
 });

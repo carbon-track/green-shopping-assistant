@@ -10,6 +10,10 @@
 4. 保留已提交的历史记录，纠错时说明原因。后续提交相关改动时一并包含对应日志。日志规则本身不触发提交、推送或 amend。验收数据和结论仍写在 `docs/acceptance/`，`task.md` 只链接，不复制。
 5. 如实区分配置草稿、已验证环境和已发布环境。只改了 `wrangler.jsonc`、迁移或 Secret 名称属于配置草稿；在本地或 staging 跑通属于已验证；执行 `pnpm deploy:staging`、`pnpm deploy:production` 或目录导入成功后才算已发布，并写明是哪个环境。只有用户要求时才记录工时、分支、提交 SHA 或 agent 身份。
 
+## 评分规则
+
+改权重、分档线或证据规则时，在 `src/worker/domain.ts` 发布新的规则版本号，不改已发布的版本，并在 `algorithm_log.md` 追加该版本的公式、依据和算例。
+
 ## 界面文案
 
 Avoid unnecessary secondary labels and descriptions. Let the layout do the explaining.

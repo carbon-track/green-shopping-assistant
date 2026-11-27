@@ -1,1 +1,26 @@
-# green-shopping-assistant
+# EcoPick
+
+EcoPick rates the materials and sales packaging of U.S. Letter copy paper sold on Amazon.com. The [website](https://ecopick.carbontrackapp.com) and a desktop Chrome extension use the same Worker API and reviewed D1 catalog.
+
+## Local development
+
+Use Node.js 24 and pnpm 11. In PowerShell:
+
+```powershell
+pnpm install --frozen-lockfile
+pnpm build
+if (-not (Test-Path .dev.vars)) { Copy-Item .dev.vars.example .dev.vars }
+pnpm exec wrangler d1 migrations apply DB --local
+pnpm dev
+```
+
+In another terminal, run `pnpm exec tsx scripts/seed-demo.ts http://localhost:8787`. Open the local site and use a demo example to see a scored item and an alternative. The demo catalog and quotes are synthetic. Run `pnpm typecheck` and `pnpm test` before publishing.
+
+The website build goes to `dist/web`. The unpacked Manifest V3 extension goes to `dist/extension`. Load that directory from `chrome://extensions` for development. The standard extension build targets the production API.
+
+## Catalog and release
+
+- [P0 specification](docs/spec.md) documents the data contract, research approval, and release gates. The request and response schemas are in [openapi.json](openapi.json).
+- The catalog importer publishes a full reviewed generation. It needs the current generation from `GET /api/v1/health`, a dedicated bearer secret, and provenance and authorization for each published product, evidence item, quote and link. Send quote updates as a new catalog generation. Keep approvals and original source records with the reviewed data.
+- For staging, apply D1 migrations with `pnpm exec wrangler d1 migrations apply DB --remote --env staging`. Deploy with `pnpm deploy:staging` and set the staging-only `ADMIN_API_KEY` Worker secret. The staging UI labels synthetic data. To seed it, set `ECOPICK_STAGING_ADMIN_API_KEY` in the process and run `pnpm exec tsx scripts/seed-demo.ts --staging <staging-workers.dev-url>`. When behind an HTTP proxy, run the seeder with Node's `--use-env-proxy` option on a version that supports it.
+- The production website uses the Custom Domain and a separate D1 database. Before publishing catalog data, confirm the research review, data permissions and acceptance results. Configure a production-only `ADMIN_API_KEY` and attach the approved generation through the authenticated importer. Enable official offers and the extension with separate release decisions. See [the spec](docs/spec.md#发布).

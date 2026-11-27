@@ -1,0 +1,351 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "EcoPick API",
+    "version": "1.0.0",
+    "description": "The pilot covers copy paper on Amazon.com. Environmental ratings use the profile and revision IDs in each result."
+  },
+  "servers": [
+    { "url": "https://ecopick.carbontrackapp.com" },
+    { "url": "http://localhost:8787", "description": "Local synthetic catalog" }
+  ],
+  "paths": {
+    "/api/v1/health": {
+      "get": {
+        "operationId": "getHealth",
+        "summary": "Check API and catalog readiness",
+        "responses": {
+          "200": { "description": "API is responding. catalogReady indicates whether analyses can run.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Health" } } } },
+          "503": { "$ref": "#/components/responses/Unavailable" }
+        }
+      }
+    },
+    "/api/v1/examples": {
+      "get": {
+        "operationId": "getExamples",
+        "summary": "Get approved web examples from the current catalog",
+        "responses": {
+          "200": { "description": "Examples in their catalog order and the weights of the active profile, if published.", "content": { "application/json": { "schema": { "type": "object", "required": ["examples", "methodology"], "properties": { "examples": { "type": "array", "maxItems": 8, "items": { "$ref": "#/components/schemas/Example" } }, "methodology": { "type": ["object", "null"], "required": ["fiberWeight", "packagingWeight"], "properties": { "fiberWeight": { "type": "number", "minimum": 0, "maximum": 1 }, "packagingWeight": { "type": "number", "minimum": 0, "maximum": 1 } } } } } } } },
+          "503": { "$ref": "#/components/responses/Unavailable" }
+        }
+      }
+    },
+    "/api/v1/analyses": {
+      "post": {
+        "operationId": "analyzeProduct",
+        "summary": "Get a copy paper rating and comparable products",
+        "description": "The website parses the pasted product URL locally and sends its marketplace and ASIN. The extension may send category and specification hints for the selected variant. Only audited catalog evidence can supply a rating.",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AnalysisRequest" } } } },
+        "responses": {
+          "200": { "description": "Result including a rated or unresolved product state", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AnalysisResponse" } } } },
+          "400": { "$ref": "#/components/responses/InvalidInput" },
+          "403": { "$ref": "#/components/responses/DisabledSurface" },
+          "413": { "$ref": "#/components/responses/TooLarge" },
+          "415": { "$ref": "#/components/responses/InvalidMediaType" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "503": { "$ref": "#/components/responses/Unavailable" }
+        }
+      }
+    },
+    "/api/v1/telemetry": {
+      "post": {
+        "operationId": "recordPilotMetric",
+        "summary": "Increment an aggregate pilot metric after opt-in",
+        "description": "Clients call this endpoint only after separate, explicit telemetry consent. The stored counter is keyed by UTC day, event, and surface.",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Telemetry" } } } },
+        "responses": {
+          "204": { "description": "Counter incremented" },
+          "400": { "$ref": "#/components/responses/InvalidInput" },
+          "403": { "$ref": "#/components/responses/DisabledSurface" },
+          "413": { "$ref": "#/components/responses/TooLarge" },
+          "415": { "$ref": "#/components/responses/InvalidMediaType" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "503": { "$ref": "#/components/responses/Unavailable" }
+        }
+      }
+    },
+    "/api/v1/admin/catalog/import": {
+      "post": {
+        "operationId": "importCatalog",
+        "summary": "Publish a complete reviewed catalog generation",
+        "description": "The operator submits the current generation from health, or null for an empty database. Repeating an active snapshot returns its generation. The source declaration and surface flags reflect completed human approval. Production requires an approved source, an approved rule, and auditable web-visible rated data.",
+        "security": [{ "adminKey": [] }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CatalogImport" } } } },
+        "responses": {
+          "200": { "description": "Identical generation already active", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Publication" } } } },
+          "201": { "description": "New active generation published atomically", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Publication" } } } },
+          "400": { "$ref": "#/components/responses/InvalidInput" },
+          "401": { "description": "Invalid admin bearer key", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } } } },
+          "404": { "description": "Admin endpoint unavailable", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } } } },
+          "409": { "description": "Catalog generation changed or the requested profile version is immutable", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } } } },
+          "413": { "$ref": "#/components/responses/TooLarge" },
+          "415": { "$ref": "#/components/responses/InvalidMediaType" },
+          "422": { "description": "Production publication gates failed", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } } } },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "503": { "$ref": "#/components/responses/Unavailable" }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": { "adminKey": { "type": "http", "scheme": "bearer" } },
+    "responses": {
+      "InvalidInput": { "description": "Invalid JSON body or unsupported fields", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } } } },
+      "DisabledSurface": { "description": "Requested surface is disabled", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } } } },
+      "TooLarge": { "description": "Request body exceeds the endpoint limit", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } } } },
+      "InvalidMediaType": { "description": "Expected application/json", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } } } },
+      "RateLimited": { "description": "Request limit reached", "headers": { "Retry-After": { "schema": { "type": "integer" } } }, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } } } },
+      "Unavailable": { "description": "Catalog or service is temporarily unavailable", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } } } }
+    },
+    "schemas": {
+      "Asin": { "type": "string", "pattern": "^[A-Z0-9]{10}$", "examples": ["ZZPAPER101"] },
+      "Surface": { "type": "string", "enum": ["web", "extension"] },
+      "Category": { "type": "string", "enum": ["copy-paper", "other", "unknown"] },
+      "Grade": { "type": "string", "enum": ["A", "B", "C", "D", "E"] },
+      "Hash": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+      "Health": {
+        "type": "object",
+        "required": ["status", "mode", "catalogReady", "generation", "catalogSource"],
+        "properties": {
+          "status": { "const": "ok" }, "mode": { "enum": ["staging", "production"] }, "catalogReady": { "type": "boolean" },
+          "generation": { "anyOf": [{ "$ref": "#/components/schemas/Hash" }, { "type": "null" }] },
+          "catalogSource": { "enum": ["approved", "synthetic", null] }
+        }
+      },
+      "Example": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["asin", "title"],
+        "properties": { "asin": { "$ref": "#/components/schemas/Asin" }, "title": { "type": "string", "maxLength": 200 } }
+      },
+      "ApiError": {
+        "type": "object",
+        "required": ["error"],
+        "properties": { "error": { "type": "object", "required": ["code", "message"], "properties": { "code": { "type": "string" }, "message": { "type": "string" } } } }
+      },
+      "PaperSpecs": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["size", "weightLb", "brightness", "sheetCount"],
+        "properties": {
+          "size": { "type": "string", "maxLength": 40 }, "weightLb": { "type": "number", "minimum": 0.1, "maximum": 1000 },
+          "brightness": { "type": "number", "minimum": 0, "maximum": 120 }, "sheetCount": { "type": "integer", "minimum": 1, "maximum": 1000000 }
+        }
+      },
+      "ProductHints": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["category"],
+        "properties": { "category": { "$ref": "#/components/schemas/Category" }, "specs": { "$ref": "#/components/schemas/PaperSpecs" } },
+        "dependentSchemas": { "specs": { "properties": { "category": { "const": "copy-paper" } } } }
+      },
+      "AnalysisRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["marketplace", "asin", "surface"],
+        "properties": {
+          "marketplace": { "const": "amazon-us" }, "asin": { "$ref": "#/components/schemas/Asin" },
+          "surface": { "$ref": "#/components/schemas/Surface" }, "hints": { "$ref": "#/components/schemas/ProductHints" }
+        },
+        "dependentSchemas": { "hints": { "properties": { "surface": { "const": "extension" } } } }
+      },
+      "Interval": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["min", "max"],
+        "properties": { "min": { "type": "number", "minimum": 0, "maximum": 100 }, "max": { "type": "number", "minimum": 0, "maximum": 100 } }
+      },
+      "EvidenceSource": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["title", "url", "tier"],
+        "properties": {
+          "title": { "type": "string", "maxLength": 200 }, "url": { "type": "string", "format": "uri", "maxLength": 2048 },
+          "tier": { "enum": ["certification", "manufacturer", "listing"] }, "excerpt": { "type": "string", "maxLength": 600 }
+        }
+      },
+      "MetricResult": {
+        "type": "object",
+        "required": ["metric", "weight", "status", "value", "checkedAt", "sources"],
+        "properties": {
+          "metric": { "enum": ["post-consumer-fiber", "plastic-free-packaging"] },
+          "weight": { "type": "number", "minimum": 0, "maximum": 1 },
+          "status": { "enum": ["verified", "missing", "expired", "withdrawn", "conflicted"] },
+          "value": { "anyOf": [{ "$ref": "#/components/schemas/Interval" }, { "type": "null" }] },
+          "checkedAt": { "type": ["string", "null"], "format": "date-time" },
+          "sources": { "type": "array", "items": { "$ref": "#/components/schemas/EvidenceSource" } }
+        }
+      },
+      "EvidenceSummary": {
+        "type": "object",
+        "required": ["status", "coverage", "metrics"],
+        "properties": {
+          "status": { "enum": ["verified", "partial", "insufficient", "under-review"] },
+          "coverage": { "type": "number", "minimum": 0, "maximum": 1, "description": "Weight of verified indicators, as a fraction." },
+          "metrics": { "type": "array", "items": { "$ref": "#/components/schemas/MetricResult" } }
+        }
+      },
+      "Rating": {
+        "type": "object",
+        "required": ["profileId", "profileName", "profileVersion", "revisionId", "provisional", "score", "grade", "upperGrade"],
+        "properties": {
+          "profileId": { "type": "string" }, "profileName": { "type": "string" }, "profileVersion": { "type": "string" },
+          "revisionId": { "$ref": "#/components/schemas/Hash" }, "provisional": { "type": "boolean" },
+          "score": { "$ref": "#/components/schemas/Interval" }, "grade": { "$ref": "#/components/schemas/Grade" },
+          "upperGrade": { "$ref": "#/components/schemas/Grade" }
+        }
+      },
+      "Price": {
+        "type": "object",
+        "required": ["currency", "totalCents", "per500Cents", "checkedAt"],
+        "properties": {
+          "currency": { "const": "USD" }, "totalCents": { "type": "integer", "minimum": 1 },
+          "per500Cents": { "type": "number", "minimum": 0 }, "checkedAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "ProductSummary": {
+        "type": "object",
+        "required": ["id", "asin", "title", "specs", "price", "productUrl"],
+        "properties": {
+          "id": { "type": "string" }, "asin": { "$ref": "#/components/schemas/Asin" }, "title": { "type": "string" },
+          "specs": { "anyOf": [{ "$ref": "#/components/schemas/PaperSpecs" }, { "type": "null" }] },
+          "price": { "anyOf": [{ "$ref": "#/components/schemas/Price" }, { "type": "null" }] }, "productUrl": { "type": ["string", "null"], "format": "uri" }
+        }
+      },
+      "Recommendation": {
+        "type": "object",
+        "required": ["product", "rating", "evidence", "comparison", "premiumPer500Cents", "highPremium"],
+        "properties": {
+          "product": { "$ref": "#/components/schemas/ProductSummary" }, "rating": { "$ref": "#/components/schemas/Rating" },
+          "evidence": { "$ref": "#/components/schemas/EvidenceSummary" }, "comparison": { "enum": ["higher", "overlap", "reference"] },
+          "premiumPer500Cents": { "type": ["number", "null"] }, "highPremium": { "type": "boolean" }
+        }
+      },
+      "AnalysisResponse": {
+        "type": "object",
+        "required": ["marketplace", "asin", "ratingVersion", "state", "product", "specs", "rating", "evidence", "recommendations"],
+        "properties": {
+          "marketplace": { "const": "amazon-us" }, "asin": { "$ref": "#/components/schemas/Asin" },
+          "ratingVersion": { "type": "string", "description": "Active profile version used even when the item is unrated." },
+          "state": { "enum": ["rated", "insufficient-evidence", "unindexed", "unrecognized", "unsupported-category"] },
+          "product": { "anyOf": [{ "$ref": "#/components/schemas/ProductSummary" }, { "type": "null" }] },
+          "specs": { "anyOf": [{ "$ref": "#/components/schemas/PaperSpecs" }, { "type": "null" }] },
+          "rating": { "anyOf": [{ "$ref": "#/components/schemas/Rating" }, { "type": "null" }] },
+          "evidence": { "anyOf": [{ "$ref": "#/components/schemas/EvidenceSummary" }, { "type": "null" }] },
+          "recommendations": { "type": "array", "maxItems": 3, "items": { "$ref": "#/components/schemas/Recommendation" } }
+        }
+      },
+      "Telemetry": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["surface", "event"],
+        "properties": {
+          "surface": { "$ref": "#/components/schemas/Surface" },
+          "event": { "enum": ["pilot-session", "rated-pilot-session", "recommendations-shown", "recommendation-click"] }
+        }
+      },
+      "ScoringProfile": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "name", "version", "provisional", "fiberWeight", "packagingWeight", "thresholds"],
+        "properties": {
+          "id": { "type": "string" }, "name": { "type": "string" }, "version": { "type": "string" }, "provisional": { "type": "boolean" },
+          "fiberWeight": { "type": "number", "minimum": 0, "maximum": 1 }, "packagingWeight": { "type": "number", "minimum": 0, "maximum": 1 },
+          "thresholds": { "type": "object", "additionalProperties": false, "required": ["A", "B", "C", "D"], "properties": { "A": { "type": "number" }, "B": { "type": "number" }, "C": { "type": "number" }, "D": { "type": "number" } } }
+        }
+      },
+      "EvidenceRecord": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["status", "value", "checkedAt", "sources"],
+        "properties": {
+          "status": { "enum": ["verified", "pending", "conflicted", "withdrawn"] },
+          "value": { "anyOf": [{ "$ref": "#/components/schemas/Interval" }, { "type": "null" }] },
+          "checkedAt": { "type": ["string", "null"], "format": "date-time" }, "expiresAt": { "type": "string", "format": "date-time" },
+          "sources": { "type": "array", "maxItems": 8, "items": { "$ref": "#/components/schemas/EvidenceSource" } },
+          "review": {
+            "type": "object", "additionalProperties": false, "required": ["reviewer", "scope", "scopeId"],
+            "description": "Required for approved evidence. Fiber references the MPN or UPC. Packaging references the exact listing ASIN.",
+            "properties": { "reviewer": { "type": "string" }, "scope": { "enum": ["mpn", "upc", "asin"] }, "scopeId": { "type": "string" } }
+          }
+        }
+      },
+      "Surfaces": { "type": "array", "uniqueItems": true, "maxItems": 2, "items": { "$ref": "#/components/schemas/Surface" } },
+      "OfferRecord": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["currency", "totalCents", "checkedAt", "available", "eligible", "surfaces"],
+        "properties": {
+          "currency": { "const": "USD" }, "totalCents": { "type": "integer", "minimum": 1 },
+          "checkedAt": { "type": "string", "format": "date-time" }, "available": { "type": "boolean" },
+          "eligible": { "type": "boolean" }, "surfaces": { "$ref": "#/components/schemas/Surfaces" },
+          "review": {
+            "type": "object", "additionalProperties": false, "required": ["source", "sourceUrl", "buyBox", "oneTime", "fulfillment"],
+            "description": "Required for approved quotes. An eligible offer is a one-time Buy Box price with Prime free shipping or fulfilled by Amazon.",
+            "properties": {
+              "source": { "type": "string" }, "sourceUrl": { "type": "string", "format": "uri" },
+              "buyBox": { "type": "boolean" }, "oneTime": { "type": "boolean" },
+              "fulfillment": { "enum": ["prime-free-shipping", "fulfilled-by-amazon", "other"] }
+            }
+          }
+        }
+      },
+      "ProductLinkRecord": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["url", "surfaces"],
+        "properties": { "url": { "type": "string", "format": "uri" }, "surfaces": { "$ref": "#/components/schemas/Surfaces" } }
+      },
+      "ImportListing": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "asin", "title", "category", "specs", "surfaces", "fiber", "packaging", "offer", "link"],
+        "properties": {
+          "id": { "type": "string" },
+          "standardProductId": { "type": "string", "description": "Required for a synthetic listing without productIdentity. The service derives IDs for identified products." },
+          "productIdentity": {
+            "type": "object", "additionalProperties": false, "required": ["brand"],
+            "properties": { "brand": { "type": "string" }, "mpn": { "type": "string" }, "upc": { "type": "string", "pattern": "^[0-9]{12}$" } },
+            "anyOf": [{ "required": ["mpn"] }, { "required": ["upc"] }]
+          },
+          "asin": { "$ref": "#/components/schemas/Asin" }, "title": { "type": "string" },
+          "category": { "$ref": "#/components/schemas/Category" }, "surfaces": { "$ref": "#/components/schemas/Surfaces" },
+          "specs": { "anyOf": [{ "$ref": "#/components/schemas/PaperSpecs" }, { "type": "null" }] },
+          "fiber": { "anyOf": [{ "$ref": "#/components/schemas/EvidenceRecord" }, { "type": "null" }] },
+          "packaging": { "anyOf": [{ "$ref": "#/components/schemas/EvidenceRecord" }, { "type": "null" }] },
+          "offer": { "anyOf": [{ "$ref": "#/components/schemas/OfferRecord" }, { "type": "null" }] },
+          "link": { "anyOf": [{ "$ref": "#/components/schemas/ProductLinkRecord" }, { "type": "null" }] }
+        }
+      },
+      "CatalogImport": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["source", "expectedGeneration", "profile", "listings"],
+        "properties": {
+          "source": { "enum": ["approved", "synthetic"] },
+          "expectedGeneration": { "anyOf": [{ "$ref": "#/components/schemas/Hash" }, { "type": "null" }] },
+          "profile": { "$ref": "#/components/schemas/ScoringProfile" },
+          "listings": { "type": "array", "maxItems": 100, "items": { "$ref": "#/components/schemas/ImportListing" } },
+          "examples": { "type": "array", "maxItems": 8, "items": { "$ref": "#/components/schemas/Example" } }
+        },
+        "if": { "properties": { "source": { "const": "approved" } } },
+        "then": {
+          "properties": { "listings": { "items": {
+            "required": ["productIdentity"],
+            "properties": {
+              "fiber": { "anyOf": [{ "type": "null" }, { "type": "object", "required": ["review"] }] },
+              "packaging": { "anyOf": [{ "type": "null" }, { "type": "object", "required": ["review"] }] },
+              "offer": { "anyOf": [{ "type": "null" }, { "type": "object", "required": ["review"] }] }
+            }
+          } } }
+        },
+        "else": { "properties": { "listings": { "items": { "anyOf": [{ "required": ["standardProductId"] }, { "required": ["productIdentity"] }] } } } }
+      },
+      "Publication": {
+        "type": "object",
+        "required": ["state", "generation"],
+        "properties": { "state": { "enum": ["published", "unchanged"] }, "generation": { "$ref": "#/components/schemas/Hash" } }
+      }
+    }
+  }
+}

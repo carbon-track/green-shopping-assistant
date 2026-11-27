@@ -1,0 +1,401 @@
+import {
+  AMAZON_US,
+  COPY_PAPER,
+  type AnalysisRequest,
+  type AnalysisResponse,
+  type EvidenceSource,
+  type EvidenceSummary,
+  type Grade,
+  type Interval,
+  type MetricResult,
+  type PaperSpecs,
+  type Price,
+  type ProductCategory,
+  type ProductSummary,
+  type Rating,
+  type Recommendation,
+  type Surface,
+} from '../shared/contracts';
+import { parseAmazonProductUrl } from '../shared/amazon';
+
+export interface ScoringProfile {
+  id: string;
+  name: string;
+  version: string;
+  provisional: boolean;
+  fiberWeight: number;
+  packagingWeight: number;
+  thresholds: Record<Exclude<Grade, 'E'>, number>;
+}
+
+export interface EvidenceRecord {
+  status: 'verified' | 'pending' | 'conflicted' | 'withdrawn';
+  value: Interval | null;
+  checkedAt: string | null;
+  expiresAt?: string;
+  sources: readonly EvidenceSource[];
+  review?: { reviewer: string; scope: 'mpn' | 'upc' | 'asin'; scopeId: string };
+}
+
+export interface OfferRecord {
+  currency: 'USD';
+  totalCents: number;
+  checkedAt: string;
+  available: boolean;
+  eligible: boolean;
+  surfaces: readonly Surface[];
+  review?: {
+    source: string;
+    sourceUrl: string;
+    buyBox: boolean;
+    oneTime: boolean;
+    fulfillment: 'prime-free-shipping' | 'fulfilled-by-amazon' | 'other';
+  };
+}
+
+export interface ProductLinkRecord {
+  url: string;
+  surfaces: readonly Surface[];
+}
+
+export interface ProductIdentity {
+  brand: string;
+  mpn?: string;
+  upc?: string;
+}
+
+export interface ListingRecord {
+  id: string;
+  asin: string;
+  title: string;
+  standardProductId: string;
+  productIdentity?: ProductIdentity;
+  revisionId: string;
+  category: ProductCategory;
+  specs: PaperSpecs | null;
+  surfaces: readonly Surface[];
+  fiber: EvidenceRecord | null;
+  packaging: EvidenceRecord | null;
+  offer: OfferRecord | null;
+  link: ProductLinkRecord | null;
+}
+
+export interface DomainInput {
+  request: AnalysisRequest;
+  now: number;
+  profile: ScoringProfile;
+  records: readonly ListingRecord[];
+}
+
+export const PROVISIONAL_PAPER_PROFILE: ScoringProfile = {
+  id: 'copy-paper-materials-packaging',
+  name: 'Copy paper materials and packaging rating',
+  version: '0.1.0',
+  provisional: true,
+  fiberWeight: 0.8,
+  packagingWeight: 0.2,
+  thresholds: { A: 80, B: 60, C: 40, D: 20 },
+};
+
+const DAY_MS = 24 * 60 * 60 * 1_000;
+const GRADES = ['A', 'B', 'C', 'D', 'E'] as const;
+const UNKNOWN_RANGE: Interval = { min: 0, max: 100 };
+
+type Fraction = { numerator: bigint; denominator: bigint };
+
+interface Candidate {
+  standardProductId: string;
+  recommendation: Recommendation;
+  normalizedPrice: Fraction;
+  costPerGrade: Fraction;
+}
+
+export function isComparablePaperSpecs(specs: PaperSpecs | null | undefined): specs is PaperSpecs {
+  return !!specs
+    && specs.size === 'letter'
+    && Number.isFinite(specs.weightLb)
+    && specs.weightLb > 0
+    && Number.isFinite(specs.brightness)
+    && specs.brightness >= 92
+    && Number.isSafeInteger(specs.sheetCount)
+    && specs.sheetCount >= 500
+    && specs.sheetCount % 500 === 0;
+}
+
+export function isScoringProfile(profile: ScoringProfile): boolean {
+  const { fiberWeight, packagingWeight, thresholds } = profile;
+  return profile.id.length > 0
+    && profile.name.length > 0
+    && profile.version.length > 0
+    && typeof profile.provisional === 'boolean'
+    && fiberWeight > 0
+    && packagingWeight >= 0
+    && Math.abs(fiberWeight + packagingWeight - 1) < Number.EPSILON
+    && thresholds.A <= 100
+    && thresholds.A > thresholds.B
+    && thresholds.B > thresholds.C
+    && thresholds.C > thresholds.D
+    && thresholds.D > 0;
+}
+
+function withinAge(checkedAt: string, now: number, maxAge: number): boolean {
+  const age = now - Date.parse(checkedAt);
+  return age >= 0 && age < maxAge;
+}
+
+function rangeIsValid(value: Interval | null, metric: MetricResult['metric']): value is Interval {
+  if (!value || !Number.isFinite(value.min) || !Number.isFinite(value.max)) return false;
+  if (metric === 'plastic-free-packaging') {
+    return value.min === value.max && (value.min === 0 || value.min === 100);
+  }
+  return value.min >= 0 && value.max <= 100 && value.min <= value.max;
+}
+
+function isWebSource(source: EvidenceSource): boolean {
+  if (source.tier === 'listing') return false;
+  try {
+    const url = new URL(source.url);
+    return (url.protocol === 'https:' || url.protocol === 'http:') && !url.username && !url.password;
+  } catch {
+    return false;
+  }
+}
+
+function getMetric(
+  metric: MetricResult['metric'],
+  weight: number,
+  record: EvidenceRecord | null,
+  now: number,
+): MetricResult {
+  const result: MetricResult = {
+    metric,
+    weight,
+    status: 'missing',
+    value: null,
+    checkedAt: record?.checkedAt ?? null,
+    sources: record?.sources.filter(isWebSource) ?? [],
+  };
+  if (!record || record.status === 'pending') return result;
+  if (record.status === 'withdrawn' || record.status === 'conflicted') {
+    return { ...result, status: record.status };
+  }
+  if (!record.checkedAt || !withinAge(record.checkedAt, now, 90 * DAY_MS)
+    || (record.expiresAt && !(Date.parse(record.expiresAt) > now))) {
+    return { ...result, status: 'expired' };
+  }
+  if (!rangeIsValid(record.value, metric)
+    || result.sources.length === 0) return result;
+  return { ...result, status: 'verified', value: record.value };
+}
+
+function normalizePrecision(value: number): number {
+  return Number(value.toFixed(10));
+}
+
+function gradeFor(score: number, profile: ScoringProfile): Grade {
+  for (const grade of GRADES) {
+    if (grade === 'E' || score >= profile.thresholds[grade]) return grade;
+  }
+  return 'E';
+}
+
+function evaluateEvidence(
+  record: ListingRecord,
+  profile: ScoringProfile,
+  now: number,
+): { rating: Rating | null; evidence: EvidenceSummary } {
+  const fiber = getMetric('post-consumer-fiber', profile.fiberWeight, record.fiber, now);
+  const packaging = getMetric('plastic-free-packaging', profile.packagingWeight, record.packaging, now);
+  const metrics = [fiber, packaging];
+  const coverage = normalizePrecision(metrics.reduce((total, metric) => (
+    total + (metric.status === 'verified' ? metric.weight : 0)
+  ), 0));
+  const conflict = metrics.some((metric) => metric.status === 'conflicted');
+  const evidence: EvidenceSummary = { status: 'verified', coverage, metrics };
+  if (conflict) return { rating: null, evidence: { ...evidence, status: 'under-review' } };
+  if (!fiber.value) return { rating: null, evidence: { ...evidence, status: 'insufficient' } };
+
+  const packagingRange = packaging.value ?? UNKNOWN_RANGE;
+  const score = {
+    min: normalizePrecision(fiber.value.min * fiber.weight + packagingRange.min * packaging.weight),
+    max: normalizePrecision(fiber.value.max * fiber.weight + packagingRange.max * packaging.weight),
+  };
+  const rating: Rating = {
+    profileId: profile.id,
+    profileName: profile.name,
+    profileVersion: profile.version,
+    revisionId: record.revisionId,
+    provisional: profile.provisional,
+    score,
+    grade: gradeFor(score.min, profile),
+    upperGrade: gradeFor(score.max, profile),
+  };
+  if (packaging.status !== 'verified') evidence.status = 'partial';
+  return { rating, evidence };
+}
+
+function normalizedPrice(cents: number, specs: PaperSpecs): Fraction {
+  return { numerator: BigInt(cents), denominator: BigInt(specs.sheetCount / 500) };
+}
+
+function difference(left: Fraction, right: Fraction): Fraction {
+  return {
+    numerator: left.numerator * right.denominator - right.numerator * left.denominator,
+    denominator: left.denominator * right.denominator,
+  };
+}
+
+function compareFractions(left: Fraction, right: Fraction): number {
+  const delta = left.numerator * right.denominator - right.numerator * left.denominator;
+  return delta === 0n ? 0 : delta < 0n ? -1 : 1;
+}
+
+function roundFraction(fraction: Fraction): number {
+  const { numerator, denominator } = fraction;
+  const magnitude = numerator < 0n ? -numerator : numerator;
+  const rounded = Number((2n * magnitude + denominator) / (2n * denominator));
+  return numerator < 0n && rounded > 0 ? -rounded : rounded;
+}
+
+function getPrice(record: ListingRecord, input: DomainInput): Price | null {
+  const { offer, specs } = record;
+  if (!offer || !isComparablePaperSpecs(specs) || !offer.surfaces.includes(input.request.surface)
+    || !offer.available || !offer.eligible || offer.currency !== 'USD'
+    || !Number.isSafeInteger(offer.totalCents) || offer.totalCents < 0
+    || !withinAge(offer.checkedAt, input.now, DAY_MS)) return null;
+
+  return {
+    currency: 'USD',
+    totalCents: offer.totalCents,
+    per500Cents: roundFraction(normalizedPrice(offer.totalCents, specs)),
+    checkedAt: offer.checkedAt,
+  };
+}
+
+function getProduct(record: ListingRecord, input: DomainInput): ProductSummary {
+  const { link } = record;
+  let productUrl: string | null = null;
+  if (link?.surfaces.includes(input.request.surface)) {
+    const parsed = parseAmazonProductUrl(link.url);
+    if (parsed.ok && parsed.asin === record.asin) productUrl = link.url;
+  }
+  return {
+    id: record.id,
+    asin: record.asin,
+    title: record.title,
+    specs: record.specs,
+    price: getPrice(record, input),
+    productUrl,
+  };
+}
+
+function buildRecommendation(
+  record: ListingRecord,
+  current: AnalysisResponse,
+  input: DomainInput,
+  currentPrice: Fraction | null,
+): Candidate | null {
+  if (!isComparablePaperSpecs(record.specs) || record.specs.weightLb !== current.specs?.weightLb) return null;
+  const product = getProduct(record, input);
+  if (!product.price) return null;
+
+  const { rating, evidence } = evaluateEvidence(record, input.profile, input.now);
+  if (!rating) return null;
+  const gradeIndex = GRADES.indexOf(rating.grade);
+  const gradeImprovement = current.rating ? GRADES.indexOf(current.rating.grade) - gradeIndex : 0;
+  if (current.rating && gradeImprovement < 1) return null;
+  if (!current.rating && (gradeIndex > GRADES.indexOf('B') || evidence.status !== 'verified')) return null;
+
+  const candidatePrice = normalizedPrice(product.price.totalCents, record.specs);
+  const premium = currentPrice ? difference(candidatePrice, currentPrice) : null;
+  const highPremium = premium !== null && currentPrice !== null && (
+    compareFractions(premium, { numerator: 200n, denominator: 1n }) > 0
+    || compareFractions(premium, { ...currentPrice, denominator: currentPrice.denominator * 2n }) > 0
+  );
+  let comparison: Recommendation['comparison'] = 'reference';
+  if (current.rating) comparison = rating.score.min > current.rating.score.max ? 'higher' : 'overlap';
+
+  return {
+    standardProductId: record.standardProductId,
+    normalizedPrice: candidatePrice,
+    costPerGrade: premium && gradeImprovement > 0
+      ? { ...premium, denominator: premium.denominator * BigInt(gradeImprovement) }
+      : candidatePrice,
+    recommendation: {
+      product,
+      rating,
+      evidence,
+      comparison,
+      premiumPer500Cents: premium ? roundFraction(premium) : null,
+      highPremium,
+    },
+  };
+}
+
+function compareCandidates(left: Candidate, right: Candidate): number {
+  const guardOrder = Number(left.recommendation.highPremium) - Number(right.recommendation.highPremium);
+  return guardOrder
+    || compareFractions(left.costPerGrade, right.costPerGrade)
+    || compareFractions(left.normalizedPrice, right.normalizedPrice)
+    || (left.recommendation.product.id < right.recommendation.product.id ? -1
+      : Number(left.recommendation.product.id > right.recommendation.product.id));
+}
+
+export function analyze(input: DomainInput): AnalysisResponse {
+  const { request, records, profile, now } = input;
+  const visible = records.filter((record) => record.surfaces.includes(request.surface));
+  const selected = visible.find((record) => record.asin === request.asin);
+  const hints = request.surface === 'extension' && !records.some((record) => record.asin === request.asin)
+    ? request.hints
+    : undefined;
+  const category = selected?.category ?? hints?.category ?? 'unknown';
+  const specs = selected?.specs ?? hints?.specs ?? null;
+  const response: AnalysisResponse = {
+    marketplace: AMAZON_US,
+    ratingVersion: input.profile.version,
+    asin: request.asin,
+    state: 'unrecognized',
+    product: null,
+    specs,
+    rating: null,
+    evidence: null,
+    recommendations: [],
+  };
+
+  if (category === 'other' || (category === COPY_PAPER && specs && !isComparablePaperSpecs(specs))) {
+    return { ...response, state: 'unsupported-category' };
+  }
+  if (category !== COPY_PAPER) return response;
+  if (!selected) response.state = 'unindexed';
+  else {
+    response.product = getProduct(selected, input);
+    if (isComparablePaperSpecs(specs)) {
+      const { evidence, rating } = evaluateEvidence(selected, profile, now);
+      response.evidence = evidence;
+      response.rating = rating;
+    }
+    response.state = response.rating ? 'rated' : 'insufficient-evidence';
+  }
+
+  if (!isComparablePaperSpecs(specs)) return response;
+  const currentOffer = response.product?.price;
+  const currentPrice = currentOffer ? normalizedPrice(currentOffer.totalCents, specs) : null;
+  if (response.rating && !currentPrice) return response;
+
+  const candidates: Candidate[] = [];
+  for (const record of visible) {
+    if (record.asin === request.asin || record.category !== COPY_PAPER
+      || (selected && record.standardProductId === selected.standardProductId)) continue;
+    const candidate = buildRecommendation(record, response, input, currentPrice);
+    if (candidate) candidates.push(candidate);
+  }
+
+  const seenStandardProducts = new Set<string>();
+  for (const candidate of candidates.sort(compareCandidates)) {
+    if (seenStandardProducts.has(candidate.standardProductId)) continue;
+    seenStandardProducts.add(candidate.standardProductId);
+    response.recommendations.push(candidate.recommendation);
+    if (response.recommendations.length === 3) break;
+  }
+  return response;
+}

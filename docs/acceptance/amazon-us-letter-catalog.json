@@ -1,0 +1,474 @@
+{
+  "marketplace": "amazon-us",
+  "checkedAt": "2026-11-26T08:34:05.444Z",
+  "scope": "Internal research. Exact model identity is distinct from current Amazon.com sale, authorized quote, and public display. The 30 rows form a candidate frame, with live price strata unassigned.",
+  "offerAuthorization": "unverified",
+  "sources": {
+    "aspen30": {
+      "title": "Boise ASPEN 30 manufacturer product specification",
+      "url": "https://assets.grandandtoy.com/assets/14/143123.pdf",
+      "tier": "manufacturer",
+      "excerpt": "This line contains 30% post-consumer fiber and has a 20 lb basis weight and 92 brightness."
+    },
+    "aspen100": {
+      "title": "Boise ASPEN 100 manufacturer product specification",
+      "url": "https://www.boisepaper.com/product/boise-aspen-100-multi-use-copy/",
+      "tier": "manufacturer",
+      "excerpt": "Boise specifies 100% post-consumer fiber, 20 lb and 92 brightness for the ASPEN 100 line."
+    },
+    "aspenSku": {
+      "title": "Boise ASPEN multi-use stocking sheet",
+      "url": "https://westworldpaper.com/wp-content/uploads/Boise-ASPEN-Multi-Use-Spec-Sheet.pdf",
+      "tier": "manufacturer",
+      "excerpt": "Boise's stocking sheet maps Letter 20 lb cartons of 5,000 sheets to 054901 and 054922, and the ASPEN 50 line to 055011."
+    },
+    "gpoX9": {
+      "title": "U.S. Government Publishing Office xerographic paper testing list",
+      "url": "https://www.gpo.gov/docs/default-source/forms-and-standards-files-for-vendors/jcp-code-o-65-non-compliant180f300930b44a64308413ff00001d133d.pdf",
+      "tier": "certification",
+      "excerpt": "The published test list includes Boise X-9 among papers with 0% post-consumer fiber."
+    },
+    "boiseX9": {
+      "title": "Boise X-9 manufacturer stocking sheet",
+      "url": "https://assets.grandandtoy.com/assets/Manufacturer-Brochure/10/22/1022027589.pdf",
+      "tier": "manufacturer",
+      "excerpt": "OX9001 is 20 lb, 92-bright Letter paper with ten reams of 500 sheets."
+    },
+    "greatWhite30": {
+      "title": "Sylvamo Great White 30 sell sheet",
+      "url": "https://resources.hammermill.com/hubfs/HAM%20Great%20White%2030%20S.Sheet-2.24.pdf",
+      "tier": "manufacturer",
+      "excerpt": "The sell sheet documents 30% post-consumer fiber and identifies 86820, 86710 and 86700 as separate Letter cartons."
+    },
+    "greatWhitePoly": {
+      "title": "Hammermill 86710C product specification",
+      "url": "https://hammermill.com/products/great-white-30-recycled-paper-20lb",
+      "tier": "manufacturer",
+      "excerpt": "SKU 86710C, UPC 780366067106 has 2,500 sheets, 30% post-consumer fiber and a polymer ream wrap."
+    },
+    "greatWhite100": {
+      "title": "FSC Canada announcement for Great White 100",
+      "url": "https://ca.fsc.org/ca-en/newsfeed/international-paper-announces-new-fsc-certified-100-recycled-paper",
+      "tier": "certification",
+      "excerpt": "FSC Canada identifies the Great White 100 line by name and confirms 100% post-consumer fiber."
+    },
+    "greatWhite100Sku": {
+      "title": "Alameda County paper procurement assessment",
+      "url": "https://www.acgov.org/sustain/documents/2022-03-02SB1383PaperProcforVendorsWebinarSlides.pdf",
+      "tier": "listing",
+      "excerpt": "The county assessment identifies 086790R as the 500-sheet Great White 100 Letter ream."
+    }
+  },
+  "products": [
+    {
+      "asin": "B000J05ETS",
+      "title": "Boise X-9 Letter copy paper, 5,000 sheets",
+      "brand": "Boise",
+      "mpn": "OX9001-CTN",
+      "sheetCount": 5000,
+      "brightness": 92,
+      "fiber": {
+        "value": 0,
+        "sources": [
+          "gpoX9",
+          "boiseX9"
+        ]
+      },
+      "packaging": null,
+      "expected": {
+        "grade": "E",
+        "min": 0,
+        "max": 20
+      },
+      "matchSources": [
+        "https://www.tiendamia.cr/p/amz/b000j05ets/boise-x-9-multi-use-printer-copy-paper-10-reams-white",
+        "https://www.govets.com/boise-312-196517.html",
+        "https://www.odpbusiness.com/a/products/196517/Boise-X-9-Multi-Use-Printer/"
+      ],
+      "note": "The importer ties this ASIN to the unpunched 5,000-sheet SKU. A supplier also cross-lists neighbouring variants, so confirm the selected unit on Amazon before release."
+    },
+    {
+      "asin": "B00154Z0L4",
+      "title": "Boise ASPEN 30 Letter, 5,000 sheets",
+      "brand": "Boise",
+      "mpn": "054901-CTN",
+      "sheetCount": 5000,
+      "brightness": 92,
+      "fiber": {
+        "value": 30,
+        "sources": [
+          "aspen30",
+          "aspenSku"
+        ]
+      },
+      "packaging": null,
+      "expected": {
+        "grade": "D",
+        "min": 24,
+        "max": 44
+      },
+      "matchSources": [
+        "https://bidopportunities.iowa.gov/Home/ShowContractDocument/c503d678-675f-4763-9ca3-dd1efaf21675",
+        "https://barcodepedia.com/product/842356069016/boise-aspen-30-multi-use-recycled-copy-paper-white-letter-20-lb-5000-pcs"
+      ],
+      "note": "Iowa's published bid tab lists the exact ASIN against this 5,000-sheet part number."
+    },
+    {
+      "asin": "B009R5JB0E",
+      "title": "Boise ASPEN 30 Letter, 5,000 sheets",
+      "brand": "Boise",
+      "mpn": "054901-CTN",
+      "sheetCount": 5000,
+      "brightness": 92,
+      "fiber": {
+        "value": 30,
+        "sources": [
+          "aspen30",
+          "aspenSku"
+        ]
+      },
+      "packaging": null,
+      "expected": {
+        "grade": "D",
+        "min": 24,
+        "max": 44
+      },
+      "matchSources": [
+        "https://barcodepedia.com/product/842356069016/boise-aspen-30-multi-use-recycled-copy-paper-white-letter-20-lb-5000-pcs"
+      ],
+      "note": "Alternate ASIN for the same 5,000-sheet model. Kept as an alias, not a separate product model."
+    },
+    {
+      "asin": "B079DH1YGT",
+      "title": "Hammermill Great White 30 Letter, 1,500 sheets",
+      "brand": "Hammermill",
+      "mpn": "86820",
+      "sheetCount": 1500,
+      "brightness": 92,
+      "fiber": {
+        "value": 30,
+        "sources": [
+          "greatWhite30"
+        ]
+      },
+      "packaging": null,
+      "expected": {
+        "grade": "D",
+        "min": 24,
+        "max": 44
+      },
+      "matchSources": [
+        "https://brickseek.com/products/hammermill-printer-paper-great-white/8555548?subcategory=3941",
+        "https://www.saltaire.org/librarysogs.pdf"
+      ],
+      "note": "The retail package uses 086820C and UPC 780366868208. The stocking sheet uses 86820."
+    },
+    {
+      "asin": "B00U0377LW",
+      "title": "Hammermill Great White 30 Letter, 2,500 sheets",
+      "brand": "Hammermill",
+      "mpn": "86710C",
+      "sheetCount": 2500,
+      "brightness": 92,
+      "fiber": {
+        "value": 30,
+        "sources": [
+          "greatWhitePoly"
+        ]
+      },
+      "packaging": {
+        "value": 0,
+        "sources": [
+          "greatWhitePoly"
+        ]
+      },
+      "expected": {
+        "grade": "D",
+        "min": 24,
+        "max": 24
+      },
+      "matchSources": [
+        "https://www.rotawheels.com/itm/227842400/"
+      ],
+      "note": "The indexed retailer copy gave the manufacturer's UPC 780366067106. The source returned 404 on direct recheck. Treat the ASIN-to-SKU join as provisional until confirmed on Amazon."
+    },
+    {
+      "asin": "B008HTG4AQ",
+      "title": "Hammermill Great White 30 Letter, 5,000 sheets",
+      "brand": "Hammermill",
+      "mpn": "86700",
+      "sheetCount": 5000,
+      "brightness": 92,
+      "fiber": {
+        "value": 30,
+        "sources": [
+          "greatWhite30"
+        ]
+      },
+      "packaging": null,
+      "expected": {
+        "grade": "D",
+        "min": 24,
+        "max": 44
+      },
+      "matchSources": [
+        "https://bahrain.desertcart.com/products/150173980-86700-great-white-recycled-copy-paper-92-brightness-20lb-8"
+      ],
+      "note": "Exact model and count appear together in an international copy of the listing. Verify current US availability independently."
+    },
+    {
+      "asin": "B000GLU6AW",
+      "title": "Boise ASPEN 100 Letter, 5,000 sheets",
+      "brand": "Boise",
+      "mpn": "054922-CTN",
+      "sheetCount": 5000,
+      "brightness": 92,
+      "fiber": {
+        "value": 100,
+        "sources": [
+          "aspen100",
+          "aspenSku"
+        ]
+      },
+      "packaging": null,
+      "expected": {
+        "grade": "A",
+        "min": 80,
+        "max": 100
+      },
+      "matchSources": [
+        "https://www.desertcart.ae/products/4803849-boise-paper-100-recycled-multi-use-copy-paper-8-5",
+        "https://business.officedepot.com/a/products/125420/Boise-ASPEN-100-Multi-Use-Printer/"
+      ],
+      "note": "ASIN-to-model crosswalk uses UPC 842356069221. International retailer data does not establish Amazon.com availability."
+    },
+    {
+      "asin": "B009ZMP31K",
+      "title": "Hammermill Great White 100 Letter, 500 sheets",
+      "brand": "Hammermill",
+      "mpn": "086790R",
+      "sheetCount": 500,
+      "brightness": 92,
+      "fiber": {
+        "value": 100,
+        "sources": [
+          "greatWhite100",
+          "greatWhite100Sku"
+        ]
+      },
+      "packaging": null,
+      "expected": {
+        "grade": "A",
+        "min": 80,
+        "max": 100
+      },
+      "matchSources": [
+        "https://public-inspection.federalregister.gov/2021-16869.pdf"
+      ],
+      "note": "The U.S. Coast Guard links this ASIN and variant in a published paper-price methodology. The identity is historical and current availability is unconfirmed."
+    },
+    {
+      "asin": "B072FVQNWM",
+      "title": "Hammermill Copy Paper Letter, 4,000 sheets",
+      "brand": "Hammermill",
+      "mpn": "113640C",
+      "sheetCount": 4000,
+      "brightness": 92,
+      "fiber": null,
+      "packaging": null,
+      "expected": null,
+      "matchSources": [
+        "https://docs.business.amazon.com/docs/order-by-order-id",
+        "https://www.shoppingbag.pk/amazon-hammermill-paper-copy-20lb-8-5x11/O072SIDAJZ.html"
+      ],
+      "note": "Amazon Business provides this ASIN as a documentation example. No current exact-variant PCR claim established."
+    }
+  ],
+  "candidates": [
+    {
+      "asin": "B01FV0F8H8",
+      "name": "Amazon Basics",
+      "sheets": 500,
+      "brightness": 92,
+      "source": "https://stationerytimes.com/guides/amazon-basics-copy-paper/",
+      "note": "Virgin-fiber claim and conflicting procurement substitution row. Confirm the exact authoring source before using 0%."
+    },
+    {
+      "asin": "B01FV0F75G",
+      "name": "Amazon Basics",
+      "sheets": 1500,
+      "brightness": 92,
+      "source": "https://www.asinsight.com/report/US/hammermill-printer-paper",
+      "note": "Exact ASIN or product-level PCR needs direct verification."
+    },
+    {
+      "asin": "B01FV0F5HG",
+      "name": "Amazon Basics",
+      "sheets": 2500,
+      "brightness": 92,
+      "source": "https://bidopportunities.iowa.gov/Home/ShowContractDocument/c503d678-675f-4763-9ca3-dd1efaf21675",
+      "note": "Exact ASIN or product-level PCR needs direct verification."
+    },
+    {
+      "asin": "B07K8WHH5J",
+      "name": "Amazon Basics",
+      "sheets": 4000,
+      "brightness": 92,
+      "source": "https://www.asinsight.com/report/US/hammermill-printer-paper",
+      "note": "Exact ASIN or product-level PCR needs direct verification."
+    },
+    {
+      "asin": "B01FV0F13E",
+      "name": "Amazon Basics",
+      "sheets": 5000,
+      "brightness": 92,
+      "source": "https://bidopportunities.iowa.gov/Home/ShowContractDocument/c503d678-675f-4763-9ca3-dd1efaf21675",
+      "note": "Exact ASIN or product-level PCR needs direct verification."
+    },
+    {
+      "asin": "B073H4VVC7",
+      "name": "Amazon Basics",
+      "sheets": 500,
+      "brightness": 96,
+      "source": "https://www.asinsight.com/report/US/hammermill-printer-paper",
+      "note": "Exact ASIN or product-level PCR needs direct verification."
+    },
+    {
+      "asin": "B073H7VJ39",
+      "name": "Amazon Basics recycled",
+      "sheets": 500,
+      "brightness": 92,
+      "source": "https://www.outletpicks.com/brands/amazon-basics/office-paper",
+      "note": "30% total recycled marketing claim by itself does not establish PCR."
+    },
+    {
+      "asin": "B073H6RY3V",
+      "name": "Amazon Basics recycled",
+      "sheets": 1500,
+      "brightness": 92,
+      "source": "https://www.outletpicks.com/brands/amazon-basics/office-paper",
+      "note": "30% total recycled marketing claim by itself does not establish PCR."
+    },
+    {
+      "asin": "B073H7VJ37",
+      "name": "Amazon Basics recycled",
+      "sheets": 5000,
+      "brightness": 92,
+      "source": "https://www.outletpicks.com/brands/amazon-basics/office-paper",
+      "note": "30% total recycled marketing claim by itself does not establish PCR."
+    },
+    {
+      "asin": "B001AFL8GY",
+      "name": "HP Copy & Print20",
+      "sheets": 500,
+      "brightness": 92,
+      "source": "https://planerium.com/shop/essentials/hp-copy-print-paper-20-lb-8-5x11-500-sheets-92-bright-ideal-for-educators-classrooms/",
+      "note": "Exact ASIN or product-level PCR needs direct verification."
+    },
+    {
+      "asin": "B00UFX19H0",
+      "name": "HP Copy & Print20",
+      "sheets": 2500,
+      "brightness": 92,
+      "source": "https://www.asinsight.com/report/US/hammermill-printer-paper",
+      "note": "Exact ASIN or product-level PCR needs direct verification."
+    },
+    {
+      "asin": "B01FIK0PXI",
+      "name": "HP Office20",
+      "sheets": 1500,
+      "brightness": 92,
+      "source": "https://parseshelf.com/best-sellers/asin/B01FIK0PXI/",
+      "note": "Exact ASIN or product-level PCR needs direct verification."
+    },
+    {
+      "asin": "B06XRMJPJC",
+      "name": "Hammermill Copy Paper",
+      "sheets": 1500,
+      "brightness": 92,
+      "source": "https://www.asinsight.com/report/US/hammermill-printer-paper",
+      "note": "Exact ASIN or product-level PCR needs direct verification."
+    },
+    {
+      "asin": "B00U03708C",
+      "name": "Hammermill Copy Paper",
+      "sheets": 5000,
+      "brightness": 92,
+      "source": "https://www.asinsight.com/report/US/hammermill-printer-paper",
+      "note": "Exact ASIN or product-level PCR needs direct verification."
+    },
+    {
+      "asin": "B003BWJ1PY",
+      "name": "Boise X-9 FSC",
+      "sheets": 5000,
+      "brightness": 92,
+      "source": "https://www.govets.com/boise-312-196679.html",
+      "note": "Exact ASIN or product-level PCR needs direct verification."
+    },
+    {
+      "asin": "B07QQV8ZGC",
+      "name": "Boise X-9 High Bright",
+      "sheets": 5000,
+      "brightness": 96,
+      "source": "https://www.govets.com/office-depot-312-7138341.html",
+      "note": "Exact ASIN or product-level PCR needs direct verification."
+    },
+    {
+      "asin": "B002VLBPYQ",
+      "name": "Boise ASPEN 50",
+      "sheets": 500,
+      "brightness": 92,
+      "source": "https://www.govets.com/boise-312-103610.html",
+      "note": "Supplier identifies 055011 and a related ASIN. Confirm the selected ASIN is the single ream. The Boise family has published 50% PCR."
+    },
+    {
+      "asin": "B004O4LTFI",
+      "name": "Staples TRU RED",
+      "sheets": 5000,
+      "brightness": 92,
+      "source": "https://www.asinsight.com/report/US/hammermill-printer-paper",
+      "note": "Exact ASIN or product-level PCR needs direct verification."
+    },
+    {
+      "asin": "B0006BAHO2",
+      "name": "Office Depot copy paper",
+      "sheets": 5000,
+      "brightness": 92,
+      "source": "https://www.wichita.gov/ArchiveCenter/ViewFile/Item/14776",
+      "note": "Exact ASIN or product-level PCR needs direct verification."
+    },
+    {
+      "asin": "B00F8NAC66",
+      "name": "Georgia-Pacific Spectrum Standard",
+      "sheets": 500,
+      "brightness": 92,
+      "source": "https://belize.desertcart.com/products/43404823-georgia-pacific-991322r-spectrum-standard-92-multipurpose-8-5-x",
+      "note": "Exact ASIN or product-level PCR needs direct verification."
+    },
+    {
+      "asin": "B00OL6XZOM",
+      "name": "Domtar Husky Copy30",
+      "sheets": 500,
+      "brightness": 92,
+      "source": "https://www.desertcart.in/products/207872858-husky-copy30-30-recycled-copy-fax-laser-inkjet-printer-paper",
+      "note": "Exact ASIN or product-level PCR needs direct verification."
+    }
+  ],
+  "excluded": [
+    {
+      "asin": "B004SU52JW",
+      "reason": "Public records disagree about whether it is a 500-sheet ream or a 5,000-sheet carton.",
+      "source": "https://www.upcitemdb.com/upc/842356055118"
+    },
+    {
+      "asin": "B000TS9338",
+      "reason": "Three-hole punched product, excluded from the unpunched first batch.",
+      "source": "https://www.wichita.gov/ArchiveCenter/ViewFile/Item/14776"
+    },
+    {
+      "asin": "B089DRJ3QM",
+      "reason": "3,200-sheet pack, outside the 500-sheet multiple rule.",
+      "source": "https://www.amazon.com/dp/B089DRJ3QM"
+    }
+  ]
+}

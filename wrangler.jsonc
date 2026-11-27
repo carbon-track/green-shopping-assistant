@@ -1,0 +1,55 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "ecopick-local",
+  "main": "src/worker/index.ts",
+  "compatibility_date": "2026-11-26",
+  "assets": {
+    "directory": "./dist/web",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api", "/api/*"]
+  },
+  "observability": {
+    "enabled": true,
+    "logs": { "enabled": true, "invocation_logs": false }
+  },
+  "d1_databases": [{ "binding": "DB", "database_name": "ecopick-local", "database_id": "08e21b61-bc8b-4a18-adc1-2de924c3e4b1", "migrations_dir": "migrations" }],
+  "vars": {
+    "APP_ENV": "staging",
+    "ENABLE_EXTENSION_LOOKUP": "true",
+    "ENABLE_OFFICIAL_OFFERS": "true"
+  },
+  "env": {
+    "staging": {
+      "name": "ecopick-staging",
+      "workers_dev": true,
+      "preview_urls": false,
+      "d1_databases": [{ "binding": "DB", "database_name": "ecopick-staging", "database_id": "eb19c5f1-4caa-4254-8ef3-0c62922754be", "migrations_dir": "migrations" }],
+      "ratelimits": [
+        { "name": "API_RATE_LIMITER", "namespace_id": "1001", "simple": { "limit": 60, "period": 60 } },
+        { "name": "ADMIN_RATE_LIMITER", "namespace_id": "1002", "simple": { "limit": 10, "period": 60 } }
+      ],
+      "vars": {
+        "APP_ENV": "staging",
+        "ENABLE_EXTENSION_LOOKUP": "true",
+        "ENABLE_OFFICIAL_OFFERS": "true"
+      }
+    },
+    "production": {
+      "name": "ecopick",
+      "workers_dev": false,
+      "preview_urls": false,
+      "routes": [{ "pattern": "ecopick.carbontrackapp.com", "custom_domain": true }],
+      "d1_databases": [{ "binding": "DB", "database_name": "ecopick-production", "database_id": "69518086-c66a-425f-b648-623027df78ee", "migrations_dir": "migrations" }],
+      "ratelimits": [
+        { "name": "API_RATE_LIMITER", "namespace_id": "2001", "simple": { "limit": 60, "period": 60 } },
+        { "name": "ADMIN_RATE_LIMITER", "namespace_id": "2002", "simple": { "limit": 10, "period": 60 } }
+      ],
+      "vars": {
+        "APP_ENV": "production",
+        "ENABLE_EXTENSION_LOOKUP": "false",
+        "ENABLE_OFFICIAL_OFFERS": "false"
+      }
+    }
+  }
+}

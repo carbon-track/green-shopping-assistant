@@ -1,0 +1,31 @@
+{
+  "manifest_version": 3,
+  "name": "EcoPick",
+  "version": "0.1.0",
+  "description": "See copy-paper materials and packaging ratings, evidence, and alternatives on Amazon.com.",
+  "minimum_chrome_version": "120",
+  "homepage_url": "https://ecopick.carbontrackapp.com/",
+  "icons": {
+    "16": "icons/16.png",
+    "32": "icons/32.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
+  },
+  "permissions": ["storage"],
+  "host_permissions": ["https://ecopick.carbontrackapp.com/*"],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.amazon.com/dp/*",
+        "https://www.amazon.com/*/dp/*",
+        "https://www.amazon.com/gp/product/*",
+        "https://amazon.com/dp/*",
+        "https://amazon.com/*/dp/*",
+        "https://amazon.com/gp/product/*"
+      ],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

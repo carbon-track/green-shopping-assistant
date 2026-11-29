@@ -33,6 +33,8 @@ export interface RealCatalogOptions {
   approved?: boolean;
   expectedGeneration?: string | null;
   reviewer?: string;
+  /** ASINs to leave out, for example while their Amazon.com listing is being rechecked. */
+  exclude?: readonly string[];
 }
 
 const DEFAULT_REVIEWER = 'EcoPick desk review 2026-11-26';
@@ -70,7 +72,8 @@ export function realCatalog(options: RealCatalogOptions = {}, data = readAccepta
     };
   }
 
-  const listings: ImportListing[] = ratedProducts(data).map((product) => ({
+  const excluded = new Set(options.exclude?.map((asin) => asin.toUpperCase()));
+  const listings: ImportListing[] = ratedProducts(data).filter(({ asin }) => !excluded.has(asin)).map((product) => ({
     id: `ecopick:listing:${product.asin.toLowerCase()}`,
     asin: product.asin,
     title: product.title,
@@ -92,6 +95,6 @@ export function realCatalog(options: RealCatalogOptions = {}, data = readAccepta
     expectedGeneration: options.expectedGeneration ?? null,
     profile: options.approved ? PAPER_PROFILE_V1 : PROVISIONAL_PAPER_PROFILE,
     listings,
-    examples: EXAMPLES,
+    examples: EXAMPLES.filter(({ asin }) => !excluded.has(asin)),
   };
 }

@@ -15,3 +15,17 @@
 - 新增 `scripts/real-catalog.ts` 和 `scripts/export-real-catalog.ts`，把 [首批验收](docs/acceptance/2026-11-26.md) 中出分的 8 条商品整理成导入批次；默认输出 staging 草稿（规则 0.1.0），`--approved` 输出规则 1.0.0 的生产批次。
 - `pnpm typecheck`、`pnpm test`（19 项）和 `pnpm build` 通过；新测试用内存 D1 验证生产导入后 8 条商品的等级和分数。
 - 只是配置草稿：批次尚未导入 staging 或生产，正式站目录仍为空。
+
+## 2026-11-28 · 功能 · 真实商品目录导入命令
+
+- 新增 `scripts/import-real-catalog.ts`：自动读取目标环境当前批次号，导入真实商品批次后逐条查询并确认都已出分；只接受本地、`ecopick-staging` 和正式域名，正式域名只接受 `--approved`，支持 `--exclude` 和 `--dry-run`。`scripts/real-catalog.ts` 增加排除 ASIN 的选项，README 补充用法。
+- 在本地 `wrangler dev`（`APP_ENV=production`，独立 D1）验证：规则 1.0.0 的 8 条商品导入成功，等级与 [algorithm_log.md](algorithm_log.md) 一致，重复导入返回 unchanged，草稿批次被拒绝；浏览器中示例和粘贴链接都显示评级、证据和规则名。
+- `pnpm typecheck`、`pnpm test`（19 项）通过。
+- 尚未导入 staging 或正式站：需要对应环境的管理员密钥。
+
+## 2026-11-28 · 功能 · 官网图标、评分说明和示例链接
+
+- 新增 `public/favicon.svg`，用页眉同款绿叶作为浏览器标签图标，`index.html` 引用。
+- 新增 `src/web/Method.tsx`，把 How we rate 扩展为公式、两项指标的计分方式、A–E 分档表（含各档对应的 PCR 和 EPA/Green Seal 30% 线）、包装未知时的分数区间算例、证据 90 天有效期和不覆盖的范围。内容由当前规则的权重和分档线计算；目录为空时按正式规则 1.0.0 展示，不再空白。
+- `GET /api/v1/examples` 的 `methodology` 增加 `version` 和 `thresholds`，同步 `src/shared/contracts.ts`、`openapi.json` 和 `tests/worker.test.ts`。输入框下的示例改为显示商品名和 `amazon.com/dp/ASIN` 的卡片，点击即填入链接并查询。
+- `pnpm typecheck`、`pnpm test`（19 项）和 `pnpm build` 通过。本地 `wrangler dev`（`APP_ENV=production`，独立 D1，导入规则 1.0.0 批次）在 1440px 和 375px 宽度下检查：示例 Boise ASPEN 100 返回 A 90–100，无横向滚动。正式站目录仍为空，所以线上暂时不会显示示例卡片。

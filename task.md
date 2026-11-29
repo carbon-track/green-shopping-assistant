@@ -29,3 +29,8 @@
 - 新增 `src/web/Method.tsx`，把 How we rate 扩展为公式、两项指标的计分方式、A–E 分档表（含各档对应的 PCR 和 EPA/Green Seal 30% 线）、包装未知时的分数区间算例、证据 90 天有效期和不覆盖的范围。内容由当前规则的权重和分档线计算；目录为空时按正式规则 1.0.0 展示，不再空白。
 - `GET /api/v1/examples` 的 `methodology` 增加 `version` 和 `thresholds`，同步 `src/shared/contracts.ts`、`openapi.json` 和 `tests/worker.test.ts`。输入框下的示例改为显示商品名和 `amazon.com/dp/ASIN` 的卡片，点击即填入链接并查询。
 - `pnpm typecheck`、`pnpm test`（19 项）和 `pnpm build` 通过。本地 `wrangler dev`（`APP_ENV=production`，独立 D1，导入规则 1.0.0 批次）在 1440px 和 375px 宽度下检查：示例 Boise ASPEN 100 返回 A 90–100，无横向滚动。正式站目录仍为空，所以线上暂时不会显示示例卡片。
+
+## 2026-11-28 · 功能 · 评分说明区改为整宽排版
+
+- `src/web/Method.tsx` 和 `src/web/style.css`：How we rate 区从左窄右长的两栏改为三行，左下角不再留空。第一行左侧是标题和简介，右侧是公式和规则版本；第二行左侧是两项权重，右侧是 A–E 分档表（去掉重复的 Grades 小标题，表格保留屏幕阅读器标题）；第三行是分数区间、证据和不覆盖范围三栏。900px 以下前两行改为单栏，690px 以下全部单栏。
+- `pnpm typecheck`、`pnpm test`（19 项）和 `pnpm build` 通过。在本地 `wrangler dev`（`APP_ENV=production`，已导入规则 1.0.0 批次）下检查了 1440px、800px 和 375px 宽度：公式框与分档表左对齐，没有横向滚动。

@@ -1,3 +1,4 @@
+import './load-env';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { demoCatalog } from './demo-catalog';
@@ -16,7 +17,7 @@ if (!staging) {
   const devVars = await readFile(fileURLToPath(import.meta.resolve('../.dev.vars')), 'utf8').catch(() => '');
   key = process.env.ECOPICK_LOCAL_ADMIN_API_KEY ?? devVars.match(/^ADMIN_API_KEY\s*=\s*([^\r\n]+)$/m)?.[1]?.trim().replace(/^(['"])(.*)\1$/, '$2');
 }
-if (!key) throw new Error(staging ? 'Set ECOPICK_STAGING_ADMIN_API_KEY.' : 'Set ECOPICK_LOCAL_ADMIN_API_KEY or configure ADMIN_API_KEY in .dev.vars.');
+if (!key) throw new Error(staging ? 'Set ECOPICK_STAGING_ADMIN_API_KEY in .env or this shell.' : 'Set ECOPICK_LOCAL_ADMIN_API_KEY or configure ADMIN_API_KEY in .dev.vars.');
 
 const readiness = await fetch(new URL('/api/v1/health', base), { redirect: 'error' });
 if (!readiness.ok) throw new Error(`Health check failed (${readiness.status}). Check the Worker and D1 migration.`);

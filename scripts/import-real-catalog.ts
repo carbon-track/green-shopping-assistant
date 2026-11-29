@@ -1,5 +1,6 @@
 // Import the reviewed real-product batch into a local, staging or production Worker, then check every listing.
 //   pnpm exec tsx scripts/import-real-catalog.ts <origin> [--approved] [--exclude ASIN]... [--dry-run]
+import './load-env';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -40,7 +41,7 @@ async function adminKey(): Promise<string> {
 
 function required(name: string): string {
   const value = process.env[name];
-  if (!value) throw new Error(`Set ${name} in this shell.`);
+  if (!value) throw new Error(`Set ${name} in .env or this shell.`);
   return value;
 }
 

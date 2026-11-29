@@ -1,1 +1,15 @@
+# Local Worker bindings for `pnpm dev`. Copy to .dev.vars (git-ignored).
+# Deployed Workers get ADMIN_API_KEY from `wrangler secret put` and the other values from wrangler.jsonc.
+
+# Bearer key for the catalog import endpoint. Local scripts read it from here.
 ADMIN_API_KEY=local-test-only-change-me
+
+# Optional overrides of the wrangler.jsonc vars.
+# "staging" labels the site as a preview and shows synthetic quotes. "production" does not.
+# APP_ENV=staging
+# Answer lookups from the Chrome extension.
+# ENABLE_EXTENSION_LOOKUP=true
+# Show reviewed Amazon quotes.
+# ENABLE_OFFICIAL_OFFERS=true
+# Set to false to pause recommendations.
+# ENABLE_RECOMMENDATIONS=true

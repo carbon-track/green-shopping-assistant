@@ -34,3 +34,9 @@
 
 - `src/web/Method.tsx` 和 `src/web/style.css`：How we rate 区从左窄右长的两栏改为三行，左下角不再留空。第一行左侧是标题和简介，右侧是公式和规则版本；第二行左侧是两项权重，右侧是 A–E 分档表（去掉重复的 Grades 小标题，表格保留屏幕阅读器标题）；第三行是分数区间、证据和不覆盖范围三栏。900px 以下前两行改为单栏，690px 以下全部单栏。
 - `pnpm typecheck`、`pnpm test`（19 项）和 `pnpm build` 通过。在本地 `wrangler dev`（`APP_ENV=production`，已导入规则 1.0.0 批次）下检查了 1440px、800px 和 375px 宽度：公式框与分档表左对齐，没有横向滚动。
+
+## 2026-11-28 · 配置 · 环境变量示例文件
+
+- 新增 `.env.example`，列出脚本用的 `ECOPICK_LOCAL_ADMIN_API_KEY`、`ECOPICK_STAGING_ADMIN_API_KEY`、`ECOPICK_PRODUCTION_ADMIN_API_KEY`，以及注释掉的 `CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID`；`.gitignore` 放行该文件，`.env` 仍被忽略。`.dev.vars.example` 补充可覆盖的 `APP_ENV`、`ENABLE_EXTENSION_LOOKUP`、`ENABLE_OFFICIAL_OFFERS` 和 `ENABLE_RECOMMENDATIONS`。
+- 新增 `scripts/load-env.ts`，由 `import-real-catalog.ts`、`seed-demo.ts` 和 `audit-real-catalog.ts` 引入，自动读取 `.env`：shell 中已有的值优先，空值跳过。README 补充两份文件的用途和正式站密钥的设置方式。
+- `pnpm typecheck` 和 `pnpm test`（19 项）通过；用临时 `.env` 验证了读取、空值跳过和 shell 优先，测试后已删除。未运行 `pnpm build`：没有改网站或扩展代码。

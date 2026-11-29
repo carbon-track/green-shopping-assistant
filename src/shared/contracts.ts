@@ -121,5 +121,13 @@ export interface ExampleProduct {
 
 export interface ExamplesResponse {
   examples: ExampleProduct[];
-  methodology: { fiberWeight: number; packagingWeight: number } | null;
+  methodology: Methodology | null;
+}
+
+export interface Methodology {
+  version: string;
+  fiberWeight: number;
+  packagingWeight: number;
+  /** Lowest score for each grade. Anything below D is E. */
+  thresholds: Record<Exclude<Grade, 'E'>, number>;
 }

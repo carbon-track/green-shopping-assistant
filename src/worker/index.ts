@@ -201,8 +201,10 @@ export default {
           return json({
             examples: catalog ? await loadExamples(env.DB, catalog.generation) : [],
             methodology: catalog ? {
+              version: catalog.profile.version,
               fiberWeight: catalog.profile.fiberWeight,
               packagingWeight: catalog.profile.packagingWeight,
+              thresholds: catalog.profile.thresholds,
             } : null,
           });
         }

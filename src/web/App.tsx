@@ -2,10 +2,10 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { parseAmazonProductUrl } from '../shared/amazon';
 import type { AnalysisResponse, ApiErrorResponse, ExamplesResponse } from '../shared/contracts';
 import { AnalysisResult } from './AnalysisResult';
+import { Method } from './Method';
 
 type TelemetryEvent = 'pilot-session' | 'rated-pilot-session' | 'recommendations-shown' | 'recommendation-click';
 const consentKey = 'ecopick-usage-consent';
-const percent = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 2 });
 
 function readConsent(): boolean {
   try {
@@ -196,9 +196,14 @@ export default function App() {
               )}</p>}
               {catalog.examples.length > 0 && (
                 <div className="examples">
-                  <span>Try an example</span>
-                  {catalog.examples.map(({ asin, title }) => <button className="text-button" type="button" key={asin}
-                    onClick={() => chooseExample(asin)}>{title} <span aria-hidden="true">↗</span></button>)}
+                  <span id="examples-label">Try an example</span>
+                  <ul aria-labelledby="examples-label">
+                    {catalog.examples.map(({ asin, title }) => <li key={asin}>
+                      <button className="example" type="button" disabled={submitting} onClick={() => chooseExample(asin)}>
+                        {title}<span>amazon.com/dp/{asin}</span>
+                      </button>
+                    </li>)}
+                  </ul>
                 </div>
               )}
               <p className="sr-only" role="status">{submitting ? 'Checking the EcoPick catalog.' : ''}</p>
@@ -210,24 +215,7 @@ export default function App() {
           </div>
         </section>
         {result && <AnalysisResult data={result} headingRef={resultsHeading} onRecommendationClick={onRecommendationClick} />}
-        <section className="method" id="method" aria-labelledby="method-title">
-          <div className="page-width method-inner">
-            <div>
-              <h2 id="method-title">How we rate copy paper</h2>
-              <p>The grade covers two attributes we can verify at the product level. Open a result to see its sources, evidence gaps and any possible score range.</p>
-            </div>
-            <ul className="weights">
-              <li>
-                {catalog.methodology && <span className="weight">{percent.format(catalog.methodology.fiberWeight)}</span>}
-                <div><strong>Post-consumer recycled fiber</strong><p>What share of the paper came from material people already used?</p></div>
-              </li>
-              <li>
-                {catalog.methodology && <span className="weight">{percent.format(catalog.methodology.packagingWeight)}</span>}
-                <div><strong>Sales packaging</strong><p>Are both the ream wrap and outer packaging plastic-free?</p></div>
-              </li>
-            </ul>
-          </div>
-        </section>
+        <Method methodology={catalog.methodology} />
       </main>
       <footer className="site-footer">
         <div className="page-width footer-inner">

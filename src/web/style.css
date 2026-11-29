@@ -85,19 +85,45 @@ nav a:hover { text-decoration: underline; }
 .action:disabled { opacity: 0.7; cursor: progress; }
 .action span { margin-left: 0.27rem; color: var(--accent); }
 .lookup-hint { font-size: 0.8rem; color: var(--muted); margin-top: 0.62rem; }
-.examples { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.35rem 0.72rem; margin-top: 1.15rem; font-size: 0.82rem; }
-.examples > span { color: var(--muted); }
+.examples { margin-top: 1.4rem; }
+.examples > span { display: block; margin-bottom: 0.55rem; font-size: 0.85rem; font-weight: 680; }
+.examples ul { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0; padding: 0; list-style: none; }
+.example {
+  display: grid; gap: 0.12rem; text-align: left; padding: 0.55rem 0.8rem; border-radius: 6px;
+  border: 1px solid var(--line); background: #fffef9; color: var(--ink); font-size: 0.86rem; font-weight: 650;
+  transition: border-color 160ms ease, background 160ms ease;
+}
+.example span { font: 0.72rem ui-monospace, monospace; color: var(--muted); }
+.example:hover { border-color: #7eae74; background: #f4f8e8; }
+.example:disabled { opacity: 0.6; cursor: progress; }
 .text-button { border: 0; background: none; color: inherit; padding: 0.22rem 0; font-weight: 630; text-decoration: underline; text-underline-offset: 0.2em; }
 .form-error { margin-top: 0.78rem; font-size: 0.9rem; color: #8b3126; line-height: 1.5; }
 
 .method { background: #eeefe4; }
 .method-inner { display: grid; grid-template-columns: 0.83fr 1fr; align-items: start; gap: 3rem; padding-block: clamp(2.65rem, 5vw, 4.8rem); }
 .method h2, .analysis h2 { font-size: clamp(2.35rem, 4vw, 4.25rem); line-height: 1; }
-.method p { max-width: 27rem; margin-top: 1rem; color: var(--muted); line-height: 1.65; }
+.method-intro { position: sticky; top: 2rem; }
+.method-intro p { max-width: 27rem; margin-top: 1rem; color: var(--muted); line-height: 1.65; }
+.method .formula {
+  margin-top: 1.6rem; padding: 1rem 1.1rem; background: #fffef9; border: 1px solid #c6cfbf; border-radius: 4px;
+  color: var(--ink); font-family: Georgia, serif; font-size: 1.2rem; line-height: 1.45; letter-spacing: -0.02em;
+}
+.formula span { font-style: italic; }
+.method .rule-version { margin-top: 0.6rem; font: 0.78rem ui-monospace, monospace; }
+.method h3 { margin-top: 2.2rem; font-size: 0.95rem; font-weight: 700; }
+.method-note { max-width: 36rem; margin-top: 0.55rem; font-size: 0.92rem; color: var(--muted); line-height: 1.6; }
 .weights { margin: 0; padding: 0; list-style: none; border-top: 1px solid #c6cfbf; }
-.weights > li { display: flex; gap: 1rem; padding-block: 0.9rem; border-bottom: 1px solid #c6cfbf; align-items: center; }
+.weights > li { display: flex; gap: 1rem; padding-block: 1.1rem; border-bottom: 1px solid #c6cfbf; align-items: baseline; }
 .weights .weight { flex: 0 0 5rem; font-family: Georgia, serif; font-size: 1.95rem; letter-spacing: -0.06em; }
-.weights p { font-size: 0.88rem; line-height: 1.45; color: var(--muted); margin-top: 0.2rem; }
+.weights p { font-size: 0.9rem; line-height: 1.55; color: var(--muted); margin-top: 0.3rem; }
+.grade-scale { width: 100%; margin-top: 0.75rem; border-collapse: collapse; font-size: 0.9rem; }
+.grade-scale th, .grade-scale td { padding: 0.55rem 0.75rem 0.55rem 0; text-align: left; vertical-align: middle; border-bottom: 1px solid #c6cfbf; }
+.grade-scale thead th { font-size: 0.78rem; font-weight: 650; color: var(--muted); padding-block: 0 0.45rem; }
+.grade-scale tbody th { width: 3.4rem; }
+.grade-scale .grade-letter { min-width: 2.2rem; height: 2.2rem; font-size: 1.35rem; }
+.grade-scale td:nth-child(2) { width: 6.5rem; font-variant-numeric: tabular-nums; font-weight: 650; }
+.grade-scale small { display: block; margin-top: 0.15rem; font-size: 0.78rem; color: var(--muted); }
+.grade-scale tbody tr:nth-child(5) .grade-letter { background: #e7e5dc; }
 
 .analysis { border-bottom: 1px solid var(--line); background: #fffdf6; }
 .analysis-inner { padding-block: clamp(2.7rem, 5vw, 5rem); animation: enter 380ms ease-out both; }
@@ -154,6 +180,7 @@ nav a:hover { text-decoration: underline; }
 @media (max-width: 690px) {
   .header-inner { min-height: 61px; }
   .hero-inner, .method-inner { grid-template-columns: minmax(0, 1fr); gap: 1.9rem; }
+  .method-intro { position: static; }
   .hero-inner { padding-top: 2.55rem; }
   .hero h1 { font-size: clamp(3.2rem, 10vw, 4.5rem); }
   .desktop-break { display: none; }

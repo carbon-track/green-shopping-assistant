@@ -98,7 +98,12 @@ test('catalog publication, ordered examples, rating and independent recommendati
   const examples = await fetch(new Request(api('examples')));
   assert.deepEqual(await examples.json(), {
     examples: input.examples,
-    methodology: { fiberWeight: input.profile.fiberWeight, packagingWeight: input.profile.packagingWeight },
+    methodology: {
+      version: input.profile.version,
+      fiberWeight: input.profile.fiberWeight,
+      packagingWeight: input.profile.packagingWeight,
+      thresholds: input.profile.thresholds,
+    },
   });
 
   const rated = await fetch(post('analyses', request));
@@ -180,7 +185,12 @@ test('conflicting samples are rejected and new generations preserve published ru
   assert.equal(database.sqlite.prepare('SELECT count(*) AS value FROM catalog_generation').get()?.value, 2);
   assert.deepEqual(await (await fetch(new Request(api('examples')))).json(), {
     examples: [],
-    methodology: { fiberWeight: data.profile.fiberWeight, packagingWeight: data.profile.packagingWeight },
+    methodology: {
+      version: data.profile.version,
+      fiberWeight: data.profile.fiberWeight,
+      packagingWeight: data.profile.packagingWeight,
+      thresholds: data.profile.thresholds,
+    },
   });
 });
 
@@ -231,6 +241,6 @@ test('the reviewed real catalog publishes to production under rule 1.0.0 with th
     assert.deepEqual(result.recommendations, []);
   }
   const examples = await (await fetch(new Request(api('examples')))).json() as ExamplesResponse;
-  assert.deepEqual(examples.methodology, { fiberWeight: 0.9, packagingWeight: 0.1 });
+  assert.deepEqual(examples.methodology, { version: '1.0.0', fiberWeight: 0.9, packagingWeight: 0.1, thresholds: { A: 90, B: 45, C: 27, D: 11 } });
   assert.equal(examples.examples.length, 3);
 });

@@ -25,7 +25,7 @@
         "operationId": "getExamples",
         "summary": "Get approved web examples from the current catalog",
         "responses": {
-          "200": { "description": "Examples in their catalog order and the weights of the active profile, if published.", "content": { "application/json": { "schema": { "type": "object", "required": ["examples", "methodology"], "properties": { "examples": { "type": "array", "maxItems": 8, "items": { "$ref": "#/components/schemas/Example" } }, "methodology": { "type": ["object", "null"], "required": ["fiberWeight", "packagingWeight"], "properties": { "fiberWeight": { "type": "number", "minimum": 0, "maximum": 1 }, "packagingWeight": { "type": "number", "minimum": 0, "maximum": 1 } } } } } } } },
+          "200": { "description": "Examples in their catalog order and the active rule version, weights and grade thresholds, if published.", "content": { "application/json": { "schema": { "type": "object", "required": ["examples", "methodology"], "properties": { "examples": { "type": "array", "maxItems": 8, "items": { "$ref": "#/components/schemas/Example" } }, "methodology": { "type": ["object", "null"], "required": ["version", "fiberWeight", "packagingWeight", "thresholds"], "properties": { "version": { "type": "string" }, "fiberWeight": { "type": "number", "minimum": 0, "maximum": 1 }, "packagingWeight": { "type": "number", "minimum": 0, "maximum": 1 }, "thresholds": { "type": "object", "description": "Lowest score for each grade. Scores below D are E.", "required": ["A", "B", "C", "D"], "properties": { "A": { "type": "number" }, "B": { "type": "number" }, "C": { "type": "number" }, "D": { "type": "number" } } } } } } } } } },
           "503": { "$ref": "#/components/responses/Unavailable" }
         }
       }

@@ -7,6 +7,9 @@
   "scripts": {
     "dev": "wrangler dev",
     "build": "node scripts/build.mjs --extension",
+    "build:review": "vite build review/ui --outDir ../../dist/review",
+    "build:preview": "node scripts/build.mjs --mode review",
+    "dev:review": "pnpm build:review && wrangler d1 migrations apply REVIEWS --local --config review/wrangler.jsonc --persist-to .wrangler/review && wrangler dev --local --config review/wrangler.jsonc --persist-to .wrangler/review",
     "build:web": "node scripts/build.mjs",
     "build:extension": "node extension/build.mjs",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.worker.json --noEmit",

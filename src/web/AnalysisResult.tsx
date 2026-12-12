@@ -1,4 +1,6 @@
-import type { Ref } from 'react';
+import { compareFiber } from '../shared/comparison';
+import { useEffect, useState, type Ref } from 'react';
+import type { AirPreview } from '../../review/air-model';
 import type {
   AnalysisResponse, EvidenceSummary, Interval, MetricResult, PaperSpecs, Price, Rating, Recommendation,
 } from '../shared/contracts';
@@ -47,12 +49,12 @@ function Offer({ price }: { price: Price }) {
 }
 
 function Grade({ rating }: { rating: Rating }) {
-  const uncertain = rating.score.min !== rating.score.max;
+  const uncertain = rating.grade !== rating.upperGrade;
   return <div className="grade">
     <span className="grade-letter" aria-label={`${uncertain ? 'Lower-bound grade' : 'Grade'} ${rating.grade}`}>{rating.grade}</span>
     <div>
       <strong>{range(rating.score)} <small>/ 100</small></strong>
-      <span>{uncertain ? `Lower-bound grade · possible grades ${rating.grade === rating.upperGrade ? rating.grade : `${rating.grade}–${rating.upperGrade}`}` : 'Environmental score'}</span>
+      <span>{uncertain ? `Lower-bound grade · possible grades ${rating.grade}–${rating.upperGrade}` : 'Materials & packaging'}</span>
     </div>
   </div>;
 }
@@ -95,11 +97,8 @@ function comparisonText(item: Recommendation) {
 
 function differences(item: Recommendation, current: AnalysisResponse): string[] {
   const changes: string[] = [];
-  const currentFiber = current.evidence?.metrics.find((metric) => metric.metric === 'post-consumer-fiber')?.value;
-  const alternativeFiber = item.evidence.metrics.find((metric) => metric.metric === 'post-consumer-fiber')?.value;
-  if (currentFiber && alternativeFiber && (currentFiber.min !== alternativeFiber.min || currentFiber.max !== alternativeFiber.max)) {
-    changes.push(`${range(alternativeFiber, '%')} vs. ${range(currentFiber, '%')} post-consumer fiber`);
-  }
+  const fiber = compareFiber(current.evidence, item.evidence);
+  if (fiber) changes.push(fiber);
   const currentWrap = current.evidence?.metrics.find((metric) => metric.metric === 'plastic-free-packaging');
   const alternativeWrap = item.evidence.metrics.find((metric) => metric.metric === 'plastic-free-packaging');
   if (currentWrap && alternativeWrap && describeMetric(currentWrap) !== describeMetric(alternativeWrap)) {
@@ -108,10 +107,35 @@ function differences(item: Recommendation, current: AnalysisResponse): string[] 
   if (current.specs && item.product.specs && item.product.specs.brightness !== current.specs.brightness) {
     changes.push(`${item.product.specs.brightness} vs. ${current.specs.brightness} brightness`);
   }
-  if (item.product.specs && item.product.specs.sheetCount > 500) {
-    changes.push(`Sold as ${number.format(item.product.specs.sheetCount)} sheets`);
-  }
   return changes;
+}
+
+function LocalAir({ asin }: { asin: string }) {
+  const [record, setRecord] = useState<AirPreview | null>();
+  useEffect(() => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3500);
+    let active = true;
+    fetch('http://127.0.0.1:8792/api/air-preview/' + asin, {
+      credentials: 'omit', referrerPolicy: 'no-referrer', signal: controller.signal,
+    }).then(async response => {
+      const value: AirPreview | null = response.ok ? await response.json() : null;
+      if (active) setRecord(value?.asin === asin ? value : null);
+    }).catch(() => { if (active) setRecord(null); }).finally(() => clearTimeout(timer));
+    return () => { active = false; clearTimeout(timer); controller.abort(); };
+  }, [asin]);
+  const review = <a href={'http://127.0.0.1:8792/#air/' + asin} target="_blank" rel="noreferrer">Review air cleaner match ↗</a>;
+  if (record === undefined) return <p role="status">Checking local air cleaner records…</p>;
+  if (!record) return <p className="analysis-description">{outcomes.unrecognized.text} {review}</p>;
+  return <article className="selected-product" aria-label="Air cleaner candidate">
+    <div><h3>{record.brand} {record.model}</h3>
+      <p>Local preview · Pending identity review · No grade</p>
+      <p>{record.area} ft² · IEF {record.ief} cfm/W · {record.annual} kWh/year at 16 active hours per day</p>
+      <p><a href={'https://data.energystar.gov/resource/gaa3-swy6.json?pd_id=' + record.id}
+        target="_blank" rel="noreferrer">ENERGY STAR {record.id} ↗</a> · Updated {record.updated}</p>
+      <p>{review} · Observed {record.observed}</p>
+    </div>
+  </article>;
 }
 
 export function AnalysisResult({ data, headingRef, onRecommendationClick }: {
@@ -120,22 +144,24 @@ export function AnalysisResult({ data, headingRef, onRecommendationClick }: {
   onRecommendationClick: () => void;
 }) {
   const outcome = outcomes[data.state];
+  const preview = import.meta.env.MODE === 'review' && location.origin === 'http://127.0.0.1:8791'
+    && data.state === 'unrecognized';
   const hasComparisons = data.recommendations.length > 0;
   const canCompare = Boolean(data.specs) && data.state !== 'unsupported-category' && data.state !== 'unrecognized';
   return <section className="analysis" aria-labelledby="analysis-title">
     <div className="page-width analysis-inner">
       <div className="analysis-heading">
-        <h2 id="analysis-title" tabIndex={-1} ref={headingRef}>{outcome.title}</h2>
+        <h2 id="analysis-title" tabIndex={-1} ref={headingRef}>{preview ? 'Local product check' : outcome.title}</h2>
         <span className="id-label">ASIN {data.asin}</span>
       </div>
-      {outcome.text && <p className="analysis-description">{outcome.text}</p>}
+      {preview ? <LocalAir key={data.asin} asin={data.asin} /> :
+        outcome.text && <p className="analysis-description">{outcome.text}</p>}
       {(data.product || data.specs || data.evidence) && (
         <article className="selected-product" aria-label="Selected product">
           <div>
             {data.product && <h3>{data.product.title}</h3>}
             {data.specs && <p>{describeSpecs(data.specs)}</p>}
             {data.product?.price && <Offer price={data.product.price} />}
-            {data.rating && !data.product?.price && <p className="muted">A current comparable price is unavailable.</p>}
           </div>
           {data.rating && <div>
             <Grade rating={data.rating} />

@@ -218,7 +218,8 @@
         "properties": {
           "product": { "$ref": "#/components/schemas/ProductSummary" }, "rating": { "$ref": "#/components/schemas/Rating" },
           "evidence": { "$ref": "#/components/schemas/EvidenceSummary" }, "comparison": { "enum": ["higher", "overlap", "reference"] },
-          "premiumPer500Cents": { "type": ["number", "null"] }, "highPremium": { "type": "boolean" }
+          "premiumPer500Cents": { "type": ["number", "null"], "description": "Difference per 500 sheets, in cents. Null if either quote is missing." },
+          "highPremium": { "type": "boolean", "description": "False when there is no comparable price difference." }
         }
       },
       "AnalysisResponse": {
@@ -232,7 +233,7 @@
           "specs": { "anyOf": [{ "$ref": "#/components/schemas/PaperSpecs" }, { "type": "null" }] },
           "rating": { "anyOf": [{ "$ref": "#/components/schemas/Rating" }, { "type": "null" }] },
           "evidence": { "anyOf": [{ "$ref": "#/components/schemas/EvidenceSummary" }, { "type": "null" }] },
-          "recommendations": { "type": "array", "maxItems": 3, "items": { "$ref": "#/components/schemas/Recommendation" } }
+          "recommendations": { "type": "array", "description": "Up to three distinct models ranked by environmental comparison, score floor, evidence coverage and listing ID. Prices are optional and never affect ordering.", "maxItems": 3, "items": { "$ref": "#/components/schemas/Recommendation" } }
         }
       },
       "Telemetry": {

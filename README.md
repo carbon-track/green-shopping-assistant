@@ -21,6 +21,44 @@ Two git-ignored files hold settings. `.dev.vars` (from [.dev.vars.example](.dev.
 
 The website build goes to `dist/web`. The unpacked Manifest V3 extension goes to `dist/extension`. Load that directory from `chrome://extensions` for development. The standard extension build targets the production API.
 
+### Check a real product locally without quotes
+
+After building the site and setting up `.dev.vars`, start a separate local database for the reviewed paper sample. The production flag exercises the formal rules on your machine. All data stays in the local preview.
+
+```sh
+pnpm exec wrangler d1 migrations apply DB --local --persist-to .wrangler/paper-preview
+pnpm exec wrangler dev --local --ip 127.0.0.1 --port 8791 --persist-to .wrangler/paper-preview --var APP_ENV:production --var ENABLE_OFFICIAL_OFFERS:false
+```
+
+In another terminal, run `pnpm exec tsx scripts/import-real-catalog.ts http://127.0.0.1:8791 --approved`. This replaces the preview catalog. Open [the local checker](http://127.0.0.1:8791/) and paste `https://www.amazon.com/dp/B00154Z0L4`, `amazon.com/dp/B00154Z0L4` or `B00154Z0L4`. While the November 2026 evidence is valid, all three should return Boise ASPEN 30 (C, 27–37) with two A alternatives and no prices. The sample requires a new review when its evidence expires.
+
+### Review product identities locally
+
+Run `pnpm dev:review` and open [Catalog review](http://127.0.0.1:8792/). This builds the review UI, applies local D1 migrations and starts a separate Worker. It needs no admin key. Use it on a trusted machine only. Reviewer names are entered manually and there is no account authentication.
+
+Search the [30 research samples](docs/acceptance/amazon-us-letter-catalog.json) by Amazon.com URL, ASIN, model, name or barcode. The two [provisional carton UPCs](docs/acceptance/2026-12-12-data-sources.md) are search aids. All identities start pending. Compare the exact US variant and pack with the source before verifying. Record evidence and website or extension permissions separately.
+
+Each save adds a revision in `.wrangler/review`. History shows the latest 50 revisions per ASIN. The public site, extension and catalog import scripts do not read this database. A saved permission records a reviewer's assessment only. Publishing still requires the separate release process below.
+
+### Compare ENERGY STAR air cleaners locally
+
+With `pnpm dev:review` running, open [Air cleaners](http://127.0.0.1:8792/#air). Opening this view fetches the [official v3.0 dataset](https://data.energystar.gov/Active-Specifications/ENERGY-STAR-Certified-Room-Air-Cleaners-V3-0/gaa3-swy6) when the local snapshot is missing or at least 24 hours old. **Sync ENERGY STAR** refreshes it on demand. There is no scheduled background job. Only the latest complete snapshot is retained in the review database. A failed refresh leaves the previous data available.
+
+Search US records by brand, model, official ID or barcode. Enter an exact room size in square feet and select up to two models. The energy difference appears for equal rated room size and smoke CADR. Annual consumption assumes 16 active hours per day. Air cleaner records have no EcoPick grade or publishing permission.
+
+### Match Amazon air cleaners in the local preview
+
+Open [Match an Amazon product](http://127.0.0.1:8792/#air/B0BN2LZ9JH). A link identifies the ASIN only. The matcher looks up [three research observations](docs/acceptance/2026-12-12-air-matching.md) and locally saved leads. For another ASIN, paste just the single unit's item details with labeled ASIN, Brand, Model Number and UPC rows or enter the identifiers. The parser runs locally. **Save as pending** stores only the ASIN, brand, model, barcode, version and timestamp. Save before switching listings. No Amazon page is fetched.
+
+To test both categories on the website, run `pnpm dev:review`, open Air cleaners and let it sync. With the paper preview database initialized as above, run the following in a separate terminal instead of the standard 8791 command.
+
+```sh
+pnpm build:preview
+pnpm exec wrangler dev --local --ip 127.0.0.1 --port 8791 --assets dist/preview --persist-to .wrangler/paper-preview --var APP_ENV:production --var ENABLE_OFFICIAL_OFFERS:false
+```
+
+Paste `https://www.amazon.com/dp/B0BN2LZ9JH` into [the local checker](http://127.0.0.1:8791/). For unrecognized IDs only, this build sends the ASIN to the local review service. A candidate requires a snapshot fetched within 24 hours and a unique matching brand, exact model and valid barcode. Refresh the Air cleaners view to renew the snapshot. The regular site and extension builds do not query the review service.
+
 ## Catalog and release
 
 - [P0 specification](docs/spec.md) documents the data contract, research approval, and release gates. The request and response schemas are in [openapi.json](openapi.json).

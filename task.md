@@ -40,3 +40,43 @@
 - 新增 `.env.example`，列出脚本用的 `ECOPICK_LOCAL_ADMIN_API_KEY`、`ECOPICK_STAGING_ADMIN_API_KEY`、`ECOPICK_PRODUCTION_ADMIN_API_KEY`，以及注释掉的 `CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID`；`.gitignore` 放行该文件，`.env` 仍被忽略。`.dev.vars.example` 补充可覆盖的 `APP_ENV`、`ENABLE_EXTENSION_LOOKUP`、`ENABLE_OFFICIAL_OFFERS` 和 `ENABLE_RECOMMENDATIONS`。
 - 新增 `scripts/load-env.ts`，由 `import-real-catalog.ts`、`seed-demo.ts` 和 `audit-real-catalog.ts` 引入，自动读取 `.env`：shell 中已有的值优先，空值跳过。README 补充两份文件的用途和正式站密钥的设置方式。
 - `pnpm typecheck` 和 `pnpm test`（19 项）通过；用临时 `.env` 验证了读取、空值跳过和 shell 优先，测试后已删除。未运行 `pnpm build`：没有改网站或扩展代码。
+
+## 2026-12-12 · 配置 · 忽略 Playwright MCP 本地日志
+
+- 在 `.gitignore` 加入 `/.playwright-mcp/`，保留已有日志。按 `.env.example` 创建本地 `.env`，密钥留空。
+- 通过 `git check-ignore -v` 和 `git status --ignored` 确认日志和 `.env` 均被忽略。只调整 Git 忽略规则和本地配置，未运行 typecheck、test 或 build。
+
+## 2026-12-12 · 规格 · 优先在购物页面提供有证据的环保比较
+
+- 更新 [产品与工程规格](docs/spec.md)，将 Chrome 扩展设为首要入口，明确官网、分品类评级和 AI 辅助审核的职责。沿用复印纸规则 1.0.0。
+- 将环境比较与报价分开，写明候选排序、证据不足和缺价时的展示方式，以及真实商品页验收和分阶段发布目标。未修改运行代码或部署环境。
+- 核对文档链接、README 锚点和 OpenAPI 字段，用本地评分函数复算两款 Boise 示例，并确认现有逻辑在无报价时仍返回空候选。仅修改规格，未运行 typecheck、test 或 build。
+
+## 2026-12-12 · 功能 · 官网粘贴查询与无报价环保比较
+
+- 官网支持完整 Amazon.com 链接、示例显示格式和 ASIN，编辑时取消旧请求并清空结果。在 README 和规格中补充本地复查和回归步骤。
+- `src/worker/domain.ts` 按环保评级与证据排序，报价仅用于价格展示和价差计算。官网和扩展共用再生纤维差异文案，更新 OpenAPI、测试和目录验收脚本。评分规则不变。
+- `pnpm typecheck`、`pnpm test`（22 项）、`pnpm build`（独立网页输出目录）通过。用本地 Wrangler dev 和独立 D1 验证[官网查询与无报价比较](docs/acceptance/2026-12-12.md)。未部署至 staging 或生产，未实测 Amazon 页面上的扩展。
+
+## 2026-12-12 · 文档 · 美国环保商品数据源与 Amazon 商品匹配调研
+
+- 新增[数据源调研报告](docs/acceptance/2026-12-12-data-sources.md)，记录官方接口、标识匹配、费用与授权范围、现有复印纸样本复核和接入建议。
+- 用两份官方接口响应复跑报告附录的统计脚本，核对摘要、统计结果和本地链接。仅新增研究文档，未改业务代码、导入目录或部署，未运行 typecheck、test 或 build。
+
+## 2026-12-12 · 功能 · 本地商品身份与证据审核后台
+
+- 新增 `review/` 独立 Worker、管理界面与本地 D1 迁移，支持搜索与新增商品、核对条码和装量、记录证据与渠道授权、查看审核历史。公开目录和评分规则不变。
+- 在 `package.json` 和 README 增加本地启动方式，补充类型检查范围及 `tests/review.test.ts` 的版本冲突、条码冲突与权限校验。
+- `pnpm typecheck`、`pnpm test`（25 项）、`pnpm build:review`、`pnpm build`（独立网页输出目录）通过。已用本地 Wrangler dev 和独立 D1 完成[后台验收](docs/acceptance/2026-12-12-review.md)，未部署至 staging 或生产。
+
+## 2026-12-12 · 功能 · 同步 ENERGY STAR 空气净化器并比较能耗
+
+- 新增 `review/air.ts`、本地快照表及审核接口，读取官方数据和元数据，校验完整性，标识跨型号条码冲突。失败时保留上次成功的快照。
+- 后台加入空气净化器查询、面积筛选、双机比较和按需刷新，在 README 说明缓存策略及范围。未修改评分规则或公开目录。
+- `pnpm typecheck`、`pnpm test`（27 项）、`pnpm build:review`、`pnpm build`（独立网页输出目录）通过。已用本地 Wrangler dev 和独立 D1 完成[真实数据同步与比较验收](docs/acceptance/2026-12-12-energy-star.md)，未部署至 staging 或生产。
+
+## 2026-12-12 · 功能 · Amazon 空气净化器与 ENERGY STAR 候选匹配
+
+- 在 `review/` 增加身份字段解析、候选匹配、待核验线索版本表和后台界面。每次按当前官方快照匹配，隔离冲突与不完整线索。
+- 新增 `pnpm build:preview` 用于本地官网粘贴查询和跳转复核，更新 README。公开评分、生产接口和扩展保持原状。
+- `pnpm typecheck`、`pnpm test`（30 项）、后台和官网预览构建、`pnpm build`（独立网页输出目录）通过。用本地 Wrangler dev 和独立 D1 完成[匹配与官网回归验收](docs/acceptance/2026-12-12-air-matching.md)，未部署至 staging 或生产。

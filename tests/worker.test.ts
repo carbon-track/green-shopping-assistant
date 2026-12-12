@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { parseAmazonLookup } from '../src/shared/amazon';
 import { demoCatalog } from '../scripts/demo-catalog';
 import { ratedProducts, realCatalog } from '../scripts/real-catalog';
 import type { AnalysisResponse, ExamplesResponse } from '../src/shared/contracts';
@@ -112,7 +113,7 @@ test('catalog publication, ordered examples, rating and independent recommendati
   assert.equal(result.state, 'rated');
   assert.equal(result.ratingVersion, input.profile.version);
   assert.deepEqual(result.rating?.score, { min: 24, max: 44 });
-  assert.equal(result.recommendations[0]?.product.asin, 'ZZPAPER102');
+  assert.deepEqual(result.recommendations.map(r => r.product.asin), ['ZZPAPER103', 'ZZPAPER102']);
   assert.equal(result.recommendations[0]?.product.productUrl, null);
 
   env.ENABLE_RECOMMENDATIONS = 'false';
@@ -137,7 +138,12 @@ test('production requires an approved rule and fresh qualified evidence, with se
   const rated = await (await fetch(post('analyses', web))).json() as AnalysisResponse;
   assert.equal(rated.state, 'rated');
   assert.equal(rated.product?.price, null);
-  assert.deepEqual(rated.recommendations, []);
+  assert.deepEqual(rated.recommendations.map(r => r.product.asin), ['ZZPAPER103', 'ZZPAPER102']);
+  for (const candidate of rated.recommendations) {
+    assert.equal(candidate.product.price, null);
+    assert.equal(candidate.premiumPer500Cents, null);
+    assert.equal(candidate.highPremium, false);
+  }
 
   const extension = { ...web, surface: 'extension' };
   assert.equal((await fetch(post('analyses', extension))).status, 403);
@@ -145,6 +151,7 @@ test('production requires an approved rule and fresh qualified evidence, with se
   env.ENABLE_OFFICIAL_OFFERS = true;
   const commercial = await (await fetch(post('analyses', extension))).json() as AnalysisResponse;
   assert.equal(commercial.product?.price?.totalCents, 800);
+  assert.deepEqual(commercial.recommendations.map(r => r.product.asin), rated.recommendations.map(r => r.product.asin));
   assert.doesNotMatch(JSON.stringify(commercial), /test-reviewer|https:\/\/quotes\.example\.org/);
 });
 
@@ -216,7 +223,7 @@ test('analysis request validates expected media type, caps size and disallows ra
 test('the reviewed real catalog publishes to production under rule 1.0.0 with the documented grades', async (t) => {
   // Evidence was reviewed on 2026-11-26 and stays valid for 90 days.
   t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-11-27T12:00:00.000Z') });
-  const { fetch } = environment({ APP_ENV: 'production' });
+  const { fetch } = environment({ APP_ENV: 'production', ENABLE_EXTENSION_LOOKUP: true });
   assert.equal((await fetch(post('admin/catalog/import', realCatalog(), key))).status, 422);
   assert.equal((await fetch(post('admin/catalog/import', realCatalog({ approved: true }), key))).status, 201);
 
@@ -238,8 +245,22 @@ test('the reviewed real catalog publishes to production under rule 1.0.0 with th
     assert.deepEqual(result.rating?.score, { min, max }, asin);
     assert.equal(result.rating?.provisional, false);
     assert.equal(result.product?.price, null);
-    assert.deepEqual(result.recommendations, []);
+    assert.equal(result.recommendations.length, grade === 'A' ? 0 : grade === 'C' ? 2 : 3);
+    for (const candidate of result.recommendations) {
+      assert.equal(candidate.product.price, null);
+      assert.equal(candidate.product.productUrl, null);
+      assert.equal(candidate.premiumPer500Cents, null);
+    }
   }
+  const pasted = parseAmazonLookup('https://www.amazon.com/Boise/dp/B00154Z0L4?ref=example');
+  assert.ok(pasted.ok);
+  const request = { marketplace: pasted.marketplace, asin: pasted.asin };
+  const web = await (await fetch(post('analyses', { ...request, surface: 'web' }))).json() as AnalysisResponse;
+  const extension = await (await fetch(post('analyses', { ...request, surface: 'extension' }))).json();
+  assert.deepEqual(web, extension);
+  assert.deepEqual(web.recommendations.map(r => [r.product.asin, r.comparison]), [
+    ['B000GLU6AW', 'higher'], ['B009ZMP31K', 'higher'],
+  ]);
   const examples = await (await fetch(new Request(api('examples')))).json() as ExamplesResponse;
   assert.deepEqual(examples.methodology, { version: '1.0.0', fiberWeight: 0.9, packagingWeight: 0.1, thresholds: { A: 90, B: 45, C: 27, D: 11 } });
   assert.equal(examples.examples.length, 3);

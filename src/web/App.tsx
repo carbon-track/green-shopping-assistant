@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { parseAmazonProductUrl } from '../shared/amazon';
+import { parseAmazonLookup } from '../shared/amazon';
 import type { AnalysisResponse, ApiErrorResponse, ExamplesResponse } from '../shared/contracts';
 import { AnalysisResult } from './AnalysisResult';
 import { Method } from './Method';
@@ -76,7 +76,7 @@ export default function App() {
     return () => window.removeEventListener('hashchange', revealPrivacy);
   }, []);
 
-  async function analyze(value: string) {
+  function resetLookup() {
     activeRequest.current?.abort();
     activeRequest.current = null;
     setSubmitting(false);
@@ -84,12 +84,20 @@ export default function App() {
     setCanRetry(false);
     setError('');
     countedClick.current = false;
+  }
 
-    const parsed = parseAmazonProductUrl(value);
+  function editQuery(value: string) {
+    resetLookup();
+    setQuery(value);
+  }
+
+  async function analyze(value: string) {
+    resetLookup();
+    const parsed = parseAmazonLookup(value);
     if (!parsed.ok) {
       setError(parsed.reason === 'not-product'
         ? 'This link does not point to a product. Copy the link from its Amazon.com product page.'
-        : 'Paste a full HTTPS product link from Amazon.com. Open short links first.');
+        : 'Enter an Amazon.com product link or a 10-character ASIN. Open short links first.');
       input.current?.focus();
       return;
     }
@@ -176,11 +184,11 @@ export default function App() {
             <div className="hero-copy">
               <p className="eyebrow"><span aria-hidden="true" /> Amazon.com · U.S. copy paper</p>
               <h1 id="hero-title">A closer look<br className="desktop-break" /> at copy paper.</h1>
-              <p className="hero-description">Check the recycled fiber and packaging behind an Amazon listing. Compare similar paper and see what it costs.</p>
+              <p className="hero-description">Compare recycled fiber and packaging across similar papers on Amazon.</p>
               <form id="check" className="lookup" onSubmit={submit} noValidate>
-                <label htmlFor="product-url">Amazon product link</label>
+                <label htmlFor="product-url">Amazon product link or ASIN</label>
                 <div className="form-row">
-                  <input id="product-url" ref={input} value={query} onChange={(event) => setQuery(event.target.value)}
+                  <input id="product-url" ref={input} value={query} onChange={(event) => editQuery(event.target.value)}
                     placeholder="amazon.com/dp/…" inputMode="url" autoComplete="off"
                     spellCheck={false} maxLength={2048}
                     aria-describedby={error && !canRetry ? 'lookup-hint lookup-error' : 'lookup-hint'}
@@ -189,7 +197,9 @@ export default function App() {
                     {submitting ? 'Checking…' : 'Check product'} <span aria-hidden="true">↗</span>
                   </button>
                 </div>
-                <p className="lookup-hint" id="lookup-hint">Supports white U.S. Letter multipurpose copy paper.</p>
+                <p className="lookup-hint" id="lookup-hint">{import.meta.env.MODE === 'review' && location.origin === 'http://127.0.0.1:8791'
+                  ? 'Local preview · Copy paper ratings and air cleaner candidates'
+                  : 'Supports white U.S. Letter multipurpose copy paper.'}</p>
               </form>
               {error && <p className="form-error" id="lookup-error" role="alert">{error}{canRetry && (
                 <> <button className="text-button" onClick={() => void analyze(query)}>Retry</button></>

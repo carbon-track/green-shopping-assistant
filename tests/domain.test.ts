@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { normalizeAsin, parseAmazonProductUrl } from '../src/shared/amazon';
+import { normalizeAsin, parseAmazonLookup, parseAmazonProductUrl } from '../src/shared/amazon';
+import { compareFiber } from '../src/shared/comparison';
 import { AMAZON_US, COPY_PAPER, type AnalysisRequest } from '../src/shared/contracts';
 import {
   analyze,
@@ -73,6 +74,18 @@ test('normalizes identity from direct US Amazon product URLs only', () => {
   assert.equal(normalizeAsin('ß12345678'), null);
 });
 
+test('website accepts pasted product links, display URLs and ASINs without relaxing outbound link validation', () => {
+  const expected = parseAmazonProductUrl('https://www.amazon.com/dp/B00154Z0L4');
+  for (const input of [' b00154z0l4 ', 'amazon.com/dp/B00154Z0L4', 'www.amazon.com/gp/product/B00154Z0L4?tag=abc']) {
+    assert.deepEqual(parseAmazonLookup(input), expected);
+    assert.equal(parseAmazonProductUrl(input).ok, false);
+  }
+  assert.deepEqual(parseAmazonLookup(' https://www.amazon.com/paper/dp/B00154Z0L4/ref=x?tag=abc '), expected);
+  for (const invalid of ['amazon.com.example.org/dp/B00154Z0L4', 'amazon.com/s?k=paper', 'a.co/d/test', 'B0123']) {
+    assert.equal(parseAmazonLookup(invalid).ok, false);
+  }
+});
+
 test('separates missing wrap from confirmed plastic and shows auditable lower and upper scores', () => {
   const fiber = verified(30);
   const plastic = result([listing(PRODUCT_ASIN, { fiber, packaging: verified(0) })]);
@@ -124,50 +137,76 @@ test('requires a higher lower-bound grade and labels touching and overlapping ra
   const same = listing('B000000005', { fiber: verified(30) });
   const recommendations = result([current, touching, overlap, higher, same]).recommendations;
   assert.deepEqual(recommendations.map(({ product, comparison }) => [product.asin, comparison]), [
-    ['B000000002', 'overlap'], ['B000000003', 'overlap'], ['B000000004', 'higher'],
+    ['B000000004', 'higher'], ['B000000002', 'overlap'], ['B000000003', 'overlap'],
   ]);
 });
 
-test('ranks using exact fractions, applies strict price guards, and deduplicates alternative models', () => {
-  const currentOffer = { ...listing(PRODUCT_ASIN).offer!, totalCents: 400 };
-  const current = listing(PRODUCT_ASIN, { fiber: verified(30), offer: currentOffer });
-  const expensive = listing('B000000002', { offer: { ...currentOffer, totalCents: 601 } });
-  const equalToGuard = listing('B000000003', { offer: { ...currentOffer, totalCents: 600 } });
-  const fractions = { ...PAPER, sheetCount: 1_500 };
-  const roundedHigher = listing('B000000004', { specs: fractions, offer: { ...currentOffer, totalCents: 1_000 } });
-  const roundedLower = listing('B000000005', { specs: fractions, offer: { ...currentOffer, totalCents: 999 } });
-  const duplicate = listing('B000000006', { standardProductId: roundedLower.standardProductId, offer: { ...currentOffer, totalCents: 450 } });
-  const differentWeight = listing('B000000007', { specs: { ...PAPER, weightLb: 24 }, offer: currentOffer });
-  const lowLight = listing('B000000008', { specs: { ...PAPER, brightness: 91 }, offer: currentOffer });
-
-  const recommendations = result([
-    current, expensive, equalToGuard, roundedHigher, roundedLower, duplicate, differentWeight, lowLight,
-  ]).recommendations;
-  assert.deepEqual(recommendations.map(({ product, highPremium }) => [product.asin, highPremium]), [
-    ['B000000005', false], ['B000000004', false], ['B000000003', false],
-  ]);
-  assert.equal(recommendations[0]?.product.price?.per500Cents, recommendations[1]?.product.price?.per500Cents);
-  assert.equal(result([current, expensive]).recommendations[0]?.highPremium, true);
+test('prefers higher scores and then coverage and stable IDs, independent of price, with one listing per model', () => {
+  const current = listing(PRODUCT_ASIN, { fiber: verified(30) });
+  const partial = listing('B000000002', { packaging: null });
+  const full = listing('B000000003', { offer: null });
+  const best = listing('B000000004', { packaging: verified(100), offer: { ...current.offer!, totalCents: 3000 } });
+  const alias = listing('B000000005', { standardProductId: full.standardProductId });
+  const wrongWeight = listing('B000000006', { specs: { ...PAPER, weightLb: 24 } });
+  const lowLight = listing('B000000007', { specs: { ...PAPER, brightness: 91 } });
+  const records = [current, alias, wrongWeight, lowLight, partial, full, best];
+  const expected = [best.asin, full.asin, partial.asin];
+  assert.deepEqual(result(records).recommendations.map(r => r.product.asin), expected);
+  assert.deepEqual(result(records.reverse().map(item => ({ ...item, offer: null }))).recommendations.map(r => r.product.asin), expected);
+  const fourth = listing('B000000008', { fiber: verified(60) });
+  assert.deepEqual(result([...records, fourth]).recommendations.map(r => r.product.asin), expected);
 });
 
-test('isolates authorized commercial data and outbound links by surface and suppresses stale offers', () => {
+test('computes exact unit premiums before rounding, only with two valid offers', () => {
+  const offer = { ...listing(PRODUCT_ASIN).offer!, totalCents: 400 };
+  const current = listing(PRODUCT_ASIN, { fiber: verified(30), offer });
+  const candidate = listing('B000000002', { specs: { ...PAPER, sheetCount: 1500 } });
+  for (const [totalCents, premium, high] of [[1800, 200, false], [1801, 200, true], [1000, -67, false], [1200, 0, false]] as const) {
+    const [item] = result([current, { ...candidate, offer: { ...offer, totalCents } }]).recommendations;
+    assert.equal(item.premiumPer500Cents, premium);
+    assert.equal(item.highPremium, high);
+  }
+  for (const [left, right] of [[null, offer], [offer, null], [null, null]] as const) {
+    const analysis = result([{ ...current, offer: left }, { ...candidate, offer: right }]);
+    const [item] = analysis.recommendations;
+    assert.equal(analysis.product?.price?.totalCents ?? null, left?.totalCents ?? null);
+    assert.equal(item.product.price?.totalCents ?? null, right?.totalCents ?? null);
+    assert.equal(item.premiumPer500Cents, null);
+    assert.equal(item.highPremium, false);
+  }
+});
+
+test('keeps comparisons when offers expire or commercial permissions differ by surface', () => {
   const selected = listing(PRODUCT_ASIN, { fiber: verified(30) });
   const webOnly = listing('B000000002', { offer: { ...selected.offer!, surfaces: ['web'] } });
   const stale = listing('B000000003', { offer: { ...selected.offer!, checkedAt: '2026-11-25T12:00:00.000Z' } });
   const both = listing('B000000004', { specs: { ...PAPER, brightness: 92, sheetCount: 1_000 } });
   const web = result([selected, webOnly, stale, both]);
   const extension = result([selected, webOnly, stale, both], { surface: 'extension' });
-  assert.deepEqual(web.recommendations.map(({ product }) => product.asin), [both.asin, webOnly.asin]);
-  assert.equal(web.recommendations[0]?.product.productUrl, both.link?.url);
-  assert.deepEqual(extension.recommendations.map(({ product }) => product.asin), [both.asin]);
-  assert.equal(extension.recommendations[0]?.product.productUrl, null);
+  for (const response of [web, extension]) {
+    assert.deepEqual(response.recommendations.map(r => r.product.asin), [webOnly.asin, stale.asin, both.asin]);
+    assert.equal(response.recommendations[1].product.price, null);
+    assert.equal(response.recommendations[1].premiumPer500Cents, null);
+    assert.equal(response.recommendations[2].premiumPer500Cents, -400);
+  }
+  assert.equal(web.recommendations[0].product.productUrl, webOnly.link?.url);
+  assert.equal(web.recommendations[0].premiumPer500Cents, 0);
+  assert.equal(extension.recommendations[0].product.price, null);
+  assert.equal(extension.recommendations[0].product.productUrl, null);
   assert.equal(extension.product?.productUrl, null);
-  assert.equal(result([{ ...selected, offer: null }, both]).recommendations.length, 0);
+});
+
+test('shows percentage point differences only for two exact fiber values', () => {
+  const evidence = (min: number, max = min) => result([listing(PRODUCT_ASIN, { fiber: verified(min, max) })]).evidence!;
+  assert.match(compareFiber(evidence(30), evidence(100))!, /70 percentage points more.*100% vs. 30%/);
+  assert.doesNotMatch(compareFiber(evidence(30, 50), evidence(100))!, /percentage points/);
+  assert.equal(compareFiber(evidence(30), evidence(30)), null);
+  assert.equal(compareFiber(null, evidence(100)), '100% post-consumer recycled fiber');
 });
 
 test('distinguishes unidentified URLs, unsupported categories, and same-spec references for unindexed items', () => {
   const options = { hints: { category: COPY_PAPER, specs: PAPER } } as const;
-  const fallback = listing('B000000002');
+  const fallback = listing('B000000002', { offer: null });
   const web = result([fallback], options);
   const extension = result([fallback], { ...options, surface: 'extension' });
   const unsupported = result([listing(PRODUCT_ASIN, { category: 'other' }), fallback]);

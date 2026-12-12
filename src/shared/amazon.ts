@@ -39,3 +39,11 @@ export function parseAmazonProductUrl(input: string): AmazonProductUrl {
 
   return { ok: true, marketplace: AMAZON_US, asin, canonicalUrl: `https://www.amazon.com/dp/${asin}` };
 }
+
+/** The website also accepts the shortened display format used by its example cards. */
+export function parseAmazonLookup(input: string): AmazonProductUrl {
+  const value = input.trim();
+  const asin = normalizeAsin(value);
+  if (asin) return parseAmazonProductUrl(`https://www.amazon.com/dp/${asin}`);
+  return parseAmazonProductUrl(/^(?:www\.)?amazon\.com\//i.test(value) ? `https://${value}` : value);
+}

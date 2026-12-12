@@ -1,3 +1,4 @@
+import { compareFiber } from '../../src/shared/comparison';
 import type {
   AnalysisResponse, EvidenceSummary, Interval, MetricResult, PaperSpecs, Price, Rating, Recommendation,
 } from '../../src/shared/contracts';
@@ -180,9 +181,10 @@ export function mountPanel(anchor: Element, actions: PanelActions): Panel {
       update(status(busy ? 'Too many lookups. Try again shortly.' : 'EcoPick is temporarily unavailable.'), button);
     },
     showAnalysis(analysis) {
-      label.textContent = analysis.rating
-        ? `EcoPick · ${analysis.rating.grade}${isRange(analysis.rating.score) ? ' (lower bound)' : ''}`
-        : 'EcoPick';
+      const higher = analysis.recommendations.filter(item => item.comparison === 'higher').length;
+      const { rating } = analysis;
+      const grade = rating && rating.grade !== rating.upperGrade ? `${rating.grade} (lower bound)` : rating?.grade;
+      label.textContent = grade ? `EcoPick · ${grade}${higher ? ` · ${higher} rated higher` : ''}` : 'EcoPick';
       update(...buildAnalysis(analysis, actions.onAlternativeClick));
     },
     dispose() {
@@ -213,8 +215,6 @@ function buildAnalysis(analysis: AnalysisResponse, onAlternativeClick: () => voi
       alternatives.append(buildCandidate(candidate, analysis.specs, analysis.evidence, onAlternativeClick));
     }
     view.push(alternatives);
-  } else if (analysis.rating && !analysis.product?.price) {
-    view.push(status('A current verified quote is needed for price comparisons.'));
   } else {
     view.push(status('No eligible alternatives are available.'));
   }
@@ -223,7 +223,7 @@ function buildAnalysis(analysis: AnalysisResponse, onAlternativeClick: () => voi
 
 function buildRating(rating: Rating): HTMLElement {
   const wrap = element('div', 'rating');
-  const grade = isRange(rating.score)
+  const grade = rating.grade !== rating.upperGrade
     ? `Grade ${rating.grade} lower bound · ${formatInterval(rating.score)} out of 100`
     : `Grade ${rating.grade} · ${formatInterval(rating.score)} out of 100`;
   wrap.append(element('strong', 'grade', grade), element('span', 'specs', rating.profileName));
@@ -266,7 +266,7 @@ function buildCandidate(
   const specs = candidate.product.specs;
   if (specs) {
     card.append(element('p', 'specs', describeSpecs(specs)));
-    if (specs.sheetCount > 500) {
+    if (candidate.product.price && specs.sheetCount > 500) {
       card.append(element('p', 'specs', `Price is for the full ${number.format(specs.sheetCount)}-sheet pack.`));
     }
   }
@@ -274,11 +274,8 @@ function buildCandidate(
   if (candidate.comparison === 'higher') card.append(element('p', 'comparison', 'Higher within this rating’s scope.'));
   if (candidate.comparison === 'overlap') card.append(element('p', 'comparison', 'Higher verified lower bound. The score ranges overlap.'));
 
-  const oldFiber = evidence?.metrics.find(metric => metric.metric === 'post-consumer-fiber');
-  const newFiber = candidate.evidence.metrics.find(metric => metric.metric === 'post-consumer-fiber');
-  if (oldFiber?.value && newFiber?.value) {
-    card.append(element('p', 'comparison', `Recycled fiber: ${formatInterval(newFiber.value)}% vs ${formatInterval(oldFiber.value)}% current.`));
-  }
+  const fiber = compareFiber(evidence, candidate.evidence);
+  if (fiber) card.append(element('p', 'comparison', fiber));
   const oldPackaging = evidence?.metrics.find(metric => metric.metric === 'plastic-free-packaging');
   const newPackaging = candidate.evidence.metrics.find(metric => metric.metric === 'plastic-free-packaging');
   if (oldPackaging?.value && newPackaging?.value && oldPackaging.value.min > newPackaging.value.max) {

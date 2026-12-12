@@ -101,7 +101,15 @@ for (const product of data.products) {
   assert.equal(result.specs?.brightness, product.brightness);
   assert.equal(result.product?.price, null);
   assert.equal(result.product?.productUrl, null);
-  assert.deepEqual(result.recommendations, []);
+  for (const candidate of result.recommendations) {
+    assert.equal(candidate.product.price, null);
+    assert.equal(candidate.product.productUrl, null);
+    assert.equal(candidate.premiumPer500Cents, null);
+    assert.equal(candidate.highPremium, false);
+  }
+  if (product.asin === 'B00154Z0L4') {
+    assert.deepEqual(result.recommendations.map(item => item.product.asin), ['B000GLU6AW', 'B009ZMP31K']);
+  }
   if (product.expected) {
     const { grade, min, max } = product.expected;
     assert.equal(result.state, 'rated');
@@ -158,7 +166,10 @@ assert.deepEqual(compared.recommendations.map(({ product, highPremium, premiumPe
 const stale = simulation.map((item) => item.asin === lowerPremium && item.offer
   ? { ...item, offer: { ...item.offer, checkedAt: new Date(now - dayMs).toISOString() } }
   : item);
-assert.deepEqual(compare(base, stale).recommendations.map(({ product }) => product.asin), [higherPremium]);
+const afterExpiry = compare(base, stale).recommendations;
+assert.deepEqual(afterExpiry.map(({ product }) => product.asin), [lowerPremium, higherPremium]);
+assert.equal(afterExpiry[0]?.product.price, null);
+assert.equal(afterExpiry[0]?.premiumPer500Cents, null);
 assert.deepEqual(compare('B072FVQNWM').recommendations, []);
 
 console.log(JSON.stringify({
@@ -167,6 +178,6 @@ console.log(JSON.stringify({
   realOffers: 0,
   loopback: { samples: times.length, p95Ms: Math.round(times[94]) },
   simulatedOfferOrder: [lowerPremium, higherPremium],
-  staleOfferExcluded: lowerPremium,
+  stalePriceHidden: lowerPremium,
   partiallyVerifiedReferencesExcluded: true,
 }, null, 2));

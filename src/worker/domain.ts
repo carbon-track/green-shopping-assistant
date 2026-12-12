@@ -117,8 +117,6 @@ type Fraction = { numerator: bigint; denominator: bigint };
 interface Candidate {
   standardProductId: string;
   recommendation: Recommendation;
-  normalizedPrice: Fraction;
-  costPerGrade: Fraction;
 }
 
 export function isComparablePaperSpecs(specs: PaperSpecs | null | undefined): specs is PaperSpecs {
@@ -307,18 +305,17 @@ function buildRecommendation(
   currentPrice: Fraction | null,
 ): Candidate | null {
   if (!isComparablePaperSpecs(record.specs) || record.specs.weightLb !== current.specs?.weightLb) return null;
-  const product = getProduct(record, input);
-  if (!product.price) return null;
 
   const { rating, evidence } = evaluateEvidence(record, input.profile, input.now);
   if (!rating) return null;
   const gradeIndex = GRADES.indexOf(rating.grade);
-  const gradeImprovement = current.rating ? GRADES.indexOf(current.rating.grade) - gradeIndex : 0;
-  if (current.rating && gradeImprovement < 1) return null;
+  if (current.rating && gradeIndex >= GRADES.indexOf(current.rating.grade)) return null;
   if (!current.rating && (gradeIndex > GRADES.indexOf('B') || evidence.status !== 'verified')) return null;
 
-  const candidatePrice = normalizedPrice(product.price.totalCents, record.specs);
-  const premium = currentPrice ? difference(candidatePrice, currentPrice) : null;
+  const product = getProduct(record, input);
+  const premium = currentPrice && product.price
+    ? difference(normalizedPrice(product.price.totalCents, record.specs), currentPrice)
+    : null;
   const highPremium = premium !== null && currentPrice !== null && (
     compareFractions(premium, { numerator: 200n, denominator: 1n }) > 0
     || compareFractions(premium, { ...currentPrice, denominator: currentPrice.denominator * 2n }) > 0
@@ -328,10 +325,6 @@ function buildRecommendation(
 
   return {
     standardProductId: record.standardProductId,
-    normalizedPrice: candidatePrice,
-    costPerGrade: premium && gradeImprovement > 0
-      ? { ...premium, denominator: premium.denominator * BigInt(gradeImprovement) }
-      : candidatePrice,
     recommendation: {
       product,
       rating,
@@ -344,12 +337,13 @@ function buildRecommendation(
 }
 
 function compareCandidates(left: Candidate, right: Candidate): number {
-  const guardOrder = Number(left.recommendation.highPremium) - Number(right.recommendation.highPremium);
-  return guardOrder
-    || compareFractions(left.costPerGrade, right.costPerGrade)
-    || compareFractions(left.normalizedPrice, right.normalizedPrice)
-    || (left.recommendation.product.id < right.recommendation.product.id ? -1
-      : Number(left.recommendation.product.id > right.recommendation.product.id));
+  const a = left.recommendation;
+  const b = right.recommendation;
+  // Unrated items only get references. For rated items, prefer non-overlapping ranges.
+  return Number(b.comparison === 'higher') - Number(a.comparison === 'higher')
+    || b.rating.score.min - a.rating.score.min
+    || b.evidence.coverage - a.evidence.coverage
+    || (a.product.id < b.product.id ? -1 : Number(a.product.id > b.product.id));
 }
 
 export function analyze(input: DomainInput): AnalysisResponse {
@@ -391,7 +385,6 @@ export function analyze(input: DomainInput): AnalysisResponse {
   if (!isComparablePaperSpecs(specs)) return response;
   const currentOffer = response.product?.price;
   const currentPrice = currentOffer ? normalizedPrice(currentOffer.totalCents, specs) : null;
-  if (response.rating && !currentPrice) return response;
 
   const candidates: Candidate[] = [];
   for (const record of visible) {

@@ -1,4 +1,6 @@
 import { createRequire } from 'node:module';
+import { readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { stop as stopExtensionCompiler } from 'esbuild';
 import { build } from 'vite';
@@ -12,7 +14,17 @@ const { stop: stopWebCompiler } = createRequire(import.meta.resolve('vite'))('es
 
 async function buildProject() {
   try {
-    await build({ mode: values.mode, ...(values.outDir ? { build: { outDir: values.outDir } } : {}) });
+    const preview = values.mode === 'review';
+    const outDir = values.outDir ?? (preview ? 'dist/preview' : undefined);
+    await build({ mode: values.mode, build: {
+      ...(outDir ? { outDir } : {}),
+      ...(preview ? { emptyOutDir: false } : {}),
+    } });
+    if (preview) {
+      const path = join(outDir, '_headers');
+      const headers = await readFile(path, 'utf8');
+      await writeFile(path, headers.replace("default-src 'self';", "default-src 'self'; connect-src 'self' http://127.0.0.1:8792;"));
+    }
     if (values.extension) await import('../extension/build.mjs');
   } finally {
     await stopWebCompiler();

@@ -83,6 +83,16 @@ export default {
   async fetch(request: Request, env: ReviewEnv) {
     const url = new URL(request.url);
     const origin = request.headers.get('Origin');
+    // Read-only official records. Extension requests never carry listing identifiers.
+    if (url.href === 'http://127.0.0.1:8792/api/extension-air' && request.method === 'GET'
+      && request.headers.get('X-EcoPick-Air') === '1'
+      && (!origin || /^chrome-extension:\/\/[a-p]{32}$/.test(origin))) {
+      try {
+        return json(await latestAir(env.REVIEWS));
+      } catch {
+        return error(503, 'Air cleaner snapshot unavailable.');
+      }
+    }
     const preview = /^\/api\/air-preview\/([A-Z0-9]{10})$/.exec(url.pathname);
     if (preview && url.origin === 'http://127.0.0.1:8792' && request.method === 'GET'
       && origin === 'http://127.0.0.1:8791') {

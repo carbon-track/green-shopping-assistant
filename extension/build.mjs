@@ -1,9 +1,10 @@
-import { cp, mkdir } from 'node:fs/promises';
+import { cp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-const output = new URL('../dist/extension/', import.meta.url);
+const preview = process.argv.includes('--preview');
+const output = new URL(preview ? '../dist/extension-preview/' : '../dist/extension/', import.meta.url);
 
 await mkdir(output, { recursive: true });
 await build({
@@ -11,11 +12,36 @@ await build({
   entryPoints: { content: 'extension/src/content.ts', background: 'extension/src/background.ts' },
   outdir: fileURLToPath(output),
   bundle: true,
+  minifySyntax: true,
+  define: { __AIR_PREVIEW__: JSON.stringify(preview) },
   format: 'iife',
   legalComments: 'none',
   target: 'chrome120',
 });
-await Promise.all([
-  cp(new URL('./manifest.json', import.meta.url), new URL('manifest.json', output)),
-  cp(new URL('./icons/', import.meta.url), new URL('icons/', output), { recursive: true }),
-]);
+const manifest = new URL('./manifest.json', import.meta.url);
+if (preview) {
+  const config = JSON.parse(await readFile(manifest, 'utf8'));
+  config.name = 'EcoPick · Local preview';
+  config.description = 'Check US air cleaner candidates and copy paper with local EcoPick services.';
+  config.host_permissions = ['http://127.0.0.1/*'];
+  await writeFile(new URL('manifest.json', output), JSON.stringify(config, null, 2) + '\n');
+} else {
+  await cp(manifest, new URL('manifest.json', output));
+}
+await cp(new URL('./icons/', import.meta.url), new URL('icons/', output), { recursive: true });
+
+if (preview) {
+  // Standalone replay in the local review site. The extension package never includes the shim.
+  const fixture = new URL('../dist/review/extension-check/', import.meta.url);
+  await mkdir(fixture, { recursive: true });
+  await build({
+    absWorkingDir: root,
+    entryPoints: ['tests/extension-check/replay.ts'],
+    outfile: fileURLToPath(new URL('replay.js', fixture)),
+    inject: [fileURLToPath(new URL('../tests/extension-check/runtime.ts', import.meta.url))],
+    define: { __AIR_PREVIEW__: 'true', 'location.href': JSON.stringify('https://www.amazon.com/dp/ZZCLEAN001') },
+    bundle: true,
+    target: 'chrome120',
+  });
+  await cp(new URL('../tests/extension-check/index.html', import.meta.url), new URL('index.html', fixture));
+}

@@ -3,6 +3,7 @@ import type {
   AnalysisResponse, EvidenceSummary, Interval, MetricResult, PaperSpecs, Price, Rating, Recommendation,
 } from '../../src/shared/contracts';
 import { panelCss } from './panel-style';
+import type { AirDisplay } from './air';
 
 const stateMessage = {
   rated: '',
@@ -33,6 +34,7 @@ export interface Panel {
   loading(): void;
   showError(busy: boolean | undefined): void;
   showAnalysis(analysis: AnalysisResponse): void;
+  showAir(result: AirDisplay): void;
   dispose(): void;
 }
 
@@ -80,7 +82,8 @@ export function mountPanel(anchor: Element, actions: PanelActions): Panel {
   footer.append(preference);
   const privacy = externalLink('Privacy', 'https://ecopick.carbontrackapp.com/#privacy');
   if (privacy) footer.append(privacy);
-  popover.append(header, content, footer);
+  popover.append(header, content);
+  if (!__AIR_PREVIEW__) popover.append(footer);
   root.append(trigger, popover);
   anchor.after(host);
 
@@ -179,6 +182,30 @@ export function mountPanel(anchor: Element, actions: PanelActions): Panel {
       button.type = 'button';
       button.addEventListener('click', actions.retry);
       update(status(busy ? 'Too many lookups. Try again shortly.' : 'EcoPick is temporarily unavailable.'), button);
+    },
+    showAir(result) {
+      if (!__AIR_PREVIEW__) return;
+      if ('issue' in result) {
+        label.textContent = 'EcoPick · Check identity';
+        const nodes: HTMLElement[] = [status(result.issue)];
+        if (result.retry) {
+          const retry = element('button', 'retry', 'Try again');
+          retry.type = 'button';
+          retry.addEventListener('click', actions.retry);
+          nodes.push(retry);
+        }
+        update(...nodes);
+        return;
+      }
+      const energy = number.format(Number(result.annual)) + ' kWh/year';
+      label.textContent = 'EcoPick · Candidate · ' + energy;
+      const link = externalLink('ENERGY STAR ' + result.id + ' ↗',
+        'https://data.energystar.gov/resource/gaa3-swy6.json?pd_id=' + encodeURIComponent(result.id));
+      update(element('h3', 'product-name', result.name),
+        status('Local preview · Pending identity review · No grade'),
+        element('strong', 'grade', energy + ' at 16 active hours per day'),
+        element('p', 'specs', result.area + ' ft² · IEF ' + result.ief + ' cfm/W · Smoke CADR ' + result.smoke + ' cfm'),
+        ...(link ? [link] : []), element('p', 'specs', 'Source updated ' + result.updated));
     },
     showAnalysis(analysis) {
       const higher = analysis.recommendations.filter(item => item.comparison === 'higher').length;

@@ -12,6 +12,7 @@
     "dev:review": "pnpm build:review && wrangler d1 migrations apply REVIEWS --local --config review/wrangler.jsonc --persist-to .wrangler/review && wrangler dev --local --config review/wrangler.jsonc --persist-to .wrangler/review",
     "build:web": "node scripts/build.mjs",
     "build:extension": "node extension/build.mjs",
+    "build:extension:preview": "node extension/build.mjs --preview",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.worker.json --noEmit",
     "test": "tsx --test tests/*.test.ts",
     "deploy:staging": "node scripts/build.mjs --mode staging && wrangler deploy --env staging",

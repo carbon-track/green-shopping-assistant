@@ -5,11 +5,13 @@ import type { AnalysisResponse } from '../../src/shared/contracts';
 import { readPaperHints, readSelectedVariant, resolveVariant, type ActiveVariant } from './amazon-page';
 import type { LookupReply } from './background';
 import { mountPanel, type Panel } from './panel';
+import { readAir, type AirInput, type AirDisplay } from './air';
 import { displayedUsageEvents, USAGE_CONSENT_KEY, type UsageEvent } from './usage';
 
 let variant: ActiveVariant | null = null;
 let panel: Panel | null = null;
 let requestId = 0;
+let airKey = '';
 let pendingSync = false;
 let optedIn = false;
 let consentRevision = 0;
@@ -29,24 +31,38 @@ function syncPage() {
   const parsed = parseAmazonProductUrl(location.href);
   const title = document.querySelector('#productTitle');
   const anchor = title?.closest('h1') ?? title;
-  if (!parsed.ok) {
+  if (!parsed.ok || !anchor) {
     if (variant || panel) requestId++;
     variant = null;
+    airKey = '';
     panel?.dispose();
     panel = null;
     usageSession = null;
     return;
   }
-  if (!anchor) return;
 
   const previousAsin = variant?.asin;
   variant = resolveVariant(variant, { pathAsin: parsed.asin, selectedAsin: readSelectedVariant(document) });
+  const air = __AIR_PREVIEW__ ? readAir(document, variant.asin) : null;
+  if (__AIR_PREVIEW__ && !air && !/\bpaper\b/i.test(title?.textContent ?? '')) {
+    if (panel) {
+      requestId++;
+      panel.dispose();
+      panel = null;
+      usageSession = null;
+    }
+    airKey = '';
+    return;
+  }
+  const nextKey = air ? JSON.stringify(air) : '';
+  const changed = !panel || previousAsin !== variant.asin || nextKey !== airKey;
+  airKey = nextKey;
   if (!panel) {
     panel = mountPanel(anchor, {
       retry() {
-        const retryAsin = variant?.asin;
+        const before = requestId;
         syncPage();
-        if (retryAsin && variant?.asin === retryAsin) void loadVariant(retryAsin);
+        if (variant && before === requestId) void loadVariant(variant.asin, __AIR_PREVIEW__ ? readAir(document, variant.asin) : null);
       },
       onOpen: recordDisplay,
       onAlternativeClick: recordClick,
@@ -55,13 +71,28 @@ function syncPage() {
     panel.setConsent(optedIn);
   }
   panel.placeAfter(anchor);
-  if (previousAsin !== variant.asin) void loadVariant(variant.asin);
+  if (changed) void loadVariant(variant.asin, air);
 }
 
-async function loadVariant(asin: string) {
+async function loadVariant(asin: string, air: AirInput | null) {
   const currentRequest = ++requestId;
   usageSession = null;
   panel?.loading();
+  if (__AIR_PREVIEW__ && air) {
+    if ('issue' in air) {
+      panel?.showAir(air);
+      return;
+    }
+    let result: AirDisplay | undefined;
+    try {
+      result = await chrome.runtime.sendMessage({ type: 'ecopick.air', identity: air.identity });
+    } catch { /* A reloaded extension can lose the service worker connection. */ }
+    syncPage();
+    if (requestId !== currentRequest || variant?.asin !== asin || !panel) return;
+    if (result) panel.showAir(result);
+    else panel.showError(false);
+    return;
+  }
 
   let reply: LookupReply | undefined;
   try {
@@ -133,9 +164,17 @@ const observer = new MutationObserver(scheduleSync);
 observer.observe(document.body, {
   subtree: true,
   childList: true,
+  characterData: __AIR_PREVIEW__,
   attributes: true,
   attributeFilter: ['aria-checked', 'aria-selected', 'class', 'data-asin'],
 });
+if (__AIR_PREVIEW__) {
+  const checkHover = (event: PointerEvent) => {
+    if (event.target instanceof Element && event.target.closest('[id*="twister" i] [data-asin]')) scheduleSync();
+  };
+  document.addEventListener('pointerover', checkHover);
+  document.addEventListener('pointerout', checkHover);
+}
 
 window.addEventListener('popstate', scheduleSync);
 window.addEventListener('pageshow', scheduleSync);

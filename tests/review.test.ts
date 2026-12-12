@@ -192,3 +192,20 @@ test('preview only shows a current candidate to the local site, with no draft fi
   await syncAir(database,source('AC-10B'));
   assert.equal(await (await preview()).json(),null);
 });
+
+test('the extension can only read the official snapshot through its preview endpoint', async () => {
+  const { fetch:local, database } = setup();
+  const headers = { 'X-EcoPick-Air':'1', Origin:'chrome-extension://' + 'a'.repeat(32) };
+  const path = origin + '/api/extension-air';
+  for (const request of [
+    new Request(path), new Request(path+'?asin=ZZCLEAN001',{ headers }),
+    new Request(path,{ headers, method:'POST' }),
+    new Request(path,{ headers:{...headers, Origin:'https://www.amazon.com'} }),
+    new Request(origin+'/api/air-listings',{ headers }),
+  ]) assert.equal((await local(request)).status,403);
+  const snapshot = await syncAir(database,async url => Response.json(String(url).includes('/api/views/')
+    ? {id:'gaa3-swy6',rowsUpdatedAt:1800000000,columns:[{fieldName:'pd_id',cachedContents:{count:1}}]} : [air]));
+  const response = await local(new Request(path,{headers}));
+  assert.deepEqual(await response.json(),snapshot);
+  assert.equal(response.headers.has('Access-Control-Allow-Origin'),false);
+});

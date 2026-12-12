@@ -3,14 +3,21 @@
 import { parseAmazonProductUrl } from '../../src/shared/amazon';
 import { AMAZON_US, type AnalysisRequest, type AnalysisResponse, type ProductHints } from '../../src/shared/contracts';
 import { isUsageEvent, USAGE_CONSENT_KEY, type UsageEvent } from './usage';
+import { lookupAir, validIdentity, type AirDisplay } from './air';
 
-const apiBase = 'https://ecopick.carbontrackapp.com/api/v1/';
+const apiBase = __AIR_PREVIEW__ ? 'http://127.0.0.1:8791/api/v1/' : 'https://ecopick.carbontrackapp.com/api/v1/';
 
 export type LookupReply = { ok: true; analysis: AnalysisResponse } | { ok: false; busy?: boolean };
 
-chrome.runtime.onMessage.addListener((message: unknown, sender, reply: (response: LookupReply | null) => void) => {
+chrome.runtime.onMessage.addListener((message: unknown, sender, reply: (response: LookupReply | AirDisplay | null) => void) => {
   if (sender.id !== chrome.runtime.id || sender.frameId !== 0 || !parseAmazonProductUrl(sender.url ?? '').ok) return;
+  if (__AIR_PREVIEW__ && message && typeof message === 'object' && 'type' in message && message.type === 'ecopick.air') {
+    if (!('identity' in message) || !validIdentity(message.identity)) return;
+    void lookupAir(message.identity).then(reply);
+    return true;
+  }
   if (message && typeof message === 'object' && 'type' in message && message.type === 'ecopick.usage') {
+    if (__AIR_PREVIEW__) return;
     if (!('event' in message) || !isUsageEvent(message.event)) return;
     void publishUsage(message.event).then(() => reply(null));
     return true;

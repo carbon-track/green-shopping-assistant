@@ -59,6 +59,14 @@ pnpm exec wrangler dev --local --ip 127.0.0.1 --port 8791 --assets dist/preview 
 
 Paste `https://www.amazon.com/dp/B0BN2LZ9JH` into [the local checker](http://127.0.0.1:8791/). For unrecognized IDs only, this build sends the ASIN to the local review service. A candidate requires a snapshot fetched within 24 hours and a unique matching brand, exact model and valid barcode. Refresh the Air cleaners view to renew the snapshot. The regular site and extension builds do not query the review service.
 
+### Preview automatic matching in Chrome
+
+Run `pnpm dev:review`, open [Air cleaners](http://127.0.0.1:8792/#air) to sync ENERGY STAR, then run `pnpm build:extension:preview` in a second terminal. Try the [local extension replay](http://127.0.0.1:8792/extension-check/) without installing anything. It uses simulated product details and a test message transport. **Hold details** lets you change variants before the new specifications arrive.
+
+For a live check, load `dist/extension-preview` as an unpacked extension in a Chrome development profile. Keep the standard extension disabled in that profile to avoid duplicate panels. Open an Amazon.com air cleaner product page and select the EcoPick button below the title. The preview reads labeled product details for the selected ASIN. It requires brand, exact model and a valid barcode pointing to one US record. It will withhold metrics on incomplete or ambiguous pages. Refresh the local snapshot after 24 hours and retry. See [replay results and live checks](docs/acceptance/2026-12-12-extension-air.md).
+
+The preview requests HTTP access to the loopback host `127.0.0.1`. Its background script fetches the same ENERGY STAR snapshot from port 8792 for each air cleaner query. The product identifiers stay inside the extension and no observations are saved. Paper lookups use the local site on port 8791 with extension lookup enabled. Preview usage counts are disabled. The ordinary `dist/extension` build retains the production permissions and paper API.
+
 ## Catalog and release
 
 - [P0 specification](docs/spec.md) documents the data contract, research approval, and release gates. The request and response schemas are in [openapi.json](openapi.json).

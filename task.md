@@ -80,3 +80,9 @@
 - 在 `review/` 增加身份字段解析、候选匹配、待核验线索版本表和后台界面。每次按当前官方快照匹配，隔离冲突与不完整线索。
 - 新增 `pnpm build:preview` 用于本地官网粘贴查询和跳转复核，更新 README。公开评分、生产接口和扩展保持原状。
 - `pnpm typecheck`、`pnpm test`（30 项）、后台和官网预览构建、`pnpm build`（独立网页输出目录）通过。用本地 Wrangler dev 和独立 D1 完成[匹配与官网回归验收](docs/acceptance/2026-12-12-air-matching.md)，未部署至 staging 或生产。
+
+## 2026-12-12 · 功能 · Chrome 扩展预览自动匹配空气净化器
+
+- 新增独立的 `pnpm build:extension:preview`，从当前变体提取品牌、型号与条码，在扩展内匹配本机官方快照，面板显示候选指标和来源。保留正式扩展权限与复印纸评分规则。
+- 在 `review/worker.ts` 增加只读快照接口，补充 `tests/extension-check/` 回放页、自动化测试和 README。
+- `pnpm typecheck`、`pnpm test`（34 项）、`pnpm build:review`、`pnpm build:extension:preview`、`pnpm build`（独立网页输出目录）通过。使用本地 Wrangler dev 与独立 D1 完成[扩展回放验收](docs/acceptance/2026-12-12-extension-air.md)。未在 Chrome 实机安装，未部署至 staging 或生产。

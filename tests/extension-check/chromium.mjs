@@ -1,0 +1,140 @@
+// Optional Chromium integration check. Local fixtures by default. Only --live reads Amazon.
+import { createRequire } from 'node:module';
+import assert from 'node:assert/strict';
+import { mkdtemp, readFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { setTimeout as delay } from 'node:timers/promises';
+
+const { chromium } = createRequire(import.meta.url)('playwright');
+assert.ok(process.argv.slice(2).every(arg => arg === '--live'), 'Only --live is supported.');
+const extension = fileURLToPath(new URL('../../dist/extension-preview', import.meta.url));
+const manifest = JSON.parse(await readFile(join(extension, 'manifest.json'), 'utf8'));
+assert.deepEqual(manifest.host_permissions, ['http://127.0.0.1/*']);
+const profile = await mkdtemp(join(tmpdir(), 'ecopick-chromium-'));
+const context = await chromium.launchPersistentContext(profile, {
+  executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
+  channel: 'chromium', headless: true, chromiumSandbox: true, acceptDownloads: false,
+  args: ['--disable-extensions-except=' + extension, '--load-extension=' + extension, '--disable-sync', '--no-first-run'],
+});
+
+const snapshotUrl = 'http://127.0.0.1:8792/api/extension-air';
+const paperUrl = 'http://127.0.0.1:8791/api/v1/analyses';
+const local = [];
+let online = false;
+let activeURL = '';
+let fixture = '';
+let blockReason = '';
+let publicReads = 0;
+try {
+  const page = context.pages()[0] ?? await context.newPage();
+  const session = await context.newCDPSession(page);
+  await session.send('Accessibility.enable');
+  // The real extension uses a closed shadow root. Check only its accessible button label.
+  async function label() {
+    const { nodes } = await session.send('Accessibility.getFullAXTree');
+    return nodes.find(n => n.role?.value === 'button' && /^EcoPick( ·|$)/.test(n.name?.value))?.name.value ?? '';
+  }
+  async function expectLabel(pattern) {
+    const until = Date.now() + 8000;
+    let actual;
+    do {
+      actual = await label();
+      if (pattern.test(actual)) return actual;
+      await delay(80);
+    } while (Date.now() < until);
+    assert.match(actual,pattern);
+  }
+  context.on('response', response => {
+    if ([snapshotUrl,paperUrl].includes(response.url())) local.push([response.request().method(),response.status()]);
+  });
+  await context.route('**/*', async route => {
+    const req = route.request();
+    const url = req.url();
+    if (req.serviceWorker()) {
+      if ((url === snapshotUrl && req.method() === 'GET' && !req.postData()) ||
+          (!online && url === paperUrl && req.method() === 'POST')) return route.continue();
+      return route.abort();
+    }
+    if (url !== activeURL || !req.isNavigationRequest() || req.frame() !== page.mainFrame() || req.method() !== 'GET') {
+      return route.abort();
+    }
+    if (!online) return route.fulfill({ contentType:'text/html', body:fixture });
+    // Only the exact guest product document. No redirects, credentials, subresources or page scripts.
+    activeURL = '';
+    publicReads++;
+    try {
+      const response = await route.fetch({ maxRedirects:0, timeout:15000, headers:{cookie:'',authorization:''} });
+      if (response.status() !== 200) blockReason = 'HTTP ' + response.status();
+      else {
+        const html = await response.text();
+        if (!/id=["']productTitle["']/.test(html)) blockReason = 'product details unavailable';
+        else return route.fulfill({status:200, headers:{
+          'content-type':'text/html; charset=utf-8', 'cache-control':'no-store',
+          'content-security-policy':"default-src 'none'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'",
+        }, body:html});
+      }
+    } catch { blockReason = 'public request unavailable'; }
+    return route.fulfill({ contentType:'text/plain', body:'No product document.' });
+  });
+  const worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker',{timeout:10000});
+  assert.ok(worker.url().startsWith('chrome-extension://') && worker.url().endsWith('/background.js'));
+  console.log('Chromium', context.browser()?.version(), 'MV3 worker ready');
+  const html = await readFile(new URL('index.html',import.meta.url),'utf8');
+  fixture = html.replace('<script src="./replay.js"></script>', '');
+  activeURL = 'https://www.amazon.com/dp/ZZCLEAN001';
+  await page.goto(activeURL);
+  console.log('Fixture Blueair', await expectLabel(/193 kWh\/year/));
+  // Only the synthetic fixture is changed. The live branch never interacts with page controls.
+  await page.locator('#packs').evaluate(el => { el.textContent = '2'; });
+  console.log('Fixture two-pack', await expectLabel(/Check identity/));
+  await page.locator('#packs').evaluate(el => { el.textContent = '1'; });
+  await expectLabel(/193 kWh\/year/);
+  await page.locator('#twister').evaluate(el => {
+    for (const button of el.querySelectorAll('button')) button.setAttribute('aria-checked', String(button.dataset.asin === 'ZZCLEAN002'));
+  });
+  console.log('Fixture old details', await expectLabel(/Check identity/));
+  await page.locator('table').evaluate(el => {
+    for (const [id,value] of Object.entries({asin:'ZZCLEAN002',brand:'LEVOIT',model:'Core 400S',upc:'810043373685'})) {
+      el.querySelector('#'+id).textContent = value;
+    }
+  });
+  console.log('Fixture LEVOIT', await expectLabel(/237 kWh\/year/));
+  await page.locator('#upc').evaluate(el => { el.textContent = ''; });
+  console.log('Fixture missing UPC', await expectLabel(/Check identity/));
+  await page.locator('#upc').evaluate(el => { el.textContent = '810043373685'; });
+  await expectLabel(/237 kWh\/year/);
+  await page.locator('table').evaluate(el => {
+    for (const [id,value] of Object.entries({brand:'Midea',model:'KJ500G-L1',upc:'074000709430'})) {
+      el.querySelector('#'+id).textContent = value;
+    }
+  });
+  console.log('Fixture shared UPC', await expectLabel(/Check identity/));
+  await page.locator('table').evaluate(el => {
+    el.querySelector('#brand').textContent = 'LEVOIT';
+    el.querySelector('#model').textContent = 'Core 400S';
+    el.querySelector('#upc').textContent = '810043373685';
+  });
+  console.log('Fixture restored', await expectLabel(/237 kWh\/year/));
+  fixture = '<h1 id="productTitle">White Copy Paper, 8.5 x 11, 20 lb, 92 Brightness, 5000 Sheets</h1>';
+  activeURL = 'https://www.amazon.com/dp/B00154Z0L4';
+  await page.goto(activeURL);
+  console.log('Fixture Boise', await expectLabel(/EcoPick · C/));
+  assert.ok(local.some(([method, status]) => method === 'GET' && status === 200));
+  assert.ok(local.some(([method, status]) => method === 'POST' && status === 200));
+  if (process.argv.includes('--live')) {
+    online = true;
+    for (const asin of ['B0BN2LZ9JH','B08KPJCDN6','B08R794ZMX']) {
+      activeURL = 'https://www.amazon.com/dp/' + asin;
+      await page.goto(activeURL,{timeout:22000,waitUntil:'domcontentloaded'});
+      if (blockReason) { console.log('Live',asin,blockReason,'stopped'); break; }
+      if (!await page.locator('#productTitle').count()) { console.log('Live',asin,'no title, stopped'); break; }
+      const match = await expectLabel(/EcoPick · /).catch(()=>'No result');
+      console.log('Live',asin,match);
+    }
+  }
+  console.log('Public GET count', publicReads, 'local service responses',local);
+} finally {
+  await context.close();
+}

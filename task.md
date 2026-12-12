@@ -86,3 +86,8 @@
 - 新增独立的 `pnpm build:extension:preview`，从当前变体提取品牌、型号与条码，在扩展内匹配本机官方快照，面板显示候选指标和来源。保留正式扩展权限与复印纸评分规则。
 - 在 `review/worker.ts` 增加只读快照接口，补充 `tests/extension-check/` 回放页、自动化测试和 README。
 - `pnpm typecheck`、`pnpm test`（34 项）、`pnpm build:review`、`pnpm build:extension:preview`、`pnpm build`（独立网页输出目录）通过。使用本地 Wrangler dev 与独立 D1 完成[扩展回放验收](docs/acceptance/2026-12-12-extension-air.md)。未在 Chrome 实机安装，未部署至 staging 或生产。
+
+## 2026-12-12 · 功能 · 隔离 Chromium 扩展验收与官方快照一致性检查
+
+- 新增 `tests/extension-check/chromium.mjs` 和 `coverage.ts`，用隔离浏览器加载预览扩展并检查匹配逻辑。默认仅用本地数据，公开商品文档检查须显式开启。
+- `pnpm typecheck`、`pnpm test`（34 项）和 `pnpm build:extension:preview` 通过。本地 Wrangler dev、D1 和隔离 Chromium 的结果见[追加实测](docs/acceptance/2026-12-12-extension-air.md)。真实商品详情受限。仅新增测试与验收文档，未重复构建正式站，未部署或推送。

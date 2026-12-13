@@ -40,6 +40,9 @@ export default function App() {
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [canRetry, setCanRetry] = useState(false);
+  const [pasteHint, setPasteHint] = useState('');
+  const [readingClipboard, setReadingClipboard] = useState(false);
+  const pasteRequest = useRef(0);
   const [optedIn, setOptedIn] = useState(readConsent);
   const consent = useRef(optedIn);
   const activeRequest = useRef<AbortController | null>(null);
@@ -55,6 +58,7 @@ export default function App() {
       .then((data) => { if (data && !controller.signal.aborted) setCatalog(data); })
       .catch(() => {});
     return () => {
+      pasteRequest.current++;
       controller.abort();
       activeRequest.current?.abort();
     };
@@ -77,6 +81,9 @@ export default function App() {
   }, []);
 
   function resetLookup() {
+    pasteRequest.current++;
+    setReadingClipboard(false);
+    setPasteHint('');
     activeRequest.current?.abort();
     activeRequest.current = null;
     setSubmitting(false);
@@ -89,6 +96,36 @@ export default function App() {
   function editQuery(value: string) {
     resetLookup();
     setQuery(value);
+  }
+
+  function startOver() {
+    editQuery('');
+    input.current?.focus({ preventScroll: true });
+    input.current?.scrollIntoView({ block: 'center' });
+  }
+
+  async function pasteAndCheck() {
+    const request = ++pasteRequest.current;
+    setReadingClipboard(true);
+    setPasteHint('');
+    setError('');
+    let value = '';
+    try {
+      value = (await navigator.clipboard.readText()).trim();
+    } catch {
+      // The user can still paste manually when clipboard access is unavailable.
+    }
+    if (request !== pasteRequest.current) return;
+    setReadingClipboard(false);
+    const parsed = parseAmazonLookup(value);
+    if (!parsed.ok) {
+      setPasteHint(value ? 'Copy an Amazon.com product link or ASIN. Open short links first.'
+        : 'Paste the product link or ASIN in the field, then press Enter.');
+      input.current?.focus();
+      return;
+    }
+    setQuery(parsed.canonicalUrl);
+    void analyze(parsed.canonicalUrl);
   }
 
   async function analyze(value: string) {
@@ -149,7 +186,7 @@ export default function App() {
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    void analyze(query);
+    if (!submitting && !readingClipboard) void analyze(query);
   }
 
   function chooseExample(asin: string) {
@@ -182,49 +219,49 @@ export default function App() {
         <section className="hero" aria-labelledby="hero-title">
           <div className="page-width hero-inner">
             <div className="hero-copy">
-              <p className="eyebrow"><span aria-hidden="true" /> Amazon.com · U.S. copy paper</p>
-              <h1 id="hero-title">A closer look<br className="desktop-break" /> at copy paper.</h1>
-              <p className="hero-description">Compare recycled fiber and packaging across similar papers on Amazon.</p>
-              <form id="check" className="lookup" onSubmit={submit} noValidate>
-                <label htmlFor="product-url">Amazon product link or ASIN</label>
-                <div className="form-row">
-                  <input id="product-url" ref={input} value={query} onChange={(event) => editQuery(event.target.value)}
-                    placeholder="amazon.com/dp/…" inputMode="url" autoComplete="off"
-                    spellCheck={false} maxLength={2048}
-                    aria-describedby={error && !canRetry ? 'lookup-hint lookup-error' : 'lookup-hint'}
-                    aria-invalid={Boolean(error && !canRetry)} />
-                  <button className="action" type="submit" disabled={submitting}>
-                    {submitting ? 'Checking…' : 'Check product'} <span aria-hidden="true">↗</span>
-                  </button>
-                </div>
-                <p className="lookup-hint" id="lookup-hint">{import.meta.env.MODE === 'review' && location.origin === 'http://127.0.0.1:8791'
-                  ? 'Local preview · Copy paper ratings and air cleaner candidates'
-                  : 'Supports white U.S. Letter multipurpose copy paper.'}</p>
-              </form>
-              {error && <p className="form-error" id="lookup-error" role="alert">{error}{canRetry && (
-                <> <button className="text-button" onClick={() => void analyze(query)}>Retry</button></>
-              )}</p>}
-              {catalog.examples.length > 0 && (
-                <div className="examples">
-                  <span id="examples-label">Try an example</span>
-                  <ul aria-labelledby="examples-label">
-                    {catalog.examples.map(({ asin, title }) => <li key={asin}>
-                      <button className="example" type="button" disabled={submitting} onClick={() => chooseExample(asin)}>
-                        {title}<span>amazon.com/dp/{asin}</span>
-                      </button>
-                    </li>)}
-                  </ul>
-                </div>
-              )}
-              <p className="sr-only" role="status">{submitting ? 'Checking the EcoPick catalog.' : ''}</p>
+              <h1 id="hero-title">Compare <em>products.</em></h1>
+              <p className="hero-description">Check environmental ratings, see the evidence, and find alternatives.</p>
             </div>
-            <figure className="hero-photo">
-              <img src="/paper-study.jpg" alt="A loose sheet curling over two stacks of white copy paper" width="1300" height="867" fetchPriority="high" />
-              <figcaption><span aria-hidden="true" /> Materials &amp; packaging</figcaption>
-            </figure>
+            <form id="check" className="lookup" onSubmit={submit} noValidate>
+              <label className="sr-only" htmlFor="product-url">Amazon product link or ASIN</label>
+              <div className="form-row">
+                <input id="product-url" ref={input} value={query} onChange={(event) => editQuery(event.target.value)}
+                  placeholder="Amazon.com link or ASIN" inputMode="url" enterKeyHint="go" autoComplete="off"
+                  spellCheck={false} maxLength={2048}
+                  aria-describedby={error || pasteHint ? 'lookup-hint lookup-error' : 'lookup-hint'}
+                  aria-invalid={Boolean(error && !canRetry)} />
+                {query && <button type="button" className="clear" onClick={startOver} aria-label="Clear product">Clear</button>}
+                {!query && typeof navigator.clipboard?.readText === 'function'
+                  ? <button key="paste" className="action" type="button" disabled={readingClipboard} onClick={pasteAndCheck}>
+                    {readingClipboard ? 'Pasting…' : 'Paste & check'}
+                  </button>
+                  : <button key="check" className="action" type="submit" disabled={submitting}>
+                    {submitting ? 'Checking…' : 'Check product'}
+                  </button>}
+              </div>
+              <p className="lookup-hint" id="lookup-hint">{import.meta.env.MODE === 'review' && location.origin === 'http://127.0.0.1:8791'
+                ? 'Local preview · Copy paper ratings and air cleaner candidates'
+                : 'Currently rating white U.S. Letter multipurpose copy paper.'}</p>
+              {(error || pasteHint) && <p className={error ? 'form-error' : 'paste-hint'} id="lookup-error" role="alert">{error || pasteHint}{canRetry && (
+                <> <button type="button" className="text-button" onClick={() => void analyze(query)}>Retry</button></>
+              )}</p>}
+              <p className="sr-only" role="status">{submitting ? 'Checking the EcoPick catalog.' : ''}</p>
+            </form>
+            {catalog.examples.length > 0 && (
+              <div className="examples">
+                <span id="examples-label">Try an example</span>
+                <ul aria-labelledby="examples-label">
+                  {catalog.examples.map(({ asin, title }) => <li key={asin}>
+                    <button className="example" type="button" disabled={submitting} onClick={() => chooseExample(asin)}>
+                      {title}<span>amazon.com/dp/{asin}</span>
+                    </button>
+                  </li>)}
+                </ul>
+              </div>
+            )}
           </div>
         </section>
-        {result && <AnalysisResult data={result} headingRef={resultsHeading} onRecommendationClick={onRecommendationClick} />}
+        {result && <AnalysisResult data={result} headingRef={resultsHeading} onStartOver={startOver} onRecommendationClick={onRecommendationClick} />}
         <Method methodology={catalog.methodology} />
       </main>
       <footer className="site-footer">
@@ -240,7 +277,7 @@ export default function App() {
               setOptedIn(event.target.checked);
               updateConsent(event.target.checked);
             }} /> Share anonymous usage counts</label>
-            <p>Opting in counts lookups for supported copy paper, recommendation displays and clicks, without product or user identifiers.</p>
+            <p>Opting in counts lookups for supported products, recommendation displays and clicks, without product or user identifiers.</p>
           </details>
           <a href="#check">Check a product ↑</a>
         </div>

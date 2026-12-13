@@ -8,8 +8,8 @@ import type {
 const outcomes = {
   rated: { title: 'Product analysis', text: '' },
   'insufficient-evidence': { title: 'Evidence is incomplete', text: 'A grade needs verified evidence for this product’s recycled fiber and any conflicting claims need review.' },
-  unindexed: { title: 'Environmental data not yet listed', text: 'The paper specifications are recognized. This product does not have enough reviewed catalog data to rate.' },
-  unrecognized: { title: 'Product not in the catalog', text: 'EcoPick could not identify the paper specification for this Amazon product ID.' },
+  unindexed: { title: 'Environmental data not yet listed', text: 'We found the product specifications but need more evidence to give it a rating.' },
+  unrecognized: { title: 'Product not in the catalog', text: 'We couldn’t match this Amazon product ID. Check the link or try another product.' },
   'unsupported-category': { title: 'Outside the supported range', text: 'EcoPick currently rates white U.S. Letter multipurpose copy paper.' },
 };
 
@@ -51,9 +51,13 @@ function Offer({ price }: { price: Price }) {
 function Grade({ rating }: { rating: Rating }) {
   const uncertain = rating.grade !== rating.upperGrade;
   return <div className="grade">
-    <span className="grade-letter" aria-label={`${uncertain ? 'Lower-bound grade' : 'Grade'} ${rating.grade}`}>{rating.grade}</span>
+    <span className="grade-letter" data-grade={rating.grade} aria-label={`${uncertain ? 'Lower-bound grade' : 'Grade'} ${rating.grade}`}>{rating.grade}</span>
     <div>
       <strong>{range(rating.score)} <small>/ 100</small></strong>
+      <div className="score-track" aria-hidden="true">
+        <span style={{ width: `${rating.score.min}%` }} />
+        <span style={{ width: `${rating.score.max - rating.score.min}%` }} />
+      </div>
       <span>{uncertain ? `Lower-bound grade · possible grades ${rating.grade}–${rating.upperGrade}` : 'Materials & packaging'}</span>
     </div>
   </div>;
@@ -138,9 +142,10 @@ function LocalAir({ asin }: { asin: string }) {
   </article>;
 }
 
-export function AnalysisResult({ data, headingRef, onRecommendationClick }: {
+export function AnalysisResult({ data, headingRef, onStartOver, onRecommendationClick }: {
   data: AnalysisResponse;
   headingRef: Ref<HTMLHeadingElement>;
+  onStartOver: () => void;
   onRecommendationClick: () => void;
 }) {
   const outcome = outcomes[data.state];
@@ -153,6 +158,7 @@ export function AnalysisResult({ data, headingRef, onRecommendationClick }: {
       <div className="analysis-heading">
         <h2 id="analysis-title" tabIndex={-1} ref={headingRef}>{preview ? 'Local product check' : outcome.title}</h2>
         <span className="id-label">ASIN {data.asin}</span>
+        <button type="button" className="text-button" onClick={onStartOver}>Check another product</button>
       </div>
       {preview ? <LocalAir key={data.asin} asin={data.asin} /> :
         outcome.text && <p className="analysis-description">{outcome.text}</p>}
@@ -161,6 +167,12 @@ export function AnalysisResult({ data, headingRef, onRecommendationClick }: {
           <div>
             {data.product && <h3>{data.product.title}</h3>}
             {data.specs && <p>{describeSpecs(data.specs)}</p>}
+            {data.evidence && <dl className="metric-summary">
+              {data.evidence.metrics.map((metric) => <div key={metric.metric}>
+                <dt>{metric.metric === 'post-consumer-fiber' ? 'Post-consumer recycled fiber' : 'Packaging'}</dt>
+                <dd>{describeMetric(metric)}</dd>
+              </div>)}
+            </dl>}
             {data.product?.price && <Offer price={data.product.price} />}
           </div>
           {data.rating && <div>

@@ -91,3 +91,14 @@
 
 - 新增 `tests/extension-check/chromium.mjs` 和 `coverage.ts`，用隔离浏览器加载预览扩展并检查匹配逻辑。默认仅用本地数据，公开商品文档检查须显式开启。
 - `pnpm typecheck`、`pnpm test`（34 项）和 `pnpm build:extension:preview` 通过。本地 Wrangler dev、D1 和隔离 Chromium 的结果见[追加实测](docs/acceptance/2026-12-12-extension-air.md)。真实商品详情受限。仅新增测试与验收文档，未重复构建正式站，未部署或推送。
+
+## 2026-12-12 · 功能 · 官网首页聚焦商品查询与评级比较
+
+- 在 `src/web/App.tsx` 将大图双栏改为居中查询框和可点击示例。点击后才读取剪贴板，支持手动输入、清空与连续查询，保持本地解析和仅提交商品标识的流程。
+- 在 `src/web/AnalysisResult.tsx` 和 `src/web/style.css` 前置纤维和包装信息，增加分数区间条、评级配色、查询与证据展开动效，适配窄屏和减少动态效果偏好。评分规则未变。
+- `pnpm typecheck`、`pnpm test`（34 项）、`pnpm build:preview` 和 `pnpm build`（独立网页输出目录）通过。通过本地 Vite 预览连接现有 Wrangler dev，验证带参数链接、ASIN、示例、错误后重新粘贴、证据展开和桌面及窄屏显示。未部署到 staging 或生产。
+
+## 2026-12-12 · 文档 · 官网文案面向多品类商品比较
+
+- 更新 `index.html` 和 `src/web/` 的页面标题、摘要、首页、评分说明和查询提示，突出商品环保评级与同类比较。查询框下方说明当前试点范围，复印纸评分依据和实际支持范围未变。
+- `pnpm typecheck`、`pnpm test`（34 项）、`pnpm build:preview` 和 `pnpm build`（独立网页输出目录）通过。已在本地预览核对桌面和手机布局，未部署。

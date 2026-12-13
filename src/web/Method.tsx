@@ -35,8 +35,8 @@ export function Method({ methodology }: { methodology: Methodology | null }) {
       <div className="page-width method-inner">
         <div className="method-head">
           <div>
-            <h2 id="method-title">How we rate copy paper</h2>
-            <p>Each product gets a score out of 100 from two attributes we can verify for that exact product. Open a result to see its sources, evidence gaps and any possible score range.</p>
+            <h2 id="method-title">How we rate products</h2>
+            <p>We compare similar products within each category. For copy paper, we score recycled fiber and packaging on a 100-point scale.</p>
           </div>
           <div className="formula-block">
             <p className="formula" aria-label={`Score equals ${percent.format(fiberWeight)} of recycled fiber plus ${percent.format(packagingWeight)} of packaging`}>

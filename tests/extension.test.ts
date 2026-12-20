@@ -1,3 +1,6 @@
+import { describeProduct, discover, type Product, type Row } from '../extension/src/discovery';
+import { canSave, reconcile, validProduct } from '../extension/src/records';
+
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { airDisplay, airInput, lookupAir, validIdentity } from '../extension/src/air';
@@ -118,4 +121,81 @@ test('preview requests only the fixed snapshot with no page identifiers or cooki
   assert.ok(!('grade' in result));
   const offline = await lookupAir(identity,async () => new Response(null,{status:503}));
   assert.ok('issue' in offline && offline.retry);
+});
+
+function listing(title: string, rows: Row[] = []): Product {
+  const found = discover(title, [...deviceRows,...rows], baseAsin);
+  assert.ok(found && 'product' in found, title);
+  assert.ok(validProduct(found.product));
+  return found.product;
+}
+
+test('all six categories retain only typed listing facts, with units and no grade', () => {
+  const lamp = listing('Dimmable A19 LED Light Bulbs, 60W equivalent', [
+    ['Wattage','8 Watts'], ['Brightness','800 Lumens'], ['Average Life','15,000 Hours'],
+    ['Account','Not product data'], ['Price','$9.99'],
+  ]);
+  assert.equal(lamp.category, 'led-bulb');
+  assert.deepEqual(lamp.specs,{lumens:800, watts:8, life:15000, count:1});
+  assert.ok(describeProduct(lamp).includes('Calculated efficacy 100 lm/W'));
+  assert.doesNotMatch(JSON.stringify(lamp), /grade|Account|product data|Price|equivalent/);
+  const screen = listing('27-inch Gaming Monitor', [['Power Consumption','28W'], ['Screen Size','27 Inches'],['Standby Power','0.5 W']]);
+  assert.equal(screen.category,'monitor');
+  assert.deepEqual(screen.specs, {inches:27, watts:28, standby:0.5});
+  const fridge = listing('Compact Mini Fridge', [['Capacity','3.2 Cu. Ft.'],['Annual Energy Consumption','215 Kilowatt Hours Per Year']]);
+  assert.equal(fridge.category,'refrigerator');
+  assert.deepEqual(fridge.specs,{capacity:3.2,annual:215});
+  const washer = listing('Top Load Washer', [['Water Usage','14 gal/cycle'],['Annual Energy Use','180 kWh']]);
+  assert.equal(washer.category,'washer');
+  assert.deepEqual(washer.specs,{water:14,annual:180});
+  const air = listing('Room Air Purifier', [['Smoke CADR','201 CFM'],['Floor Area','1,000 Square Feet']]);
+  assert.equal(air.category,'air-cleaner');
+  assert.deepEqual(air.specs,{cadr:201,area:1000});
+  const paper = listing('White Copy Paper, Letter, 20 lb, 92 Bright, 500 Sheets');
+  assert.equal(paper.category,'copy-paper');
+  assert.deepEqual(paper.specs,{weightLb:20,brightness:92,sheetCount:500});
+});
+
+test('ambiguous, stale, hovered or conflicting listings cannot be saved', () => {
+  const title = 'LED Light Bulb';
+  for (const name of ['Gaming monitor arm', 'Air purifier replacement filter', 'Baby monitor',
+    'Washing machine hose','Refrigerator LED light bulb','Screen protector for portable monitor',
+    'Air purifier and mini fridge','Pressure washer','Monitor stand for gaming','Washing machine cleaner','Air purifier filter replacement']) {
+    assert.equal(discover(name,deviceRows,baseAsin), null, name);
+  }
+  for (const rows of [deviceRows.slice(1), ...[
+    ['ASIN',secondAsin], ['Brand','Other'], ['Model Number','Different'], ['UPC','invalid'],
+  ].map(row => [...deviceRows,row as Row])]) {
+    assert.ok('issue' in discover(title,rows,baseAsin)!);
+  }
+  assert.ok('issue' in discover(title,deviceRows,baseAsin,true)!);
+  assert.ok('issue' in discover(title,deviceRows,secondAsin)!);
+  const partial = discover(title,[['ASIN',baseAsin]],baseAsin);
+  assert.ok(partial && 'product' in partial && !canSave(partial.product));
+  const bulb = listing(title, [['Wattage','60 W equivalent'],['Brightness','800 lm'],['Brightness','1000 lm']]);
+  assert.deepEqual(bulb.specs, {count:1});
+  assert.equal(listing(title,[['Wattage','60 W'],['Incandescent Wattage Equivalent','60 Watts']]).specs.watts,undefined);
+  assert.equal(listing('27-inch Monitor with adjustable stand and low power mode').category,'monitor');
+  assert.ok('issue' in discover('Air purifier 2-pack',deviceRows,baseAsin)!);
+  assert.deepEqual(listing('Washing Machine',[['Water Usage','10 gallons'],['Energy Consumption','100 kWh'],['Capacity','8 kg']]).specs,{});
+});
+
+test('pending observations deduplicate, enrich missing data and reject conflicting updates', () => {
+  const p = listing('Gaming monitor', [['Screen Size','27 inches']]);
+  const first = reconcile(undefined, {...p,barcode:''}, 'first');
+  assert.ok(typeof first === 'object');
+  assert.equal(first.status,'pending');
+  assert.equal(first.source,'amazon-us');
+  const second = reconcile(first,{...p,specs:{watts:25}},'second');
+  assert.ok(typeof second === 'object');
+  assert.equal(second.barcode,identity.barcode);
+  assert.deepEqual(second.specs,{inches:27,watts:25});
+  assert.equal(reconcile(second,p,'repeat'),'unchanged');
+  assert.equal(reconcile(second,{...p,model:'another'},'third'),'conflict');
+  assert.equal(reconcile(second,{...p,specs:{watts:35}},'third'),'conflict');
+  assert.equal(reconcile(second,{...p,category:'washer'},'third'),'conflict');
+  assert.equal(second.savedAt,'second');
+  for (const invalid of [{asin:'bad'},{barcode:'123'},{category:'toString'},{specs:{watts:-1}},{specs:{value:'free text'}},{specs:{annualCost:22}}]) {
+    assert.equal(validProduct({...p,...invalid}),false);
+  }
 });

@@ -60,6 +60,10 @@ export const panelCss = `
   .close { width: 30px; height: 30px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: #234635; font-size: 23px; line-height: 1; }
   .close:hover { background: #dbe9dc; }
   .content { display: grid; gap: 9px; padding: 14px 18px; }
+  .listing { overflow-wrap: anywhere; }
+  .content:empty, .message:empty { display: none; }
+  .content:not(:empty) + .listing { border-top: 1px solid #e0e7de; }
+  .retry:disabled { display: none; }
   .product-name { font-size: 16px; }
   .rating { display: grid; gap: 2px; }
   .grade { color: #174832; font-size: 15px; }

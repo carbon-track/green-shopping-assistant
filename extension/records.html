@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Saved products · EcoPick</title>
+<link rel="stylesheet" href="records.css">
+<main>
+  <header><img src="icons/48.png" width="32" height="32" alt="">EcoPick</header>
+  <h1>Saved products</h1>
+  <label class="option"><input type="checkbox" id="auto" disabled> Automatically save recognized products from Amazon.com on this device</label>
+  <p>Pending review · Specs come from listings and may change. Saving is separate from usage statistics.</p>
+  <div class="tools">
+    <select id="category" aria-label="Category"><option value="">All categories</option></select>
+    <input type="search" id="search" placeholder="Brand, model, ASIN or barcode" aria-label="Search products">
+    <button id="export" disabled>Export JSON</button>
+  </div>
+  <p id="status" role="status"></p>
+  <section id="items"></section>
+</main>
+<script src="records.js"></script>
+</html>

@@ -1,3 +1,5 @@
+import { categories, describeProduct, type Discovery } from './discovery';
+import { canSave, type SaveResult } from './records';
 import { compareFiber } from '../../src/shared/comparison';
 import type {
   AnalysisResponse, EvidenceSummary, Interval, MetricResult, PaperSpecs, Price, Rating, Recommendation,
@@ -10,7 +12,7 @@ const stateMessage = {
   'insufficient-evidence': 'There is not enough verified evidence to rate this product yet.',
   unindexed: 'EcoPick has not cataloged environmental evidence for this product yet.',
   unrecognized: 'EcoPick has not cataloged this product and could not verify its specifications.',
-  'unsupported-category': 'EcoPick currently covers white, US Letter copy paper.',
+  'unsupported-category': 'Paper ratings cover white US Letter copy paper.',
 };
 
 const evidenceStatus = {
@@ -35,11 +37,14 @@ export interface Panel {
   showError(busy: boolean | undefined): void;
   showAnalysis(analysis: AnalysisResponse): void;
   showAir(result: AirDisplay): void;
+  showDiscovery(found: Discovery, lookup: boolean): void;
+  saved(result: SaveResult): void;
   dispose(): void;
 }
 
 interface PanelActions {
   retry(): void;
+  onSave(): void;
   onOpen(): void;
   onAlternativeClick(): void;
   onConsentChange(checked: boolean): void;
@@ -71,7 +76,18 @@ export function mountPanel(anchor: Element, actions: PanelActions): Panel {
   const close = element('button', 'close', '×');
   close.type = 'button';
   close.setAttribute('aria-label', 'Close EcoPick');
-  header.append(heading, close);
+  header.append(heading);
+  if ('getURL' in chrome.runtime) {
+    const side = element('button','retry','Open side panel');
+    side.type = 'button';
+    side.addEventListener('click', async () => {
+      const opened = await chrome.runtime.sendMessage('ecopick.openSide').catch(() => false);
+      if (opened) closePanel(false);
+      else side.textContent = 'Use toolbar icon';
+    });
+    header.append(side);
+  }
+  header.append(close);
   const content = element('div', 'content');
   const footer = element('footer', 'footer');
   const preference = element('label', 'preference');
@@ -82,7 +98,12 @@ export function mountPanel(anchor: Element, actions: PanelActions): Panel {
   footer.append(preference);
   const privacy = externalLink('Privacy', 'https://ecopick.carbontrackapp.com/#privacy');
   if (privacy) footer.append(privacy);
-  popover.append(header, content);
+  const listing = element('div', 'content listing');
+  const save = element('button', 'retry', 'Save on this device');
+  save.type = 'button';
+  save.addEventListener('click', actions.onSave);
+  const feedback = status('');
+  popover.append(header, content, listing);
   if (!__AIR_PREVIEW__) popover.append(footer);
   root.append(trigger, popover);
   anchor.after(host);
@@ -173,15 +194,46 @@ export function mountPanel(anchor: Element, actions: PanelActions): Panel {
         }
       }
     },
+    showDiscovery(found, lookup) {
+      update();
+      listing.replaceChildren();
+      const category = categories[found.category];
+      label.textContent = 'EcoPick · ' + category;
+      if ('issue' in found) {
+        if (!lookup) {
+          label.textContent = 'EcoPick · Check identity';
+          listing.append(status(found.issue));
+        }
+        return;
+      }
+      const p = found.product;
+      const identity = [p.brand, p.model].filter(Boolean).join(' ');
+      const specs = describeProduct(p);
+      listing.append(element('h3', 'product-name', identity || category),
+        element('p', 'specs', [identity && category, p.asin, p.barcode].filter(Boolean).join(' · ')));
+      if (specs.length) listing.append(element('p', undefined, specs.join(' · ')));
+      listing.append(element('p', 'specs', 'Amazon listing · Unverified'));
+      if (!chrome.runtime.getURL) return; // In-page replay has no extension storage.
+      if (canSave(p)) {
+        save.disabled = false;
+        feedback.textContent = '';
+        listing.append(save, feedback);
+      } else listing.append(status('Need a brand and model or barcode to save.'));
+    },
+    saved(result) {
+      save.disabled = result !== 'failed';
+      feedback.textContent = result === 'failed' ? 'Could not save. Try again.'
+        : result === 'conflict' ? 'Details changed. Check the saved product in EcoPick.'
+        : 'Saved on this device.';
+    },
     loading() {
-      label.textContent = 'EcoPick';
       update(status('Checking this product…'));
     },
     showError(busy) {
       const button = element('button', 'retry', 'Try again');
       button.type = 'button';
       button.addEventListener('click', actions.retry);
-      update(status(busy ? 'Too many lookups. Try again shortly.' : 'EcoPick is temporarily unavailable.'), button);
+      update(status(busy ? 'Too many lookups. Try again shortly.' : 'Rating service unavailable.'), button);
     },
     showAir(result) {
       if (!__AIR_PREVIEW__) return;
@@ -222,7 +274,7 @@ export function mountPanel(anchor: Element, actions: PanelActions): Panel {
   };
 }
 
-function buildAnalysis(analysis: AnalysisResponse, onAlternativeClick: () => void): HTMLElement[] {
+export function buildAnalysis(analysis: AnalysisResponse, onAlternativeClick: () => void): HTMLElement[] {
   if (analysis.state === 'unrecognized' || analysis.state === 'unsupported-category') {
     return [status(stateMessage[analysis.state])];
   }

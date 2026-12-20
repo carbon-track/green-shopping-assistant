@@ -229,3 +229,8 @@ nav a:hover { text-decoration: underline; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation: none !important; transition: none !important; }
 }
+.header-inner nav { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 clamp(.65rem,3vw,2rem); }
+@media (max-width: 400px) {
+  .header-inner .brand { font-size: 1.25rem; }
+  .header-inner nav a { font-size: .8rem; }
+}

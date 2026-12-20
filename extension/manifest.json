@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "EcoPick",
   "version": "0.1.0",
-  "description": "See copy-paper materials and packaging ratings, evidence, and alternatives on Amazon.com.",
+  "description": "Check paper, air purifiers, LED bulbs, monitors, refrigerators and washers on Amazon.com. Submit products for review.",
   "minimum_chrome_version": "120",
   "homepage_url": "https://ecopick.carbontrackapp.com/",
   "icons": {
@@ -11,7 +11,10 @@
     "48": "icons/48.png",
     "128": "icons/128.png"
   },
-  "permissions": ["storage"],
+  "action": { "default_title": "Check this product with EcoPick" },
+  "options_page": "records.html",
+  "side_panel": { "default_path": "side.html" },
+  "permissions": ["storage", "sidePanel"],
   "host_permissions": ["https://ecopick.carbontrackapp.com/*"],
   "background": { "service_worker": "background.js" },
   "content_scripts": [

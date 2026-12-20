@@ -1,5 +1,7 @@
 /// <reference types="chrome" />
 
+import { AUTO_SAVE, PREFIX, reconcile, validProduct, type Pending, type SaveResult } from './records';
+import type { Product } from './discovery';
 import { parseAmazonProductUrl } from '../../src/shared/amazon';
 import { AMAZON_US, type AnalysisRequest, type AnalysisResponse, type ProductHints } from '../../src/shared/contracts';
 import { isUsageEvent, USAGE_CONSENT_KEY, type UsageEvent } from './usage';
@@ -9,8 +11,24 @@ const apiBase = __AIR_PREVIEW__ ? 'http://127.0.0.1:8791/api/v1/' : 'https://eco
 
 export type LookupReply = { ok: true; analysis: AnalysisResponse } | { ok: false; busy?: boolean };
 
-chrome.runtime.onMessage.addListener((message: unknown, sender, reply: (response: LookupReply | AirDisplay | null) => void) => {
+chrome.runtime.onMessage.addListener((message: unknown, sender, reply: (response: LookupReply | AirDisplay | SaveResult | boolean | null) => void) => {
   if (sender.id !== chrome.runtime.id || sender.frameId !== 0 || !parseAmazonProductUrl(sender.url ?? '').ok) return;
+  if (message === 'ecopick.openSide' && sender.tab?.windowId !== undefined) {
+    void chrome.sidePanel.open({windowId:sender.tab.windowId}).then(() => reply(true),() => reply(false));
+    return true;
+  }
+  if (message && typeof message === 'object' && 'type' in message && message.type === 'ecopick.save') {
+    if (!('product' in message) || !validProduct(message.product) || !('auto' in message) || typeof message.auto !== 'boolean') return;
+    const { product, auto } = message;
+    if (auto && sender.tab?.incognito) {
+      reply('disabled');
+      return;
+    }
+    // Serialize read/merge/write across shopping tabs.
+    writes = writes.then(() => saveProduct(product, auto)).catch(() => 'failed' as const);
+    void writes.then(reply);
+    return true;
+  }
   if (__AIR_PREVIEW__ && message && typeof message === 'object' && 'type' in message && message.type === 'ecopick.air') {
     if (!('identity' in message) || !validIdentity(message.identity)) return;
     void lookupAir(message.identity).then(reply);
@@ -85,3 +103,17 @@ function post(endpoint: 'analyses' | 'telemetry', data: AnalysisRequest | { surf
     signal: AbortSignal.timeout(7000),
   });
 }
+
+let writes: Promise<SaveResult> = Promise.resolve('unchanged');
+
+async function saveProduct(product: Product, auto: boolean): Promise<SaveResult> {
+  const key = PREFIX + product.asin;
+  const stored = await chrome.storage.local.get([AUTO_SAVE, key]);
+  if (auto && stored[AUTO_SAVE] !== true) return 'disabled';
+  const next = reconcile(stored[key] as Pending | undefined, product, new Date().toISOString());
+  if (typeof next === 'string') return next;
+  await chrome.storage.local.set({ [key]: next });
+  return 'saved';
+}
+
+void chrome.sidePanel?.setPanelBehavior({ openPanelOnActionClick: true });

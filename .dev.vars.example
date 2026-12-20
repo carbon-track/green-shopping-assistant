@@ -13,3 +13,9 @@ ADMIN_API_KEY=local-test-only-change-me
 # ENABLE_OFFICIAL_OFFERS=true
 # Set to false to pause recommendations.
 # ENABLE_RECOMMENDATIONS=true
+
+# Separate bearer key for /review. Configure REVIEW_API_KEY as a Worker secret for deployed environments.
+REVIEW_API_KEY=local-review-only-change-me
+# ENABLE_SUBMISSIONS=true
+# Optional Socrata application token, used for official dataset requests only.
+# ENERGY_STAR_APP_TOKEN=

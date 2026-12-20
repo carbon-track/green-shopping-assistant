@@ -30,40 +30,15 @@ export function resolveVariant(previous: ActiveVariant | null, signals: VariantS
   return { pathAsin, selectedAsin: lastSelection, asin: previous.asin };
 }
 
-export function readSelectedVariant(root: Document): string | null {
+export function readSelectedVariant(root: Document): string | null | undefined {
   const identities = new Set(
     [...root.querySelectorAll(selectedVariant)]
       .map(element => element.getAttribute('data-asin')?.toUpperCase())
       .filter((asin): asin is string => asin !== undefined && ASIN.test(asin)),
   );
+  // Multiple distinct selections are transient or ambiguous. Wait before binding details.
+  if (identities.size > 1) return undefined;
   return identities.size === 1 ? [...identities][0] : null;
-}
-
-export function readPaperHints(root: Document, asin: string): ProductHints | undefined {
-  const preview = root.querySelector('[id*="twister" i] [data-asin]:hover');
-  if (preview && preview.getAttribute('data-asin')?.toUpperCase() !== asin) return undefined;
-
-  const rows = root.querySelectorAll([
-    '#productOverview_feature_div tr',
-    '#productDetails_techSpec_section_1 tr',
-    '#productDetails_detailBullets_sections1 tr',
-    '#detailBullets_feature_div li',
-  ].join(', '));
-  const attributes = new Map<string, string>();
-  for (const row of rows) {
-    const parts = row.querySelectorAll('th, td, .a-text-bold + span');
-    const label = row.querySelector('th, .a-text-bold') ?? parts[0];
-    const value = label?.nextElementSibling ?? parts[1];
-    if (label?.textContent && value?.textContent) {
-      const key = label.textContent.toLowerCase().replace(/[^a-z\s]/g, '').replace(/\s+/g, ' ').trim();
-      attributes.set(key, value.textContent.trim());
-    }
-  }
-
-  // The public product-details ASIN ties the details to the chosen listing.
-  if (attributes.get('asin')?.toUpperCase() !== asin) return undefined;
-  const title = root.querySelector('#productTitle')?.textContent ?? '';
-  return parsePaperHints(title, attributes);
 }
 
 export function parsePaperHints(title: string, attributes: ReadonlyMap<string, string>): ProductHints | undefined {

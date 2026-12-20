@@ -9,7 +9,7 @@ const output = new URL(preview ? '../dist/extension-preview/' : '../dist/extensi
 await mkdir(output, { recursive: true });
 await build({
   absWorkingDir: root,
-  entryPoints: { content: 'extension/src/content.ts', background: 'extension/src/background.ts' },
+  entryPoints: { side: 'extension/src/side.ts', records: 'extension/src/queue.ts', content: 'extension/src/content.ts', background: 'extension/src/background.ts' },
   outdir: fileURLToPath(output),
   bundle: true,
   minifySyntax: true,
@@ -18,11 +18,12 @@ await build({
   legalComments: 'none',
   target: 'chrome120',
 });
+await cp(new URL('./side.html', import.meta.url), new URL('side.html', output));
+await cp(new URL('./records.html', import.meta.url), new URL('records.html', output));
 const manifest = new URL('./manifest.json', import.meta.url);
 if (preview) {
   const config = JSON.parse(await readFile(manifest, 'utf8'));
   config.name = 'EcoPick · Local preview';
-  config.description = 'Check US air cleaner candidates and copy paper with local EcoPick services.';
   config.host_permissions = ['http://127.0.0.1/*'];
   await writeFile(new URL('manifest.json', output), JSON.stringify(config, null, 2) + '\n');
 } else {

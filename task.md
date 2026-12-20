@@ -102,3 +102,21 @@
 
 - 更新 `index.html` 和 `src/web/` 的页面标题、摘要、首页、评分说明和查询提示，突出商品环保评级与同类比较。查询框下方说明当前试点范围，复印纸评分依据和实际支持范围未变。
 - `pnpm typecheck`、`pnpm test`（34 项）、`pnpm build:preview` 和 `pnpm build`（独立网页输出目录）通过。已在本地预览核对桌面和手机布局，未部署。
+
+## 2026-12-19 · 功能 · Chrome 扩展直接识别六类新品并保存本机待审核记录
+
+- 在 `extension/src/discovery.ts`、`content.ts` 和面板中读取 Amazon.com 所选变体的身份和分品类规格，覆盖复印纸、空气净化器、LED 灯泡、显示器、冰箱与洗衣机。页面信息标为未核实，保留原复印纸评分和空气净化器预览匹配。
+- 增加手动保存、可选自动保存、按 ASIN 去重和冲突保护。工具栏打开本机列表，可检索、筛选、导出及逐条移除。更新 README、规格和官网隐私说明，未新增权限、修改 Worker/D1 或发布。
+- `pnpm typecheck`、`pnpm test`（37 项）、`pnpm build`（独立网页输出目录）、`pnpm build:preview`、`pnpm build:extension:preview` 通过。见[隔离 Chromium 模拟商品页验收](docs/acceptance/2026-12-19-discovery.md)，未在真实 Amazon 页面验收。
+
+## 2026-12-19 · 功能 · 原生侧边栏、云端新品提交及身份审核
+
+- 修改 Chrome 扩展入口，工具栏打开原生侧栏，跟随当前标签和变体。保留本机管理页，新增逐条确认、侧栏会话自动提交与审核状态查询。
+- 新增主 Worker 新品与审核 API、D1 迁移、主站 /review 和四类 ENERGY STAR 候选匹配。独立审核密钥、去重补缺和版本校验保护目录。更新配置、OpenAPI、规格和使用说明，正式评分规则未变。
+- `pnpm typecheck`、`pnpm test`（40 项）、`pnpm build`（独立网页输出目录）、`pnpm build:preview` 和 `pnpm build:extension:preview` 通过。见[本地 Wrangler dev、D1 与 Chromium 验收及官方同步限制](docs/acceptance/2026-12-19-cloud.md)。未部署、迁移远端数据库或发布扩展。
+
+## 2026-12-19 · 功能 · 发布侧栏使用指南与生产云端审核服务
+
+- 在 `src/web/` 增加首页入口和中英文使用指南，用显示器示例说明本机保存、云端提交和评级范围。更新 README 与审核密钥配置示例。
+- 修复 `src/worker/energy.ts` 的上游请求、完整性检查和显示器字段识别，在审核页显示同步失败原因。已迁移生产 D1，部署生产 Worker、官网及定时任务，完成四类数据初次同步。
+- 类型检查、40 项测试、生产构建和线上 Chromium 验收通过，见[生产验收记录](docs/acceptance/2026-12-19-production.md)。扩展已打包供手动加载，未发布至 Chrome 应用商店。

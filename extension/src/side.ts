@@ -1,0 +1,206 @@
+import './side.css';
+import { categories, canSave, describeProduct, type Product } from '../../src/shared/products';
+import { disclosure, displayReceipt, energyDetails, lookup, upload } from './cloud';
+import { buildAnalysis } from './panel';
+import type { PageState } from './side-state';
+
+const item = document.querySelector('#item')!;
+const analysis = document.querySelector('#analysis')!;
+const actions = document.querySelector<HTMLElement>('#actions')!;
+const local = document.querySelector<HTMLButtonElement>('#local')!;
+const submit = document.querySelector<HTMLButtonElement>('#submit')!;
+const notice = document.querySelector('#notice')!;
+const cloud = document.querySelector<HTMLElement>('#cloud')!;
+const automatic = document.querySelector<HTMLInputElement>('#automatic')!;
+let port: chrome.runtime.Port | undefined;
+let tabId: number | undefined;
+let connection = 0;
+let page: PageState | null = null;
+let selected: Product | undefined;
+let timer: number | undefined;
+let epoch = 0;
+
+function clear() {
+  epoch++;
+  window.clearTimeout(timer);
+  selected = undefined;
+  page = null;
+  item.textContent = 'Open a supported Amazon.com product to check its details.';
+  analysis.replaceChildren();
+  actions.hidden = true;
+  cloud.replaceChildren();
+  notice.replaceChildren();
+  local.disabled = false;
+  submit.hidden = false;
+  submit.disabled = true;
+}
+
+function scheduleUpload() {
+  window.clearTimeout(timer);
+  if (automatic.checked && selected && !submit.hidden && !submit.disabled && !page?.loading) {
+    timer = window.setTimeout(() => requestUpload(true),1000);
+  }
+}
+
+async function check(product: Product) {
+  const id = epoch;
+  cloud.textContent = 'Checking reviewed products…';
+  try {
+    const receipt = await lookup(product);
+    if (epoch !== id) return;
+    if (receipt) {
+      displayReceipt(cloud,receipt);
+      submit.hidden = true;
+      return;
+    }
+    cloud.textContent = 'No reviewed identity yet.';
+    submit.disabled = false;
+    scheduleUpload();
+  } catch {
+    if (epoch !== id) return;
+    cloud.textContent = 'Cloud lookup unavailable.';
+    submit.disabled = false;
+  }
+}
+
+function requestUpload(auto: boolean) {
+  if (!page || !selected || submit.hidden || submit.disabled || (auto && !automatic.checked)) return;
+  if (!auto && !confirm(disclosure)) return;
+  // Re-read the selected variant after the consent dialog or auto-save delay.
+  port?.postMessage({type:'confirm-product',key:page.key,auto});
+}
+
+async function send(product: Product, auto: boolean) {
+  if (submit.disabled || submit.hidden || (auto && !automatic.checked)) return;
+  const id = epoch;
+  const [active] = await chrome.tabs.query({active:true,currentWindow:true});
+  if (epoch !== id || active?.id !== tabId || submit.disabled || (auto && !automatic.checked)) return;
+  submit.disabled = true;
+  cloud.textContent = 'Sending…';
+  try {
+    const receipt = await upload(product);
+    if (id !== epoch) return;
+    displayReceipt(cloud,receipt);
+    submit.hidden = true;
+  } catch {
+    if (id !== epoch) return;
+    cloud.textContent = 'Upload not confirmed. Retry when connected.';
+    submit.disabled = false;
+  }
+}
+
+function render(next: PageState | null) {
+  if (!next) return clear();
+  const {found,asin} = next;
+  const changed = page?.key !== next.key;
+  if (changed) {
+    clear();
+    page = next;
+    const category = categories[found.category];
+    const heading = document.createElement('h2');
+    heading.textContent = category;
+    const meta = document.createElement('small');
+    meta.textContent = 'Amazon.com · ' + asin;
+    item.replaceChildren(heading,meta);
+    if ('issue' in found) item.append(found.issue);
+    else {
+      const p = found.product;
+      const identity = [p.brand,p.model].filter(Boolean).join(' ');
+      if (identity) {
+        heading.textContent = identity;
+        meta.textContent = category + ' · ' + asin;
+      }
+      if (p.barcode) item.append('UPC / GTIN ' + p.barcode);
+      const list = document.createElement('ul');
+      for (const spec of describeProduct(p)) {
+        const li = document.createElement('li');
+        li.textContent = spec;
+        list.append(li);
+      }
+      if (list.childElementCount) item.append(list);
+      const source = document.createElement('small');
+      source.textContent = 'Amazon listing · Unverified';
+      item.append(source);
+      if (canSave(p)) {
+        selected = p;
+        actions.hidden = false;
+        if (chrome.extension.inIncognitoContext) {
+          cloud.textContent = 'Cloud review is off in incognito.';
+          submit.hidden = true;
+          automatic.disabled = true;
+        }
+      } else item.append('Need a brand and model or barcode to save.');
+    }
+  }
+  const completed = (changed || page?.loading) && !next.loading;
+  page = next;
+  if (completed && selected && !chrome.extension.inIncognitoContext) {
+    if (next.analysis?.rating && !next.analysis.rating.provisional) {
+      submit.hidden = true;
+      cloud.textContent = 'Already rated.';
+    } else void check(selected);
+  }
+  if (next.saved) {
+    local.disabled = next.saved !== 'failed';
+    notice.textContent = next.saved === 'conflict' ? 'Different details already saved.'
+      : next.saved === 'failed' ? 'Could not save. Try again.' : 'Saved on this device.';
+  }
+  analysis.replaceChildren();
+  if (next.loading) analysis.textContent = 'Checking this product…';
+  else if (next.error) analysis.textContent = 'Rating service unavailable.';
+  else if (next.analysis) analysis.append(...buildAnalysis(next.analysis, () => {}));
+  else if (next.air) {
+    const air = next.air;
+    if ('issue' in air) analysis.textContent = air.issue;
+    else analysis.append(energyDetails({id:air.id,dataset:'gaa3-swy6',updated:air.updated,
+      metrics:[air.annual + ' kWh/year',air.area + ' ft²',air.smoke + ' cfm smoke CADR']}));
+  }
+}
+
+function reset() {
+  connection++;
+  port?.disconnect();
+  port = undefined;
+  clear();
+}
+
+async function connect() {
+  reset();
+  const id = connection;
+  const [tab] = await chrome.tabs.query({active:true,currentWindow:true});
+  if (id !== connection || tab?.id === undefined) return;
+  tabId = tab.id;
+  const channel = chrome.tabs.connect(tabId,{name:'ecopick.side',frameId:0});
+  port = channel;
+  channel.onDisconnect.addListener(() => {
+    void chrome.runtime.lastError;
+    if (channel === port) { port = undefined; clear(); }
+  });
+  channel.onMessage.addListener(message => {
+    if (channel !== port) return;
+    if (message?.type === 'confirmed') {
+      if (selected && message.key === page?.key) void send(selected,message.auto);
+    } else render(message);
+  });
+}
+
+automatic.onchange = () => {
+  if (automatic.checked && !confirm('While this side panel is open, send new products from active Amazon.com tabs to EcoPick for review? This includes ASIN, category, brand, model, barcode and specs. Approved identifiers can be reused.')) automatic.checked = false;
+  scheduleUpload();
+};
+local.onclick = () => port?.postMessage({type:'save',key:page?.key});
+submit.onclick = () => requestUpload(false);
+document.querySelector('#saved')!.addEventListener('click', () => void chrome.runtime.openOptionsPage());
+document.querySelector('#refresh')!.addEventListener('click', () => {
+  if (port && page) port.postMessage({type:'retry',key:page.key});
+  else void connect();
+});
+chrome.tabs.onActivated.addListener(async info => {
+  if ((await chrome.windows.getCurrent()).id === info.windowId) void connect();
+});
+chrome.tabs.onUpdated.addListener((id,info) => {
+  if (id !== tabId) return;
+  if (info.status === 'loading') reset();
+  if (info.status === 'complete') void connect();
+});
+void connect();

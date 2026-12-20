@@ -32,31 +32,6 @@ export function airInput(title: string, rows: [string, string][], asin: string):
   }
 }
 
-export function readAir(root: Document, asin: string): AirInput | null {
-  const title = root.querySelector('#productTitle')?.textContent ?? '';
-  const rows: [string, string][] = [];
-  const clean = (s: string) => s.replace(/[\u200e\u200f\u202a-\u202e]/g, '').replace(/\s+/g,' ').trim();
-  for (const row of root.querySelectorAll([
-    '#productOverview_feature_div tr', '#productDetails_techSpec_section_1 tr', '#productDetails_techSpec_section_2 tr',
-    '#productDetails_detailBullets_sections1 tr', '#detailBullets_feature_div li',
-    '#prodDetails tr', '#productDetails_feature_div tr', '#productFactsDesktop_feature_div tr', '#productDetails_expanderTables_depthLeftSections tr',
-    '#productDetails_expanderTables_depthRightSections tr',
-  ].join(', '))) {
-    const label = row.querySelector('th, td, .a-text-bold');
-    const value = label?.nextElementSibling;
-    if (!label?.textContent || !value?.textContent) continue;
-    const name = clean(label.textContent).replace(/\s*:$/, '');
-    if (accepted.test(name)) rows.push([name, clean(value.textContent)]);
-  }
-  const result = airInput(title, rows, asin);
-  if (!result) return null;
-  const hover = root.querySelector('[id*="twister" i] [data-asin]:hover');
-  if (hover && hover.getAttribute('data-asin')?.toUpperCase() !== asin) {
-    return { issue: 'Select a variant to check its identity.' };
-  }
-  return result;
-}
-
 export function validIdentity(value: unknown): value is Identity {
   if (!value || typeof value !== 'object') return false;
   const {brand, model, barcode} = value as Partial<Identity>;

@@ -1,0 +1,76 @@
+import { reconcile, validProduct, type Product } from '../shared/products';
+import type { Receipt, Submission } from '../shared/submissions';
+import { InvalidInput } from './validation';
+import { energyMatch } from './energy';
+
+type Row = Omit<Submission,'product'|'energy'> & {asin:string; payload:string};
+
+function parseProduct(raw: unknown): Product {
+  if (!validProduct(raw) || Object.keys(raw).some(k => !['asin','brand','model','barcode','category','specs'].includes(k))
+    || [raw.brand,raw.model].some(s => /[\x00-\x1f\x7f@<>]|:\/\/|www\./i.test(s))
+    || (raw.category === 'copy-paper' && raw.specs.sheetCount && (raw.specs.sheetCount > 1000000
+      || raw.specs.weightLb > 999 || raw.specs.brightness > 999))) throw new InvalidInput('Invalid observation.');
+  return raw;
+}
+
+export async function submit(db: D1Database, raw: unknown): Promise<Receipt> {
+  const product = parseProduct(raw);
+  // Optimistic concurrency covers simultaneous first submissions, enrichments and reviewer decisions.
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const row = await db.prepare('SELECT * FROM submission WHERE asin=?').bind(product.asin).first<Row>();
+    const now = new Date().toISOString();
+    const current = row && JSON.parse(row.payload) as Product;
+    const merged = reconcile(current ? {...current, source:'amazon-us',status:'pending',savedAt:row!.updated} : undefined, product, now);
+    if (merged === 'conflict') return {state:'conflict',energy:null};
+    if (row && (row.status !== 'pending' || merged === 'unchanged')) {
+      return {state:row.status, energy:row.status === 'rejected' ? null : await energyMatch(db,product)};
+    }
+    if (typeof merged === 'string') continue;
+    const {asin,category,brand,model,barcode,specs} = merged;
+    const payload = JSON.stringify({asin,category,brand,model,barcode,specs});
+    const result = row
+      ? await db.prepare("UPDATE submission SET payload=?,updated=?,revision=revision+1 WHERE asin=? AND revision=? AND status='pending'")
+        .bind(payload,now,asin,row.revision).run()
+      : await db.prepare("INSERT INTO submission(asin,payload,status,revision,updated) VALUES(?,?,'pending',1,?) ON CONFLICT DO NOTHING")
+        .bind(asin,payload,now).run();
+    if (result.meta.changes) return {state:'pending',energy:await energyMatch(db,product)};
+  }
+  throw new Error('Concurrent updates');
+}
+
+export async function listSubmissions(db: D1Database, params: URLSearchParams) {
+  const status = params.get('status') ?? 'pending';
+  const after = params.get('after') ?? '';
+  if (!['pending','verified','rejected'].includes(status) || (after && !/^[A-Z0-9]{10}$/.test(after))) {
+    throw new InvalidInput('Invalid queue filter.');
+  }
+  const {results} = await db.prepare('SELECT * FROM submission WHERE status=? AND asin>? ORDER BY asin LIMIT 21')
+    .bind(status,after).all<Row>();
+  const items = await Promise.all(results.slice(0,20).map(async (row): Promise<Submission> => {
+    const product = JSON.parse(row.payload) as Product;
+    return {product,status:row.status,revision:row.revision,updated:row.updated,note:row.note,energy:await energyMatch(db,product)};
+  }));
+  return {items, next:results.length > 20 ? results[19].asin : null};
+}
+
+export async function decide(db: D1Database, raw: unknown) {
+  const {asin,revision,status,note} = (raw ?? {}) as Partial<Submission> & {asin?:string};
+  if (typeof asin !== 'string' || !/^[A-Z0-9]{10}$/.test(asin) || !revision || !Number.isSafeInteger(revision)
+    || !status || !['verified','rejected','pending'].includes(status) || typeof note !== 'string' || !note.trim()
+    || note.length > 500) throw new InvalidInput('Invalid review decision.');
+  const result = await db.prepare(`UPDATE submission SET status=?,note=?,revision=revision+1,updated=?
+    WHERE asin=? AND revision=? AND status<>?`).bind(status,note.trim(),new Date().toISOString(),asin,revision,status).run();
+  return !!result.meta.changes;
+}
+
+// Only approved identifiers are reusable. Never expose pending/rejected rows, listing claims or reviewer notes.
+export async function approvedMatch(db: D1Database, raw: unknown) {
+  const asin = (raw as {asin?:unknown} | null)?.asin;
+  if (typeof asin !== 'string' || !/^[A-Z0-9]{10}$/.test(asin) || Object.keys(raw as object).length !== 1) {
+    throw new InvalidInput('Invalid ASIN.');
+  }
+  const row = await db.prepare("SELECT payload FROM submission WHERE asin=? AND status='verified'").bind(asin).first<{payload:string}>();
+  if (!row) return {match:null};
+  const p = JSON.parse(row.payload) as Product;
+  return {match:{asin,brand:p.brand,model:p.model,barcode:p.barcode,category:p.category,energy:await energyMatch(db,p)}};
+}

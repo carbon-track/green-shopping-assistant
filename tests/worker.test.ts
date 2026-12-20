@@ -8,6 +8,7 @@ import { demoCatalog } from '../scripts/demo-catalog';
 import { ratedProducts, realCatalog } from '../scripts/real-catalog';
 import type { AnalysisResponse, ExamplesResponse } from '../src/shared/contracts';
 import type { CatalogImport } from '../src/worker/repository';
+import { buildIndex, syncEnergy } from '../src/worker/energy';
 import worker from '../src/worker/index';
 
 // Exercise the migration and persistence SQL with SQLite while running the real Worker router.
@@ -16,6 +17,7 @@ class TestD1 {
 
   constructor() {
     this.sqlite.exec('PRAGMA foreign_keys = ON');
+    this.sqlite.exec(readFileSync(fileURLToPath(import.meta.resolve('../migrations/0002_submissions.sql')), 'utf8'));
     this.sqlite.exec(readFileSync(fileURLToPath(import.meta.resolve('../migrations/0001_catalog.sql')), 'utf8'));
   }
 
@@ -264,4 +266,88 @@ test('the reviewed real catalog publishes to production under rule 1.0.0 with th
   const examples = await (await fetch(new Request(api('examples')))).json() as ExamplesResponse;
   assert.deepEqual(examples.methodology, { version: '1.0.0', fiberWeight: 0.9, packagingWeight: 0.1, thresholds: { A: 90, B: 45, C: 27, D: 11 } });
   assert.equal(examples.examples.length, 3);
+});
+
+const observation = {asin:'ZZCLEAN001',category:'air-cleaner',brand:'BLUEAIR',model:'3332111100',barcode:'689122023021',specs:{watts:40}};
+const reviewer = 'test-only-review';
+const reviewEnv = {ENABLE_SUBMISSIONS:true, REVIEW_API_KEY:reviewer};
+function listQueue(token = reviewer, status = 'pending') {
+  return new Request(api('admin/submissions?status='+status),{headers:{Authorization:'Bearer '+token}});
+}
+
+test('submission queue enforces separate access, closed inputs and submission gates',async()=>{
+  const {fetch,env} = environment(reviewEnv);
+  assert.equal((await fetch(listQueue(key))).status,401);
+  assert.equal((await fetch(post('admin/energy',{category:'washer'},key))).status,401);
+  assert.equal((await fetch(post('admin/catalog/import',{},reviewer))).status,401);
+  for (const value of [{status:'verified'}, {url:'https://example.com'}, {grade:'A'}, {model:'http://example.org'},
+    {specs:{watts:-5}}, {specs:{sheetCount:100}}, {barcode:'111'}, {category:'other'}]) {
+    assert.equal((await fetch(post('submissions',{...observation,...value}))).status,400);
+  }
+  env.ENABLE_SUBMISSIONS=false;
+  assert.equal((await fetch(post('submissions',observation))).status,403);
+  env.ENABLE_SUBMISSIONS=true;
+  env.API_RATE_LIMITER={limit:async()=>({success:false})};
+  assert.equal((await fetch(post('submissions',observation))).status,429);
+  assert.deepEqual(await (await fetch(listQueue())).json(),{items:[],next:null});
+});
+
+test('concurrent pending submissions enrich once, lock decisions and never become grades',async()=>{
+  const {fetch} = environment(reviewEnv);
+  const submit = (fields = {}) => fetch(post('submissions',{...observation,...fields}));
+  const lookup = async () => (await fetch(post('matches',{asin:observation.asin}))).json() as Promise<any>;
+  const decide = (revision:number,status:string) => fetch(post('admin/submissions',{asin:observation.asin,status,revision,note:'Checked listing'},reviewer));
+  const results = await Promise.all([submit({barcode:''}),submit(),submit()]);
+  assert.ok(results.every(r => r.ok));
+  assert.equal((await submit({model:'another'})).status,409);
+  assert.equal((await lookup()).match,null);
+  const {items} = await (await fetch(listQueue())).json() as any;
+  assert.equal(items.length,1);
+  assert.deepEqual(items[0].product,observation);
+  const v = items[0].revision;
+  await submit({specs:{area:400}});
+  assert.equal((await decide(v,'verified')).status,409);
+  assert.equal((await decide(v+1,'verified')).status,200);
+  assert.equal((await submit({specs:{annual:150}})).status,200);
+  const reviewed = await (await fetch(listQueue(reviewer,'verified'))).json() as any;
+  assert.deepEqual(reviewed.items[0].product.specs,{watts:40,area:400});
+  const match = (await lookup()).match;
+  assert.equal(match.model,observation.model);
+  for (const name of ['note','specs','rating','grade']) assert.ok(!(name in match));
+  assert.equal((await decide(v+2,'rejected')).status,200);
+  assert.equal((await lookup()).match,null);
+  assert.equal((await (await submit()).json() as any).state,'rejected');
+  assert.equal((await decide(v+3,'pending')).status,200);
+  assert.equal((await (await submit()).json() as any).state,'pending');
+});
+
+test('ENERGY STAR lookup requires a fresh complete and unique US identity across the four datasets',async()=>{
+  const row = {pd_id:'1234567',brand_name:observation.brand,model_number:observation.model,upc:observation.barcode,
+    markets:'United States',annual_energy_use_kwh_yr:'193',display_type:'Computer Monitor'};
+  for (const category of ['monitor','refrigerator','washer','air-cleaner'] as const) {
+    assert.equal(buildIndex([row],category)['00689122023021'].id,row.pd_id);
+    assert.throws(()=>buildIndex([row,{...row,pd_id:'7654321',markets:'Canada'}],category));
+    assert.throws(()=>buildIndex([{...row,model_number:'ABC#'}],category));
+  }
+  const monitor = buildIndex([{...row,display_type:'Monitor',monitorAnnual115V:'44.2'}],'monitor');
+  assert.deepEqual(monitor['00689122023021'].metrics,['44.2 kWh/year at 115 V']);
+  assert.throws(()=>buildIndex([{...row,display_type:'Signage Display'}],'monitor'));
+  const {env,fetch,database} = environment(reviewEnv);
+  const source:typeof globalThis.fetch = async (url, init) => {
+    assert.equal(init?.redirect,'manual');
+    assert.ok(!String(url).includes(row.upc) && !String(url).includes(row.brand_name));
+    return Response.json(String(url).includes('/api/views/') ? {id:'gaa3-swy6',rowsUpdatedAt:1700000000,
+      columns:[{fieldName:'pd_id',cachedContents:{count:'2'}}]} : String(url).includes('count(*)') ? [{total:'1'}] : [row]);
+  };
+  await syncEnergy(env.DB,'air-cleaner',source);
+  await assert.rejects(syncEnergy(env.DB,'air-cleaner',async (url,init) => String(url).includes('count(*)')
+    ? Response.json([{total:'2'}]) : source(url,init)), /Received 1 of 2 records/);
+  await assert.rejects(syncEnergy(env.DB,'air-cleaner',async()=>new Response('private response',{status:403})),
+    {message:'ENERGY STAR metadata returned HTTP 403.'});
+  await assert.rejects(syncEnergy(env.DB,'air-cleaner',async()=>Response.redirect('https://example.org/')),
+    /returned HTTP 302/);
+  const receipt = async () => (await fetch(post('submissions',observation))).json() as Promise<any>;
+  assert.deepEqual((await receipt()).energy.metrics,['193 kWh/year']);
+  database.sqlite.exec('UPDATE energy_bucket SET fetched=0');
+  assert.equal((await receipt()).energy,null);
 });

@@ -3,13 +3,71 @@
   "info": {
     "title": "EcoPick API",
     "version": "1.0.0",
-    "description": "The pilot covers copy paper on Amazon.com. Environmental ratings use the profile and revision IDs in each result."
+    "description": "Six Amazon US categories accept unverified observations. Ratings are limited to copy paper. Environmental ratings use the profile and revision IDs in each result."
   },
   "servers": [
     { "url": "https://ecopick.carbontrackapp.com" },
     { "url": "http://localhost:8787", "description": "Local synthetic catalog" }
   ],
   "paths": {
+    "/api/v1/submissions": {
+      "post": {
+        "operationId": "submitObservation",
+        "summary": "Submit one opt-in US listing for review. Repeats only fill missing fields in pending records.",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Observation" } } } },
+        "responses": {
+          "200": { "description": "Submission result", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Receipt" } } } },
+          "409": { "description": "Conflicting listing", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Receipt" } } } },
+          "400": { "$ref": "#/components/responses/InvalidInput" },
+          "403": { "$ref": "#/components/responses/DisabledSurface" },
+          "413": { "$ref": "#/components/responses/TooLarge" },
+          "415": { "$ref": "#/components/responses/InvalidMediaType" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "503": { "$ref": "#/components/responses/Unavailable" }
+        }
+      }
+    },
+    "/api/v1/matches": {
+      "post": {
+        "operationId": "lookupVerifiedIdentity",
+        "summary": "Look up a reviewed identity and current official candidate by ASIN",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["asin"], "additionalProperties": false, "properties": { "asin": { "$ref": "#/components/schemas/Asin" } } } } } },
+        "responses": {
+          "200": { "description": "Null or approved identifiers only", "content": { "application/json": { "schema": { "type": "object", "required": ["match"], "properties": { "match": { "oneOf": [{ "type": "null" }, { "allOf": [{ "$ref": "#/components/schemas/Identity" }, { "type": "object", "properties": { "energy": { "$ref": "#/components/schemas/Energy" } } }] }] } } } } } },
+          "400": { "$ref": "#/components/responses/InvalidInput" },
+          "403": { "$ref": "#/components/responses/DisabledSurface" },
+          "429": { "$ref": "#/components/responses/RateLimited" }
+        }
+      }
+    },
+    "/api/v1/admin/submissions": {
+      "get": {
+        "operationId": "listSubmissions", "security": [{ "reviewKey": [] }],
+        "parameters": [
+          { "name": "status", "in": "query", "schema": { "type": "string", "enum": ["pending","verified","rejected"], "default": "pending" } },
+          { "name": "after", "in": "query", "schema": { "$ref": "#/components/schemas/Asin" } }
+        ],
+        "responses": {
+          "200": { "description": "Review queue in ASIN order", "content": { "application/json": { "schema": { "type": "object", "properties": { "next": { "type": ["string","null"] }, "items": { "type": "array", "maxItems": 20, "items": { "type": "object", "properties": { "product": { "$ref": "#/components/schemas/Observation" }, "revision": { "type": "integer" }, "status": { "type": "string" }, "note": { "type": "string" }, "updated": { "type": "string", "format": "date-time" }, "energy": { "$ref": "#/components/schemas/Energy" } } } } } } } } },
+          "401": { "description": "Invalid review key" }
+        }
+      },
+      "post": {
+        "operationId": "decideSubmission", "security": [{ "reviewKey": [] }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": {
+          "type": "object", "required": ["asin","status","revision","note"],
+          "properties": { "asin": { "$ref": "#/components/schemas/Asin" }, "status": { "type": "string", "enum": ["verified","rejected","pending"] }, "revision": { "type": "integer", "minimum": 1 }, "note": { "type": "string", "minLength": 1, "maxLength": 500 } }
+        } } } },
+        "responses": { "200": { "description": "Decision saved" }, "401": { "description": "Invalid review key" }, "409": { "description": "Reload queue and review current revision" } }
+      }
+    },
+    "/api/v1/admin/energy": {
+      "post": {
+        "operationId": "syncEnergyStar", "security": [{ "reviewKey": [] }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["category"], "properties": { "category": { "type": "string", "enum": ["air-cleaner","monitor","washer","refrigerator"] } } } } } },
+        "responses": { "200": { "description": "Snapshot refreshed with dataset and barcode counts" }, "401": { "description": "Invalid review key" }, "503": { "$ref": "#/components/responses/Unavailable" } }
+      }
+    },
     "/api/v1/health": {
       "get": {
         "operationId": "getHealth",
@@ -88,7 +146,7 @@
     }
   },
   "components": {
-    "securitySchemes": { "adminKey": { "type": "http", "scheme": "bearer" } },
+    "securitySchemes": { "reviewKey": { "type": "http", "scheme": "bearer" }, "adminKey": { "type": "http", "scheme": "bearer" } },
     "responses": {
       "InvalidInput": { "description": "Invalid JSON body or unsupported fields", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } } } },
       "DisabledSurface": { "description": "Requested surface is disabled", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } } } },
@@ -98,6 +156,28 @@
       "Unavailable": { "description": "Catalog or service is temporarily unavailable", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } } } }
     },
     "schemas": {
+      "Identity": {
+        "type": "object", "required": ["asin","category","brand","model","barcode"],
+        "properties": {
+          "asin": { "$ref": "#/components/schemas/Asin" },
+          "category": { "type": "string", "enum": ["copy-paper","air-cleaner","led-bulb","monitor","refrigerator","washer"] },
+          "brand": { "type": "string", "maxLength": 120 }, "model": { "type": "string", "maxLength": 120 },
+          "barcode": { "type": "string", "description": "Single check-digit-valid GTIN or empty" }
+        }
+      },
+      "Observation": {
+        "allOf": [{ "$ref": "#/components/schemas/Identity" }],
+        "type": "object", "required": ["specs"], "unevaluatedProperties": false,
+        "properties": { "specs": { "type": "object", "description": "Category-specific positive numbers in the units defined by src/shared/products.ts", "propertyNames": { "enum": ["weightLb","brightness","sheetCount","area","cadr","watts","annual","lumens","life","count","inches","standby","capacity","water"] }, "additionalProperties": { "type": "number", "exclusiveMinimum": 0 } } }
+      },
+      "Energy": {
+        "type": ["object","null"], "required": ["id","dataset","updated","metrics"],
+        "properties": { "id": { "type": "string" }, "dataset": { "type": "string" }, "updated": { "type": "string", "format": "date" }, "metrics": { "type": "array", "items": { "type": "string" } } }
+      },
+      "Receipt": {
+        "type": "object", "required": ["state","energy"],
+        "properties": { "state": { "type": "string", "enum": ["pending","verified","rejected","conflict"] }, "energy": { "$ref": "#/components/schemas/Energy" } }
+      },
       "Asin": { "type": "string", "pattern": "^[A-Z0-9]{10}$", "examples": ["ZZPAPER101"] },
       "Surface": { "type": "string", "enum": ["web", "extension"] },
       "Category": { "type": "string", "enum": ["copy-paper", "other", "unknown"] },

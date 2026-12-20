@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>EcoPick</title>
+<link rel="stylesheet" href="side.css">
+<header><img src="icons/48.png" width="30" height="30" alt="">EcoPick<button id="saved">Saved products</button></header>
+<main>
+  <section id="item"></section>
+  <section id="analysis"></section>
+  <section id="actions" hidden>
+    <button id="local">Save on device</button>
+    <p id="notice" role="status"></p>
+    <p id="cloud" role="status"></p>
+    <button id="submit">Submit for cloud review</button>
+    <label><input id="automatic" type="checkbox"> Auto-submit new products while this panel is open</label>
+  </section>
+  <button id="refresh">Refresh</button>
+</main>
+<script src="side.js"></script>
+</html>

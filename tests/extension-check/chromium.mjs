@@ -8,10 +8,12 @@ import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
-assert.ok(process.argv.slice(2).every(arg => arg === '--live'), 'Only --live is supported.');
-const extension = fileURLToPath(new URL('../../dist/extension-preview', import.meta.url));
+const cloud = process.argv.includes('--cloud');
+const discovery = process.argv.includes('--discovery');
+assert.ok(process.argv.length <= 3 && process.argv.slice(2).every(arg => ['--live','--discovery','--cloud'].includes(arg)));
+const extension = fileURLToPath(new URL(discovery ? '../../dist/extension' : '../../dist/extension-preview', import.meta.url));
 const manifest = JSON.parse(await readFile(join(extension, 'manifest.json'), 'utf8'));
-assert.deepEqual(manifest.host_permissions, ['http://127.0.0.1/*']);
+assert.deepEqual(manifest.host_permissions, [discovery ? 'https://ecopick.carbontrackapp.com/*' : 'http://127.0.0.1/*']);
 const profile = await mkdtemp(join(tmpdir(), 'ecopick-chromium-'));
 const context = await chromium.launchPersistentContext(profile, {
   executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
@@ -22,16 +24,17 @@ const context = await chromium.launchPersistentContext(profile, {
 const snapshotUrl = 'http://127.0.0.1:8792/api/extension-air';
 const paperUrl = 'http://127.0.0.1:8791/api/v1/analyses';
 const local = [];
+const calls = [];
 let online = false;
 let activeURL = '';
 let fixture = '';
 let blockReason = '';
 let publicReads = 0;
-try {
+async function run() {
   const page = context.pages()[0] ?? await context.newPage();
   const session = await context.newCDPSession(page);
   await session.send('Accessibility.enable');
-  // The real extension uses a closed shadow root. Check only its accessible button label.
+  // The real extension uses a closed shadow root. Read its accessibility tree.
   async function label() {
     const { nodes } = await session.send('Accessibility.getFullAXTree');
     return nodes.find(n => n.role?.value === 'button' && /^EcoPick( ·|$)/.test(n.name?.value))?.name.value ?? '';
@@ -52,6 +55,15 @@ try {
   await context.route('**/*', async route => {
     const req = route.request();
     const url = req.url();
+    if (cloud && url.startsWith('http://127.0.0.1:8791/')) {
+      if (url.endsWith('/submissions') && url.includes('/v1/submissions')) calls.push(JSON.parse(req.postData()));
+      return route.continue();
+    }
+    if ((discovery || cloud) && url.startsWith('chrome-extension://')) return route.continue();
+    if (discovery && req.serviceWorker()) {
+      calls.push([url,req.postData()]);
+      return route.fulfill({status:503,body:'Unavailable'});
+    }
     if (req.serviceWorker()) {
       if ((url === snapshotUrl && req.method() === 'GET' && !req.postData()) ||
           (!online && url === paperUrl && req.method() === 'POST')) return route.continue();
@@ -81,6 +93,19 @@ try {
   const worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker',{timeout:10000});
   assert.ok(worker.url().startsWith('chrome-extension://') && worker.url().endsWith('/background.js'));
   console.log('Chromium', context.browser()?.version(), 'MV3 worker ready');
+  assert.equal(await worker.evaluate(async () => (await chrome.sidePanel.getPanelBehavior()).openPanelOnActionClick),true);
+  if (discovery || cloud) {
+    const { checkDiscovery, checkCloud } = await import('./discovery.mjs');
+    await (cloud ? checkCloud : checkDiscovery)({context, page, session, worker, expectLabel, calls,
+      async visit(asin, html) {
+        fixture = html;
+        activeURL = 'https://www.amazon.com/dp/' + asin;
+        await page.goto(activeURL);
+      },
+    });
+    return;
+  }
+
   const html = await readFile(new URL('index.html',import.meta.url),'utf8');
   fixture = html.replace('<script src="./replay.js"></script>', '');
   activeURL = 'https://www.amazon.com/dp/ZZCLEAN001';
@@ -135,6 +160,10 @@ try {
     }
   }
   console.log('Public GET count', publicReads, 'local service responses',local);
+}
+
+try {
+  await run();
 } finally {
   await context.close();
 }

@@ -21,6 +21,50 @@ Two git-ignored files hold settings. `.dev.vars` (from [.dev.vars.example](.dev.
 
 The website build goes to `dist/web`. The unpacked Manifest V3 extension goes to `dist/extension`. Load that directory from `chrome://extensions` for development. The standard extension build targets the production API.
 
+### Discover products in Chrome
+
+Share the side panel walkthrough in [English](https://ecopick.carbontrackapp.com/extension) or [简体中文](https://ecopick.carbontrackapp.com/extension?lang=zh). It shows how local saving and optional cloud submission work on a monitor listing. See the [production checks](docs/acceptance/2026-12-19-production.md) for release scope.
+
+Run `pnpm build:extension`, then load `dist/extension` as an unpacked extension at `chrome://extensions` (Developer mode). Reload existing Amazon.com tabs after installation. Click the toolbar icon on an English Amazon.com product page to open the native Chrome side panel. The inline EcoPick button also offers **Open side panel**. Recognition reads the selected ASIN, title and labeled detail rows directly in the browser. It works without a catalog or API key.
+
+| Product | Listing details when present |
+| --- | --- |
+| White US Letter copy paper | Weight, brightness, sheet count |
+| Room air purifier | Area, smoke CADR, watts, annual energy |
+| LED bulb | Lumens, actual watts, rated hours, unit count, calculated lm/W |
+| Computer monitor | Screen diagonal, watts, standby watts, annual energy |
+| Refrigerator | Capacity, annual energy |
+| Clothes washer | Capacity, annual energy, gallons per cycle |
+
+Use **Save on this device** for a single listing. Choose **Saved products** in the side panel to search, filter, export the current selection as JSON, remove individual entries or enable automatic local saving. Auto-save starts off, excludes incognito and waits one second for stable details. Enabling it applies to open shopping tabs too. Turning it off retains previous entries.
+
+Saving requires a matching details ASIN plus brand and either exact model or valid barcode, or complete paper specs. The extension stores one pending record per US ASIN in `chrome.storage.local`. It fills gaps, ignores repeats and leaves conflicting records unchanged. To correct a conflict, inspect the variant and remove the old entry before saving again. No page HTML, raw title, full URL, price or account fields are saved. The queue is local to this extension installation and separate from D1 and usage counts.
+
+Listing values are unverified. Only copy paper uses the rating API. The preview build also supports the local ENERGY STAR check below. A missing or ambiguous field stays unknown. The side panel can check a reviewed identity by ASIN. The separate submission flow below requires opt-in.
+
+For the isolated browser check, make Playwright and Chromium available as described in the [test setup](docs/acceptance/2026-12-12-extension-air.md#复测), then run `node tests/extension-check/chromium.mjs --discovery`. This uses the standard build with simulated HTML and intercepted network calls. See [results](docs/acceptance/2026-12-19-discovery.md).
+
+### Cloud review and native side panel
+
+The toolbar opens the [Chrome Side Panel](https://developer.chrome.com/docs/extensions/reference/api/sidePanel). **Submit for cloud review** asks to share one structured listing. The separate automatic submission checkbox applies only to the current panel session. It checks the active product again after a one-second delay. Local saves and usage preferences do not authorize uploads. Older local entries can be submitted individually from **Saved products**. Removing a local entry does not withdraw a cloud submission.
+
+For a local test, set a separate `REVIEW_API_KEY` in `.dev.vars` (see the example). Run:
+
+```sh
+pnpm build:preview
+pnpm build:extension:preview
+pnpm exec wrangler d1 migrations apply DB --local --persist-to .wrangler/cloud-review
+pnpm exec wrangler dev --local --ip 127.0.0.1 --port 8791 --persist-to .wrangler/cloud-review --assets dist/preview
+```
+
+Load `dist/extension-preview` only. Open [the local review queue](http://127.0.0.1:8791/review) and enter the review key. This queue uses the main Worker and D1. The independent development app on port 8792 is optional for the existing air preview. A missing paper catalog does not prevent submission. The browser test `node tests/extension-check/chromium.mjs --cloud` uses a disposable local DB and the example review key on 8791. It creates synthetic review records, so give it a dedicated persistence path. See [acceptance notes](docs/acceptance/2026-12-19-cloud.md).
+
+For the [production review queue](https://ecopick.carbontrackapp.com/review), the operator keeps the production review secret in `ECOPICK_PRODUCTION_REVIEW_API_KEY` in the git-ignored `.env`. Keep it out of shared links and extension builds.
+
+The review UI stores its key in memory only. Check the US variant, barcode and evidence before verifying. Enter a reason to verify, reject or reopen. Only the approved identity becomes reusable. Submission specs remain unverified and cannot write catalog grades. See [OpenAPI](openapi.json) for the public and authenticated endpoints. Duplicate pending observations fill missing fields, while mismatches and stale review decisions return 409.
+
+For each deployed environment, apply D1 migrations and set a distinct `REVIEW_API_KEY` Worker secret before enabling collection. The catalog import key has no review access. `ENABLE_SUBMISSIONS` gates submission and approved identity lookup independently of the paper rating switch. Staging and production configuration schedules ENERGY STAR refreshes every 12 hours. A reviewer can also sync one dataset. Optional Worker secret `ENERGY_STAR_APP_TOKEN` is sent only to Socrata as [X-App-Token](https://dev.socrata.com/docs/app-tokens). Failed refreshes leave the last snapshot intact. After 24 hours its candidates are suppressed. Source data availability and deployment require separate verification.
+
 ### Check a real product locally without quotes
 
 After building the site and setting up `.dev.vars`, start a separate local database for the reviewed paper sample. The production flag exercises the formal rules on your machine. All data stays in the local preview.
@@ -65,7 +109,7 @@ Run `pnpm dev:review`, open [Air cleaners](http://127.0.0.1:8792/#air) to sync E
 
 For a live check, load `dist/extension-preview` as an unpacked extension in a Chrome development profile. Keep the standard extension disabled in that profile to avoid duplicate panels. Open an Amazon.com air cleaner product page and select the EcoPick button below the title. The preview reads labeled product details for the selected ASIN. It requires brand, exact model and a valid barcode pointing to one US record. It will withhold metrics on incomplete or ambiguous pages. Refresh the local snapshot after 24 hours and retry. See [replay results and live checks](docs/acceptance/2026-12-12-extension-air.md).
 
-The preview requests HTTP access to the loopback host `127.0.0.1`. Its background script fetches the same ENERGY STAR snapshot from port 8792 for each air cleaner query. The product identifiers stay inside the extension and no observations are saved. Paper lookups use the local site on port 8791 with extension lookup enabled. Preview usage counts are disabled. The ordinary `dist/extension` build retains the production permissions and paper API.
+The preview requests HTTP access to the loopback host `127.0.0.1`. Its background script fetches the same ENERGY STAR snapshot from port 8792 for each air cleaner query. The snapshot fetch does not send product identifiers. Opt-in submission is independent. Paper lookups use the local site on port 8791 with extension lookup enabled. Preview usage counts are disabled. The ordinary `dist/extension` build retains the production permissions and paper API.
 
 ## Catalog and release
 

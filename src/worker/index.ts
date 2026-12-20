@@ -1,3 +1,6 @@
+import { datasets, type EnergyCategory } from '../shared/submissions';
+import { approvedMatch, decide, listSubmissions, submit } from './submissions';
+import { EnergySourceError, syncEnergy } from './energy';
 import { AMAZON_US, type ApiErrorResponse, type Surface } from '../shared/contracts';
 import { analyze, type ListingRecord } from './domain';
 import { loadCatalog, loadExamples, publishCatalog, type Catalog, type CatalogImport } from './repository';
@@ -12,6 +15,9 @@ interface Env {
   ASSETS?: Fetcher;
   APP_ENV?: string;
   ADMIN_API_KEY?: string;
+  REVIEW_API_KEY?: string;
+  ENERGY_STAR_APP_TOKEN?: string;
+  ENABLE_SUBMISSIONS?: string | boolean;
   API_RATE_LIMITER?: RateLimiter;
   ADMIN_RATE_LIMITER?: RateLimiter;
   ENABLE_EXTENSION_LOOKUP?: string | boolean;
@@ -68,8 +74,8 @@ async function limit(request: Request, binding: RateLimiter | undefined): Promis
   }
 }
 
-async function requireAdmin(request: Request, env: Env): Promise<void> {
-  const secret = env.ADMIN_API_KEY;
+async function requireAdmin(request: Request, env: Env, review = false): Promise<void> {
+  const secret = review ? env.REVIEW_API_KEY : env.ADMIN_API_KEY;
   if (!secret) throw new ClientError(404, 'not-found', 'This endpoint is unavailable.');
   await limit(request, env.ADMIN_RATE_LIMITER);
   const token = request.headers.get('Authorization')?.match(/^Bearer ([^\s]{1,256})$/i)?.[1];
@@ -83,7 +89,7 @@ async function requireAdmin(request: Request, env: Env): Promise<void> {
     const signature = await crypto.subtle.sign('HMAC', expected, context);
     if (await crypto.subtle.verify('HMAC', actual, signature, context)) return;
   }
-  throw new ClientError(401, 'unauthorized', 'A valid catalog import key is required.', { 'WWW-Authenticate': 'Bearer' });
+  throw new ClientError(401, 'unauthorized', 'A valid access key is required.', { 'WWW-Authenticate': 'Bearer' });
 }
 
 async function readJson(request: Request, limitBytes: number): Promise<unknown> {
@@ -180,6 +186,13 @@ async function recordTelemetry(request: Request, env: Env): Promise<Response> {
 }
 
 export default {
+  async scheduled(_event: ScheduledController, env: Env) {
+    if (!isEnabled(env.ENABLE_SUBMISSIONS)) return;
+    for (const category of Object.keys(datasets) as EnergyCategory[]) {
+      try { await syncEnergy(env.DB,category,fetch,env.ENERGY_STAR_APP_TOKEN); }
+      catch (cause) { console.error('ENERGY STAR sync failed',category,cause instanceof EnergySourceError ? cause.message : 'Internal error'); }
+    }
+  },
   async fetch(request: Request, env: Env): Promise<Response> {
     const { pathname } = new URL(request.url);
     if (pathname !== '/api' && !pathname.startsWith('/api/')) {
@@ -211,6 +224,30 @@ export default {
         case `${API_ROOT}/analyses`:
           allowMethod(request, 'POST');
           return await runAnalysis(request, env);
+        case `${API_ROOT}/submissions`:
+        case `${API_ROOT}/matches`: {
+          allowMethod(request, 'POST');
+          if (!isEnabled(env.ENABLE_SUBMISSIONS)) return error(403,'submissions-disabled','Cloud review is unavailable.');
+          await limit(request,env.API_RATE_LIMITER);
+          const body = await readJson(request,2048);
+          if (pathname.endsWith('/matches')) return json(await approvedMatch(env.DB,body));
+          const receipt = await submit(env.DB,body);
+          return json(receipt,receipt.state === 'conflict' ? 409 : 200);
+        }
+        case `${API_ROOT}/admin/submissions`: {
+          await requireAdmin(request,env,true);
+          if (request.method === 'GET') return json(await listSubmissions(env.DB,new URL(request.url).searchParams));
+          allowMethod(request,'POST');
+          return await decide(env.DB, await readJson(request,4096))
+            ? json({saved:true}) : error(409,'review-conflict','Refresh the review queue.');
+        }
+        case `${API_ROOT}/admin/energy`: {
+          allowMethod(request,'POST');
+          await requireAdmin(request,env,true);
+          const category = (await readJson(request,256) as {category?: EnergyCategory} | null)?.category;
+          if (typeof category !== 'string' || !Object.hasOwn(datasets,category)) throw new InvalidInput('Invalid dataset.');
+          return json(await syncEnergy(env.DB,category,fetch,env.ENERGY_STAR_APP_TOKEN));
+        }
         case `${API_ROOT}/telemetry`:
           allowMethod(request, 'POST');
           return await recordTelemetry(request, env);
@@ -221,6 +258,7 @@ export default {
           return error(404, 'not-found', 'This endpoint is unavailable.');
       }
     } catch (cause) {
+      if (cause instanceof EnergySourceError) return error(503, 'energy-source-unavailable', cause.message);
       if (cause instanceof ClientError) return error(cause.status, cause.code, cause.message, cause.headers);
       if (cause instanceof InvalidInput) return error(400, 'invalid-input', cause.message);
       console.error('EcoPick API operation failed.');

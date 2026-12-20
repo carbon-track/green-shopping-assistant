@@ -1,0 +1,28 @@
+import type { Product } from './products';
+
+export const datasets = {
+  'air-cleaner': 'gaa3-swy6', monitor: 'qbg3-d468', refrigerator: 'p5st-her9', washer: 'bghd-e2wd',
+};
+export type EnergyCategory = keyof typeof datasets;
+export type EnergyMatch = {
+  id: string;
+  dataset: string;
+  updated: string;
+  metrics: string[];
+};
+export function energyUrl(m: EnergyMatch) {
+  return 'https://data.energystar.gov/resource/' + encodeURIComponent(m.dataset) + '.json?pd_id=' + encodeURIComponent(m.id);
+}
+
+export interface Submission {
+  product: Product;
+  status: 'pending' | 'verified' | 'rejected';
+  revision: number;
+  updated: string;
+  note: string;
+  energy: EnergyMatch | null;
+}
+export type Receipt = {
+  state: 'pending' | 'verified' | 'conflict' | 'rejected';
+  energy: EnergyMatch | null;
+};

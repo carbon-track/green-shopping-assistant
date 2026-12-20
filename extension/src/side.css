@@ -1,0 +1,24 @@
+* {box-sizing:border-box}
+[hidden], section:empty, p:empty {display:none!important}
+body {margin:0;background:#f6f8f2;color:#183d2d;font:14px/1.5 system-ui,sans-serif;overflow-wrap:anywhere}
+header {display:flex;align-items:center;gap:8px;font-size:20px;font-weight:700;border-bottom:1px solid #d7e0d5;padding:14px 16px}
+main {padding:16px;display:grid;gap:14px}
+section {display:grid;gap:10px}
+#item,#actions,#analysis {background:#fff;border:1px solid #dbe4d8;border-radius:12px;padding:16px}
+#item {border-top:4px solid #467e52}
+h2,h3,h4,p {margin:0}
+h2 {font:normal 24px/1.16 Georgia,serif}
+small,.specs,.message {color:#52685a;font-size:13px}
+ul {padding:0 0 0 18px;margin:0}
+button {border:1px solid #c2d3c4;border-radius:7px;background:white;font:600 13px system-ui;color:#215239;padding:9px 11px;cursor:pointer}
+button:disabled {opacity:.6;cursor:default}
+#saved {margin-left:auto}
+#submit {background:#174b31;color:white;border-color:#174b31}
+#refresh {background:transparent;justify-self:start}
+label {display:flex;gap:6px;font-size:13px}
+input {accent-color:#174b31}
+a,summary {color:#235b41;cursor:pointer}
+.rating,.price,.candidate {display:grid;gap:5px}
+.candidate {border-top:1px solid #dbe4d8;padding-top:10px}
+#cloud div {margin-top:8px;padding:10px;background:#edf5e6;border-radius:6px}
+#notice,#cloud {font-size:13px}

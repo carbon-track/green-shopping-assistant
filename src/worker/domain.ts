@@ -109,6 +109,13 @@ export const PAPER_PROFILE_V1: ScoringProfile = {
   thresholds: { A: 90, B: 45, C: 27, D: 11 },
 };
 
+// A model-specific manufacturer reference never sets a grade or verifies a listing.
+export const MANUFACTURER_REPORTS_V1 = {
+  version:'1.0.0',
+  airpods:{model:'MFHP4LL/A',recycled:40,carbon:13,date:'Sep 2025',
+    url:'https://www.apple.com/environment/pdf/products/airpods/Apple_AirPods_Pro_3_PER_Sept2025.pdf'},
+} as const;
+
 // Private EPA candidate matching is independent of public verification and scoring.
 export const CANDIDATES_V1 = { version:'1.0.0', maxAgeDays:30 } as const;
 

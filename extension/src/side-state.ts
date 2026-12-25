@@ -1,4 +1,5 @@
 import type { Candidate } from '../../src/shared/claims';
+import type { Preview } from './product-preview';
 import type { Claim } from './claims';
 import type { AnalysisResponse } from '../../src/shared/contracts';
 import type { Discovery } from './discovery';
@@ -12,6 +13,7 @@ export interface PageState {
   asin: string;
   found: PageDiscovery;
   claims: Claim[];
+  preview?: Preview;
   checkingEPA?: boolean;
   candidate?: Candidate;
   loading: boolean;

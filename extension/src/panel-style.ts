@@ -61,6 +61,8 @@ export const panelCss = `
   .close:hover,.gear:hover,.gear[aria-expanded=true] { background:#e6f2e7; color:var(--green); }
   .content,.listing,.breakdown[open] { display:grid; gap:8px; }
   .listing { gap:3px; margin-top:12px; }
+  .listing:empty {display:none}
+  .listing:not(:empty) + .listing {margin-top:6px}
   .listing .product-name { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
   .content { margin-top:12px; }
   .product-name { font-size:15px; }

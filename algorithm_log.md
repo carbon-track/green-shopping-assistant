@@ -123,3 +123,11 @@ Spec 初稿的试算参数：纤维 80%，包装 20%；A、B、C、D 最低分�
 - 待核实 = 当前所选 ASIN 与详情一致 ∧ 品类及身份可用 ∧ 索引版本匹配且年龄在 [0, 30 天) ∧ 命中 EPA 候选键 ∧ 无已知冲突 ∧ 同项无优先的核验结论。商家是否使用认证字样不影响候选查找。
 - WaterSense 核对品类、品牌和完整型号。来源含条码且页面提供条码时要求一致。流量和分区数有值时必须一致，页面对应字段冲突或无法解析也不显示。Safer Choice 核对品类与有效条码。条码或型号命中不能单独证明具体在售版本、配方或包装。
 - 例：Moen 84216 标称 1.2 gpm 时显示待核实和目录入口，改成 1.5 gpm 时撤下候选。ECOS 洗衣剂 UPC 749174095367 对应 Safer Choice 来源，尚未审核时仅提示核对香型和包装。有同项已审核证据时走现有验证流程，身份通过本身不升级为已核实。所有结果与评分分开。
+
+## 2026-12-25 · 厂商型号环境资料 1.0.0
+
+版本见 [MANUFACTURER_REPORTS_V1](src/worker/domain.ts)，匹配见 [product-preview.ts](extension/src/product-preview.ts)。厂商资料独立展示，既不修改各类评分规则，也不向商品页声明发放 Verified 标签。
+
+- 美版 AirPods Pro 3 资料显示条件为选中 ASIN 与详情一致 ∧ 耳机类 ∧ 品牌 Apple ∧ 型号 MFHP4LL/A ∧ 标题以 Apple AirPods Pro 3 或 AirPods Pro 3 开头。排除已识别的配件、翻新和套装等。型号依据 [Apple 美国教育产品价目表](https://images.apple.com/education/pricelists/pdfs/Apple_US_Education_Institution_Price_List.pdf#page=13)，仅作型号映射。
+- 按 [Apple 2025 年 9 月产品环境报告](https://www.apple.com/environment/pdf/products/airpods/Apple_AirPods_Pro_3_PER_Sept2025.pdf)展示美国上市配置。再生材料质量 ÷ 设备质量 = 40%，不含包装和随附配件。生命周期碳足迹估算 13 kg CO₂e，包括包装和随附配件。沿用 Apple 披露值，不相加或转换成分数。
+- 例：标题、型号均符合时展示两项数据及报告日期。改成 AirPods Pro 2、不同料号或仅有标题时不套用该报告。缺失资料不扣分。

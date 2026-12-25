@@ -3,6 +3,7 @@
 import { candidateKey } from '../../src/shared/epa';
 import { metrics } from '../../src/shared/products';
 import type { Candidate } from '../../src/shared/claims';
+import { imageReader, listingPreview, mainImages } from './product-preview';
 import { detectClaims } from './claims';
 import { parseAmazonProductUrl } from '../../src/shared/amazon';
 import type { AnalysisResponse, ProductHints } from '../../src/shared/contracts';
@@ -15,6 +16,7 @@ import { AUTO_SAVE, canSave, type SaveResult } from './records';
 import { airInput, type AirInput, type AirDisplay } from './air';
 import { displayedUsageEvents, USAGE_CONSENT_KEY, type UsageEvent } from './usage';
 
+const selectedImage = imageReader();
 let variant: ActiveVariant | null = null;
 let panel: Panel | null = null;
 let requestId = 0;
@@ -112,6 +114,8 @@ function syncPage() {
   const hints = paper && 'product' in found ? parsePaperHints(name, new Map(rows)) : undefined;
   const stable = !hover && selectedAsin !== undefined && name && rows.some(([k]) => k === 'asin')
     && rows.every(([k,v]) => k !== 'asin' || v.toUpperCase() === asin);
+  const preview = stable && ('product' in found || found.category === 'unknown')
+    ? listingPreview(name,'product' in found ? found.product : undefined,selectedImage(document,asin)) : undefined;
   const claims = stable && ('product' in found || found.category === 'unknown')
     ? detectClaims(name, rows, [...document.querySelectorAll('#feature-bullets li')]
       .filter(node => !node.closest('[hidden], [aria-hidden="true"], .aok-hidden'))
@@ -120,7 +124,7 @@ function syncPage() {
   const checkingEPA = !!(stable && 'product' in found && canSave(found.product) && candidateKey(found.product)
     && !(['flow','zones'] as const).some(key=>found.product.specs[key] === undefined
       && rows.some(([label])=>metrics[key].field.test(label))));
-  const nextKey = JSON.stringify([asin, found, air, hints, paper, claims, checkingEPA]);
+  const nextKey = JSON.stringify([asin, found, air, hints, paper, claims, checkingEPA, !!preview, preview?.report]);
   if (!panel) {
     panel = mountPanel({
       retry() {
@@ -136,15 +140,22 @@ function syncPage() {
     panel.setSideOpen(subscribers.size > 0);
   }
   panel.attach();
-  if (pageKey === nextKey) return;
+  if (pageKey === nextKey) {
+    // Gallery and title updates are display-only. Do not restart a lookup or save.
+    if (state && (state.preview?.image !== preview?.image || state.preview?.title !== preview?.title)) {
+      broadcast({...state,preview});
+      panel.showPreview(preview,asin,current);
+    }
+    return;
+  }
   window.clearTimeout(claimTimer);
   pageKey = nextKey;
   requestId++;
   usageSession = null;
   current = 'product' in found ? found.product : null;
-  broadcast({key:pageKey,asin,found,claims,checkingEPA,loading:paper || !!air});
+  broadcast({key:pageKey,asin,found,claims,preview,checkingEPA,loading:paper || !!air});
   panel.showClaims(claims,{asin,category:found.category});
-  panel.showDiscovery(asin, found, paper || !!air);
+  panel.showDiscovery(asin, found, paper || !!air,preview);
   scheduleSave();
   if (checkingEPA && current) void checkLocalSource(current);
   if (air || paper) void loadVariant(asin, air, hints);
@@ -310,13 +321,18 @@ void chrome.storage.local.get(USAGE_CONSENT_KEY).then((preference) => {
   if (consentRevision === 0) setConsent(preference[USAGE_CONSENT_KEY] === true);
 }).catch(() => {});
 
+function onImageChange(event:Event) {
+  if (event.target instanceof HTMLImageElement && event.target.matches(mainImages)) scheduleSync();
+}
+document.addEventListener('load',onImageChange,true);
+document.addEventListener('error',onImageChange,true);
 const observer = new MutationObserver(scheduleSync);
 observer.observe(document.body, {
   subtree: true,
   childList: true,
   characterData: true,
   attributes: true,
-  attributeFilter: ['aria-checked', 'aria-selected', 'class', 'data-asin'],
+  attributeFilter: ['aria-checked', 'aria-selected', 'class', 'data-asin', 'src', 'srcset', 'aria-hidden', 'hidden'],
 });
 {
   const checkHover = (event: PointerEvent) => {

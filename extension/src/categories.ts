@@ -51,7 +51,7 @@ const rules: Record<Category,RegExp> = {
   laptop: /\b(?:laptops?|chromebooks?|notebook computers?|macbook (?:air|pro))\b/,
   tablet: /\b(?:tablets?|ipad(?: pro| air| mini)?)\b/,
   smartphone: /\b(?:smart ?phones?|cell phones?|iphone \d{1,2})\b/,
-  headphones: /\b(?:headphones?|earbuds?|earphones?|headsets?)\b/,
+  headphones: /\b(?:headphones?|earbuds?|earphones?|headsets?|airpods)\b/,
   speaker: /\b(?:portable|wireless|bluetooth|smart|computer|bookshelf|outdoor) speakers?\b|^speakers?$/,
   'power-bank': /\b(?:power ?banks?|portable chargers?)\b/,
   'usb-charger': /\b(?:usb(?:[- ]?[ac])? (?:fast |wall |power )?(?:chargers?|power adapters?)|wall chargers?|charging blocks?)\b/,
@@ -110,9 +110,13 @@ const accessories = [
 
 export function identify(title: string, type: string): Category | null {
   const lower = title.toLowerCase();
+  // Allow the bundled case on the earbuds, but exclude standalone cases, tips and accessories.
+  const airpods = /^(?:apple )?airpods\b/.test(lower);
+  const checkedTitle = airpods ? lower.replace(/\bwith (?:a )?(?:magsafe |wireless )?charging case\b/g,'') : lower;
+  if (/\bairpods\b/.test(lower) && (!airpods || /\b(?:cases?|covers?|skins?|replacements?|tips?|hooks?|straps?|protectors?|adapters?|chargers?|stands?|cleaning|lanyards?|ear pads?|sleeves?|holders?|compatible with airpods)\b/.test(checkedTitle))) return null;
   const itemType = type.trim().toLowerCase();
   const full = (lower + ' ' + itemType).trim();
-  if (accessories.some(pattern => pattern.test(lower) || pattern.test(itemType))) return null;
+  if (accessories.some(pattern => pattern.test(checkedTitle) || pattern.test(itemType))) return null;
   // Keep compatible hosts out of the title match. A typed row can corroborate or contradict it.
   const name = lower.split(/\b(?:compatible with|designed for)\b/)[0].split(/\s+for\s+(?:use with |your )?(?:(?:apple|windows|mac|pc|android|usb[- ]?c) )?(?:laptops?|macbook|ipad|iphone|tablets?|smartphones?|phones?|pcs?|desktops?|computers?|mac|windows|android|washing machines?|dishwashers?)\b/)[0];
   const candidates = [name.trim(), itemType];

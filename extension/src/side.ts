@@ -1,4 +1,5 @@
 import './side.css';
+import { productHeader, previewCss } from './product-preview';
 import { renderClaims, claimCss } from './claim-view';
 import type { Receipt } from '../../src/shared/submissions';
 import { categories, canSave, describeProduct, type Product } from '../../src/shared/products';
@@ -9,7 +10,7 @@ import { buildAnalysis } from './panel';
 import type { PageState } from './side-state';
 
 const sheet = new CSSStyleSheet();
-sheet.replaceSync(scoreCss + claimCss);
+sheet.replaceSync(scoreCss + claimCss + previewCss);
 document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
 
 const item = document.querySelector('#item')!;
@@ -139,7 +140,10 @@ function render(next: PageState | null) {
   const {found,asin} = next;
   const changed = page?.key !== next.key;
   const summary = changed && 'product' in found && found.category !== 'copy-paper' && !next.loading && !next.air && !next.error
-    ? listingSummary(found.product,true) : null;
+    ? listingSummary(found.product,true,next.preview?.report) : null;
+  if (!changed && next.preview && (next.preview.image !== page?.preview?.image || next.preview.title !== page?.preview?.title)) {
+    item.querySelector('.product-header')?.replaceWith(productHeader(next.preview,asin,'product' in found ? found.product : undefined));
+  }
   if (changed) {
     clear();
     page = next;
@@ -148,7 +152,8 @@ function render(next: PageState | null) {
     heading.textContent = category;
     const meta = document.createElement('small');
     meta.textContent = 'Amazon.com · ' + asin;
-    item.replaceChildren(heading,meta);
+    if (next.preview) item.replaceChildren(productHeader(next.preview,asin,'product' in found ? found.product : undefined));
+    else item.replaceChildren(heading,meta);
     if ('issue' in found) item.append(found.issue);
     else {
       const p = found.product;
@@ -168,7 +173,7 @@ function render(next: PageState | null) {
       if (list.childElementCount) item.append(list);
       const source = document.createElement('small');
       source.textContent = 'Amazon listing · Unverified';
-      item.append(source);
+      if (!next.preview) item.append(source);
       if (canSave(p)) {
         selected = p;
         actions.hidden = false;

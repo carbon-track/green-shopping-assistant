@@ -198,6 +198,22 @@ export async function checkDiscovery({context, page, session, worker, expectLabe
     .replace('Example','Moen').replace('M-ZZEPA00001','84216');
   const detergent = rows('ZZEPA00002','Laundry detergent sheets, EPA Safer Choice','UPC','749174095367')
     .replace('Example','ECOS').replace('M-ZZEPA00002','Magnolia Lily');
+  const productImage = 'https://m.media-amazon.com/images/I/TEST-Earbuds._AC_SX480_.jpg';
+  const airpods = rows('ZZPODS0001','Apple AirPods Pro 3 Wireless Earbuds with Active Noise Cancellation, Live Translation, Heart Rate Sensing, Hearing Aid Feature, Bluetooth Headphones, Spatial Audio, USB-C Charging','Color','White')
+    .replace('Example','Apple').replace('M-ZZPODS0001','MFHP4LL/A')
+    + '<img id="landingImage" src="'+productImage+'">';
+  // This is a synthetic illustration, served only to the local browser fixture.
+  await context.route(productImage,route=>route.fulfill({contentType:'image/svg+xml',body:`
+    <svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+      <defs><linearGradient id="g" x2=".45" y2="1"><stop stop-color="#fff"/><stop offset=".55" stop-color="#ebeef1"/><stop offset="1" stop-color="#bac1c9"/></linearGradient>
+      <g id="bud" stroke="#a7afb7" stroke-width="2" fill="url(#g)">
+      <rect x="27" y="33" width="16" height="58" rx="8"/><ellipse cx="44" cy="34" rx="15" ry="13"/>
+      <ellipse cx="26" cy="35" rx="18" ry="20"/><rect x="14" y="26" width="12" height="7" rx="3" fill="#20272d"/></g></defs>
+      <rect x="10" y="46" width="108" height="70" rx="28" fill="url(#g)" stroke="#bfc5cd" stroke-width="2"/>
+      <use href="#bud"/><use href="#bud" transform="translate(128) scale(-1 1)"/>
+      <path d="M10 68h108v23q0 25-28 25H38Q10 116 10 91Z" fill="url(#g)" stroke="#b3bbc5" stroke-width="2"/>
+      <circle cx="64" cy="86" r="3" fill="#2f7851"/>
+    </svg>`}));
   const side = await context.newPage();
   await side.goto(new URL('side.html',worker.url()).href);
   await page.bringToFront();
@@ -207,6 +223,34 @@ export async function checkDiscovery({context, page, session, worker, expectLabe
   assert.doesNotMatch(await text(),/LED efficacy estimate/);
   assert.equal((await session.send('Accessibility.getFullAXTree')).nodes.some(n => n.role?.value === 'button' && /^EcoPick/.test(n.name?.value)),false);
   if (process.env.ECOPICK_CAPTURE) await side.screenshot({path:process.env.ECOPICK_CAPTURE + '-side.png',fullPage:true});
+  await visit('ZZPODS0001',airpods);
+  const photo = side.locator('#item img');
+  await side.getByText('Apple AirPods Pro 3',{exact:true}).waitFor({timeout:4000});
+  await side.waitForFunction(()=>document.querySelector('#item img')?.naturalWidth===128,null,{timeout:4000});
+  assert.equal(await photo.getAttribute('src'),productImage);
+  assert.equal(await photo.getAttribute('referrerpolicy'),'no-referrer');
+  assert.match(await side.locator('#item').innerText(),/MFHP4LL\/A/);
+  assert.match(await side.locator('#analysis').innerText(),/40%[\s\S]*13 kg CO₂e/);
+  assert.equal(await side.locator('.score').count(),0);
+  assert.match(await side.locator('.manufacturer-report a').getAttribute('href'),/^https:\/\/www\.apple\.com\/environment\//);
+  await side.getByText('No reviewed identity yet.').waitFor({timeout:4000});
+  if (process.env.ECOPICK_CAPTURE) await side.screenshot({path:process.env.ECOPICK_CAPTURE+'-pods-side.png',fullPage:true});
+  await page.locator('#landingImage').evaluate(img=>img.src='https://example.org/unrelated.jpg');
+  await photo.waitFor({state:'detached',timeout:3000});
+  await page.locator('#landingImage').evaluate((img,src)=>img.src=src,productImage);
+  await photo.waitFor({timeout:3000});
+  await page.locator('#twister button').evaluate(el=>el.dataset.asin='ZZPODS0002');
+  await side.getByText(/Waiting for details/).waitFor({timeout:4000});
+  assert.equal(await photo.count(),0);
+  assert.equal(await side.locator('.manufacturer-report').count(),0);
+  await page.locator('#id').evaluate(el=>{
+    el.textContent='ZZPODS0002';
+    document.querySelector('#productTitle').textContent='Apple AirPods Pro 2';
+    document.querySelector('#model').textContent='Other model';
+  });
+  await side.getByText('Apple AirPods Pro 2',{exact:true}).waitFor({timeout:4000});
+  assert.equal(await photo.count(),0);
+  assert.equal(await side.locator('.manufacturer-report').count(),0);
   const tee = rows('ZZCLAIM001','Eco-friendly T-shirt, 80% recycled polyester','Fabric Type','80% Recycled Polyester, 20% Cotton')
     .replace('M-ZZCLAIM001','Trail Tee') +
     '<ul id="feature-bullets"><li>Plastic-free packaging</li><li hidden>GOTS certified</li></ul><aside>Carbon neutral</aside>';
@@ -341,6 +385,16 @@ export async function checkDiscovery({context, page, session, worker, expectLabe
     if (category !== 'copy-paper') assert.ok(content.includes(String(n)),name + ' — ' + content);
   }
   console.log(samples.length,'product cards, reviewed air efficiency, water scoring, missing data and saved category options passed.');
+  const beforePods = calls.length;
+  await visit('ZZPODS0001',airpods);
+  await expectLabel(/EcoPick · Headphones/);
+  await press(/^EcoPick/);
+  await delay(450);
+  assert.match(await text(),/Apple AirPods Pro 3.*MFHP4LL\/A.*40%.*13 kg CO₂e.*Apple environmental report/);
+  assert.equal(calls.length,beforePods);
+  assert.doesNotMatch(JSON.stringify(await queue.evaluate(()=>chrome.storage.local.get(null))),/ZZPODS|TEST-Earbuds|AirPods Pro 3/);
+  if (process.env.ECOPICK_CAPTURE) await page.screenshot({path:process.env.ECOPICK_CAPTURE+'-pods.png',clip:{x:937,y:218,width:343,height:502}});
+  console.log('Listing title, thumbnail refresh, variant reset, Apple report and no persistence passed.');
   const priorCalls = calls.length;
   await visit('ZZEPA00002',detergent);
   await expectLabel(/EcoPick · Laundry detergent/);

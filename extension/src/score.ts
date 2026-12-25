@@ -1,3 +1,4 @@
+import { appleReport, type Preview } from './product-preview';
 import type { Grade, Rating } from '../../src/shared/contracts';
 import { fields, metrics, type Product } from '../../src/shared/products';
 import { airEfficiency, estimateLedEfficacy, INDICATORS_V1, LED_EFFICACY_PREVIEW as profile, listingIndicator } from '../../src/worker/domain';
@@ -69,12 +70,13 @@ export function reviewedAirScore(p: Product, receipt: Receipt) {
 }
 
 // Keep the most useful measured value prominent when no category rule exists.
-export function listingSummary(product: Product, full = false) {
+export function listingSummary(product: Product, full = false,report?:Preview['report']) {
   const {category,specs} = product;
   const result = ledEstimate(product);
   const estimate = listingIndicator(product);
   const wrap = document.createElement('div');
   const facts: string[] = [];
+  if (report === 'airpods-pro-3') wrap.append(appleReport(full));
   const available = fields[category].filter(key => specs[key] !== undefined);
   const fibers = available.filter(k=>k==='cotton' || k==='polyester').sort((a,b)=>specs[b]-specs[a]);
   if (fibers.length) {
@@ -110,6 +112,7 @@ export function listingSummary(product: Product, full = false) {
     const note = document.createElement('p');
     note.className = 'unrated';
     note.textContent = estimate?.missing ? 'No estimate · ' + estimate.missing
+      : category === 'headphones' ? 'EcoPick doesn’t rate headphones yet.'
       : category === 'air-cleaner' ? 'Rating requires a reviewed match with PM2.5 CADR and IEF.'
       : category === 'led-bulb'
       ? 'No estimate · Need lumens and actual watts.'

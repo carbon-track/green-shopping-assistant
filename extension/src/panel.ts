@@ -1,7 +1,8 @@
 import type { Claim, ClaimContext } from './claims';
 import { claimCss, renderClaims } from './claim-view';
 import type { PageDiscovery } from './side-state';
-import { categories, describeProduct } from './discovery';
+import { categories, describeProduct, type Product } from './discovery';
+import { productHeader, previewCss, type Preview } from './product-preview';
 import { canSave, type SaveResult } from './records';
 import { compareFiber } from '../../src/shared/comparison';
 import type {
@@ -45,7 +46,8 @@ export interface Panel {
   showAnalysis(analysis: AnalysisResponse): void;
   showClaims(claims: Claim[], context: ClaimContext): void;
   showAir(result: AirDisplay): void;
-  showDiscovery(asin: string, found: PageDiscovery, lookup: boolean): void;
+  showDiscovery(asin: string, found: PageDiscovery, lookup: boolean,preview?:Preview): void;
+  showPreview(preview:Preview|undefined,asin:string,product:Product|null):void;
   saved(result: SaveResult): void;
   dispose(): void;
 }
@@ -62,7 +64,7 @@ export function mountPanel(actions: PanelActions): Panel {
   const host = document.createElement('div');
   const root = host.attachShadow({ mode: 'closed' });
   const sheet = new CSSStyleSheet();
-  sheet.replaceSync(panelCss + scoreCss + claimCss);
+  sheet.replaceSync(panelCss + scoreCss + claimCss + previewCss);
   root.adoptedStyleSheets = [sheet];
 
   const trigger = element('button', 'trigger');
@@ -96,6 +98,7 @@ export function mountPanel(actions: PanelActions): Panel {
   gear.setAttribute('aria-controls','ecopick-settings');
   header.append(element('span','mark'),heading,gear,close);
   const content = element('div','content');
+  const identity = element('div','listing');
   const listing = element('div','listing');
   const claims = element('div','claims');
   const footer = element('footer','footer');
@@ -126,7 +129,7 @@ export function mountPanel(actions: PanelActions): Panel {
   const privacy = externalLink('Privacy', 'https://ecopick.carbontrackapp.com/#privacy');
   if (privacy) settings.append(privacy);
   footer.append(sideError,side,feedback,save);
-  popover.append(header,settings,listing,content,claims,footer);
+  popover.append(header,settings,identity,listing,content,claims,footer);
   root.append(dock,popover);
   document.body.append(host);
   const floating = floatingCard(host,root,dock,trigger,grip,popover,close,side,sideError,actions.onOpen);
@@ -150,7 +153,11 @@ export function mountPanel(actions: PanelActions): Panel {
     showClaims(items, context) {
       renderClaims(claims,items,context);
     },
-    showDiscovery(asin, found, lookup) {
+    showPreview(preview,asin,product) {
+      identity.replaceChildren(...(preview ? [productHeader(preview,asin,product ?? undefined)] : []));
+    },
+    showDiscovery(asin, found, lookup,preview) {
+      this.showPreview(preview,asin,'product' in found ? found.product : null);
       floating.refresh(asin);
       update();
       listing.replaceChildren();
@@ -158,7 +165,8 @@ export function mountPanel(actions: PanelActions): Panel {
       save.hidden = true;
       if (found.category === 'unknown') {
         badge('Amazon product');
-        listing.append(element('h3','product-name','Amazon.com · ' + asin),status(found.issue));
+        if (!preview) listing.append(element('h3','product-name','Amazon.com · ' + asin));
+        listing.append(status(found.issue));
         return;
       }
       const category = categories[found.category];
@@ -169,13 +177,13 @@ export function mountPanel(actions: PanelActions): Panel {
         return;
       }
       const p = found.product;
-      const identity = [p.brand, p.model].filter(Boolean).join(' ');
-      const summary = lookup ? null : listingSummary(p);
+      const fallback = [p.brand, p.model].filter(Boolean).join(' ');
+      const summary = lookup ? null : listingSummary(p,false,preview?.report);
       if (summary) update(summary.wrap);
-      listing.append(element('h3','product-name',identity || category));
+      if (!preview) listing.append(element('h3','product-name',fallback || category));
       const facts = summary?.facts ?? describeProduct(p);
       if (facts.length) listing.append(element('p','facts',facts.join(' · ')));
-      listing.append(element('p','specs',[category,p.asin,'Unverified listing'].join(' · ')));
+      if (!preview) listing.append(element('p','specs',[category,p.asin,'Unverified listing'].join(' · ')));
       if ('getURL' in chrome.runtime && canSave(p)) {
         save.disabled = false;
         save.hidden = false;
@@ -232,7 +240,7 @@ export function mountPanel(actions: PanelActions): Panel {
           ...nodes);
         details.ontoggle = actions.onOpen;
         update(summary,details);
-        listing.replaceChildren(element('h3','product-name',analysis.product?.title || 'Copy paper'),
+        if (!identity.childElementCount) listing.replaceChildren(element('h3','product-name',analysis.product?.title || 'Copy paper'),
           element('p','specs','Amazon.com · ' + analysis.asin));
       } else update(...nodes);
     },

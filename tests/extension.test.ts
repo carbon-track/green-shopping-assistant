@@ -1,3 +1,4 @@
+import { imageURL, listingPreview } from '../extension/src/product-preview';
 import { localCandidate, type PublicIndex } from '../src/shared/epa';
 import { assessClaims, claimDisplay, detectClaims } from '../extension/src/claims';
 import type { ReviewedClaim } from '../src/shared/claims';
@@ -486,4 +487,37 @@ test('all bundled EPA records resolve to a fixed EPA destination without ASINs o
     assert.match(record.url,/^https:\/\/(?:lookforwatersense|www)\.epa\.gov\//);
     assert.doesNotMatch(JSON.stringify(record),/B00ECO1001|checkedAt|reviewer|note":/);
   }
+});
+
+test('product preview uses listing names and binds the US Apple report to the exact product',()=>{
+  const name = 'Apple AirPods Pro 3 Wireless Earbuds with Active Noise Cancellation, Bluetooth Headphones, Spatial Audio, USB-C Charging';
+  const rows:Row[] = [['ASIN',baseAsin],['Brand','Apple'],['Item Model Number','MFHP4LL/A']];
+  const result = discover(name,rows,baseAsin);
+  assert.ok(result && 'product' in result);
+  const p = result.product;
+  assert.equal(p.category,'headphones');
+  assert.equal(listingPreview(name,p).title,'Apple AirPods Pro 3');
+  assert.equal(listingPreview(name,p).report,'airpods-pro-3');
+  assert.equal(discover('Apple AirPods Pro 3',rows,baseAsin)?.category,'headphones');
+  assert.equal(discover('Apple AirPods Pro 3 with MagSafe Charging Case',rows,baseAsin)?.category,'headphones');
+  for (const other of ['AirPods Pro 2','AirPods Pro 3 (Renewed)','AirPods Pro 3 bundle','Apple AirPods Pro 30'])
+    assert.equal(listingPreview(other,p).report,undefined);
+  for (const patch of [{brand:'Other'},{model:'MFHP4LL/B'},{model:''},{category:'speaker' as const}])
+    assert.equal(listingPreview(name,{...p,...patch}).report,undefined);
+  for (const accessory of ['Case for Apple AirPods Pro 3','AirPods Pro 3 silicone case','AirPods Pro 3 replacement ear tips',
+    'AirPods Pro 3 ear hooks','Charging Case for AirPods Pro 3','AirPods Pro 3 protective cover'])
+    assert.equal(discover(accessory,rows,baseAsin),null,accessory);
+  assert.equal(listingPreview('  Example   Bluetooth\nHeadphones  ',p).title,'Example Bluetooth Headphones');
+  assert.equal(listingPreview('x'.repeat(500)).title.length,220);
+  assert.doesNotMatch(JSON.stringify(p),/AirPods|image|title|report/);
+});
+
+test('preview only accepts direct Amazon product image assets',()=>{
+  const good = 'https://m.media-amazon.com/images/I/71Y%2Bz._AC_SX679_.jpg';
+  assert.equal(imageURL(good),good);
+  assert.ok(imageURL('https://images-na.ssl-images-amazon.com/images/I/TEST.png'));
+  for (const bad of [good+'?tracking=123',good+'#other',good.replace('https:','http:'),good.replace('/I/','/ads/'),
+      good.replace('amazon.com','amazon.com.example'),good.replace('m.media','user@m.media'),
+      good.replace('jpg','svg'),'data:image/png;base64,xxx','javascript:alert(1)'])
+    assert.equal(imageURL(bad),undefined,bad);
 });

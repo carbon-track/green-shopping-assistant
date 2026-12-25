@@ -175,3 +175,9 @@
 
 - 扩展 0.3.1 通过 `src/shared/epa.ts` 复用候选规则，由后台按需读取随包索引。小窗与侧栏显示待核实记录、日期和来源，同项已审核证据优先。见[规则记录](algorithm_log.md)。
 - 导入脚本新增 `--extension`，基于本地 D1 导入的同批资料生成精简索引。同步规格和更新说明。通过 `pnpm typecheck`、`pnpm test`（60 项）、独立目录 `pnpm build`、标准及预览扩展构建、压缩包和[隔离 Chrome 验收](docs/acceptance/2026-12-25-epa-extension.md)。未部署或发布。
+
+## 2026-12-25 · 功能 · 显示 Amazon 商品名和主图并匹配 AirPods Pro 3 环境报告
+
+- 扩展升至 0.3.2。在 `extension/src/product-preview.ts`、`content.ts`、`panel.ts` 与 `side.ts` 展示所选商品名与主图，处理换图、失效和规格切换，标题和图片不进入商品保存或提交。
+- 补充 AirPods 名称和配件识别，按[型号资料规则](algorithm_log.md)为符合条件的美版 AirPods Pro 3 显示 Apple 披露值、范围和报告链接，不改变评分。同步隐私说明和规格。
+- 通过 `pnpm typecheck`、`pnpm test`（62 项）、`pnpm build`（独立网站目录）、标准及预览扩展构建、安装包校验和[隔离 Chrome 验收](docs/acceptance/2026-12-25-product-preview.md)。未修改 D1 或 Worker 接口，未部署或发布。

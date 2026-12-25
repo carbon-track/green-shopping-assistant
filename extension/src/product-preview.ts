@@ -1,3 +1,4 @@
+import { electronics, type ElectronicView } from '../../src/shared/electronics';
 import { scenery } from './pico';
 import { categories, type Product } from '../../src/shared/products';
 import { MANUFACTURER_REPORTS_V1 } from '../../src/worker/domain';
@@ -7,6 +8,7 @@ export interface Preview {
   title: string;
   image?: string;
   report?: 'airpods-pro-3';
+  electronic?:ElectronicView;
 }
 
 export const mainImages = '#landingImage, #imgBlkFront, #ebooksImgBlkFront, #imgTagWrapperId img, #main-image-container li.selected img.a-dynamic-image';
@@ -33,13 +35,14 @@ export function imageReader() {
   };
 }
 
-export function listingPreview(raw:string, product?:Product, image?:string): Preview {
+export function listingPreview(raw:string, product?:Product, image?:string, rows:[string,string][]=[]): Preview {
   const title = raw.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,'').replace(/\s+/g,' ').trim();
   const report = product?.category === 'headphones' && product.brand.toLowerCase() === 'apple'
     && product.model.toUpperCase() === MANUFACTURER_REPORTS_V1.airpods.model
     && /^(?:apple )?airpods pro 3\b/i.test(title)
     && !/\b(?:refurbished|renewed|replacement|bundle|used|pre-owned|multipack|pack of|pro [124]|max)\b/i.test(title);
-  return report ? {title:'Apple AirPods Pro 3',image,report:'airpods-pro-3'} : {title:title.slice(0,220),image};
+  const electronic = product && electronics(product,title,rows,report);
+  return report ? {title:'Apple AirPods Pro 3',image,report:'airpods-pro-3',electronic} : {title:title.slice(0,220),image,electronic};
 }
 
 export function productHeader(preview:Preview,asin:string,p?:Product) {

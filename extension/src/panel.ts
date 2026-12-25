@@ -187,7 +187,7 @@ export function mountPanel(actions: PanelActions): Panel {
       }
       const p = found.product;
       const fallback = [p.brand, p.model].filter(Boolean).join(' ');
-      const summary = lookup ? null : listingSummary(p,false,preview?.report);
+      const summary = lookup ? null : listingSummary(p,false,preview);
       if (summary) update(summary.wrap);
       if (!preview) listing.append(element('h3','product-name',fallback || category));
       const facts = summary?.facts ?? describeProduct(p);

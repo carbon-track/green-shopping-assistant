@@ -28,6 +28,8 @@ export const categories = {
   'water-cooler': 'Water dispenser', 'vent-fan': 'Ventilation fan', 'smart-thermostat': 'Smart thermostat',
   'water-heater': 'Water heater', 'irrigation-controller': 'Irrigation controller', 'cat-litter': 'Cat litter',
   'pet-waste-bag': 'Pet waste bags', 'pet-pad': 'Pet training pads', 'pet-shampoo': 'Pet shampoo',
+  smartwatch:'Smartwatch', 'e-reader':'E-reader', camera:'Digital camera', desktop:'Desktop computer',
+  'game-console':'Game console', projector:'Projector', soundbar:'Soundbar',
 };
 export type Category = keyof typeof categories;
 export type Product = {
@@ -121,6 +123,9 @@ export const fields: Record<Category, MetricKey[]> = {
   'water-cooler':['daily','watts','annual'], 'vent-fan':['airflow','watts'], 'smart-thermostat':['standby','watts'],
   'water-heater':['uef','annual','watts'], 'irrigation-controller':['zones','watts'], 'cat-litter':['grams','count'],
   'pet-waste-bag':['rolls','count'], 'pet-pad':['count'], 'pet-shampoo':packaged,
+  smartwatch:screen, 'e-reader':screen, camera:electronic,
+  desktop:['watts','standby','annual'], 'game-console':['watts','standby','annual','wh','hours'],
+  projector:['watts','standby','annual','life'], soundbar:['watts','standby','annual'],
 };
 
 const integral = new Set<MetricKey>(['sheets','rolls','ply','settings','loads','count','zones']);

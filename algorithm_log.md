@@ -131,3 +131,20 @@ Spec 初稿的试算参数：纤维 80%，包装 20%；A、B、C、D 最低分�
 - 美版 AirPods Pro 3 资料显示条件为选中 ASIN 与详情一致 ∧ 耳机类 ∧ 品牌 Apple ∧ 型号 MFHP4LL/A ∧ 标题以 Apple AirPods Pro 3 或 AirPods Pro 3 开头。排除已识别的配件、翻新和套装等。型号依据 [Apple 美国教育产品价目表](https://images.apple.com/education/pricelists/pdfs/Apple_US_Education_Institution_Price_List.pdf#page=13)，仅作型号映射。
 - 按 [Apple 2025 年 9 月产品环境报告](https://www.apple.com/environment/pdf/products/airpods/Apple_AirPods_Pro_3_PER_Sept2025.pdf)展示美国上市配置。再生材料质量 ÷ 设备质量 = 40%，不含包装和随附配件。生命周期碳足迹估算 13 kg CO₂e，包括包装和随附配件。沿用 Apple 披露值，不相加或转换成分数。
 - 例：标题、型号均符合时展示两项数据及报告日期。改成 AirPods Pro 2、不同料号或仅有标题时不套用该报告。缺失资料不扣分。
+
+## 2026-12-25 · 电子产品单项试算 1.0.0
+
+计算见 [ELECTRONICS_V1](src/worker/domain.ts)，适用条件和逐型号来源见 [electronics.ts](src/shared/electronics.ts)。每项独立计分，不加权汇总。仅限同品类、同用途、同模式及相近测试条件比较。展示分数取 0–100 内的四舍五入整数。沿用单项规则的分档方式，原值保留 10 位小数消除浮点误差后，A ≥ 80、B ≥ 60、C ≥ 40、D ≥ 20、E < 20。799 次对应 79.9 分，显示 80，仍为 B。
+
+| 单项 | 输入与公式 | 算例 |
+| --- | --- | --- |
+| 电池维护 | 基本使用无需设备电池充电 100，用户可换 75，仅专业人员可换 50，明确不可换 10。EcoPick 按维护依赖程度设定顺序与分值 | 3.5 mm EarPods 有线播放 100 A。POP Mouse 用可换 AA 电池 75 B。仅写用户不能更换不足以推断不可换 |
+| 电池循环寿命 | 80% 剩余容量对应的完整循环次数 N 为 1–20,000 的整数。分数 = min(100, 100 × N / 1000) | 500 次为 50 C，800 次为 80 A，1200 次为 100 A。保留原始次数，不代表当前健康度 |
+| 待机功耗 | P 为普通待机功率，0–100 W。R = 0.5 W。分数 = 100 × R / (R + P) | 500 mW 为 50 C。每天待机 16 小时约 2.92 kWh/年 |
+| 充电器空载功耗 | P 为未接负载时功率，0–10 W。R = 0.1 W。公式同上 | 0.025 W 为 80 A。仅有额定输出 65 W 不计算 |
+
+- 电池维护参考[欧盟电池法规第 11 条](https://eur-lex.europa.eu/eli/reg/2023/1542/oj/eng)对用户和专业人员更换的区分。电池循环参考[手机和平板生态设计要求](https://eur-lex.europa.eu/eli/reg/2023/1670/oj/eng)的 80% 容量条件。EcoPick 选用 1,000 次作为比较点，参考 [Apple](https://support.apple.com/en-us/106348) 和 [Google](https://support.google.com/pixelphone/answer/15738128?hl=en) 部分设备的设计周期。各厂测试条件可能不同。
+- 功率参考点取自[显示器](https://eur-lex.europa.eu/eli/reg/2019/2021/oj/eng)、[普通待机](https://eur-lex.europa.eu/eli/reg/2023/826/oj/eng)和[部分外部电源](https://eur-lex.europa.eu/eli/reg/2019/1782/oj/eng)的特定模式要求。设置 R 处为 50 分，功耗越低分数越高。比较点、输入范围及分档为 EcoPick 自定，不作法规适用、达标或认证判断。年用电量 = P × 每日小时数 × 365 / 1000，默认 16 小时，可调 0–24 小时，不影响分数。网络待机、运行功率、输出功率不能替用。
+- 所选 ASIN 与详情一致才分析。型号资料要求品牌、标题与相应型号条件相符。已识别的配件、翻新或套装不套用新品资料。系列设计目标单独标注，不能证明在售配置。结构化读数必须有明确条件和单位，排除区间、冲突和超界数据。缺失不扣分。小窗展示首个可用单项，侧栏展开各项。所有结果均不改变已审核目录、声明核验和推荐。
+- [Apple 美国料号表](https://www.apple.com/education/pricelists/pdfs/Apple_US_Education_Institution_Price_List.pdf#page=13)与 [EarPods 接口说明](https://support.apple.com/en-us/108042)配合核对。MWU53AM/A 仅对应 3.5 mm，标题切到 USB-C 时撤下该结果。[Sony WH-1000XM5 使用说明](https://helpguide.sony.net/mdr/wh1000xm5/v1/en/contents/TP1000534744.html)支持关机有线播放，试算只覆盖这种用法。蓝牙和降噪仍需供电。[Logitech POP Mouse](https://support.logi.com/hc/en-150/articles/4404835601431-Specification-POP-Mouse) 等型号按电池规格匹配。
+- [iPhone 16 / 16 Plus](https://www.apple.com/environment/pdf/products/iphone/iPhone_16_and_iPhone_16_Plus_PER_Sept2024.pdf#page=10) 和 [iPhone 17](https://www.apple.com/environment/pdf/products/iphone/iPhone_17_PER_Sept2025.pdf) 的环境数据另核对[美国型号](https://support.apple.com/en-us/108044)和存储容量。[Galaxy S25](https://pages.samsung.com/us/epeat/PCF_Galaxy_S25.pdf#page=4) 的碳数据限定美国目的地情景。[iFixit AirPods Pro 3](https://www.ifixit.com/News/113507/airpods-pro-3-teardown-still-a-tragedy) 等拆解分保留来源和 10 分量表。碳足迹、材料比例、更新期限和第三方维修分均不转换为 EcoPick 分数。

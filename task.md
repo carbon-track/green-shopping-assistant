@@ -192,3 +192,9 @@
 - 扩展 0.3.4 在小窗和侧栏加入 Balanced、Nature、Pico 三种本机外观，默认混合版。新增山林、叶片、收藏反馈、卡通版报告指标切换与减少动态效果适配。保留单叶入口和原有评分、证据规则。
 - `extension/src/pico-art.ts` 定义 12 种表情动作，通过 `scripts/pico-assets.ts` 导出[角色图集与使用说明](docs/brand/pico/README.md)。按现有 A–E 档展示，跨档和暂定结果用思考表情，未评分不显示低分表情。更新规格和品类文档。
 - 通过 `pnpm typecheck`、`pnpm test`（64 项）、`pnpm build`（独立网站目录）、预览扩展构建、两份 ZIP 和 12 张透明 PNG 校验。隔离 Chrome 模拟商品页验证了 85 类商品、五档表情、外观切换与刷新保留、报告切换和其他购物插件共存。未在真实 Amazon 页面验证，未部署或发布。
+
+## 2026-12-25 · 功能 · 扩展电子产品识别与单项试算
+
+- 扩展 0.3.5 新增智能手表、电子阅读器、数码相机、台式电脑、游戏机、投影仪和回音壁，同步品类清单、保存字段、OpenAPI 和官网指引。
+- 在 `src/worker/domain.ts` 新增电子产品单项规则 1.0.0，记录于 [algorithm_log.md](algorithm_log.md)。`src/shared/electronics.ts` 和 `extension/src/electronic-view.ts` 为 20 类电子产品提供有条件的本机试算、型号和系列来源、冲突提示及待机或空载用电量调节。
+- 类型检查、73 项测试、独立目录构建、预览扩展构建和 ZIP 校验通过。隔离 Chrome 回放见[验收记录](docs/acceptance/2026-12-25-electronics.md)。Worker 共享逻辑仅做本地测试，未修改 D1，未连接真实 Amazon，未部署或发布。

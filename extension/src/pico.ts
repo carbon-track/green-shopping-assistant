@@ -63,7 +63,7 @@ export function picoView(scope:HTMLElement, settings:HTMLElement) {
     const score = scope.querySelector<HTMLElement>('.score[data-expression]:not(.candidate *)');
     const report = scope.querySelector('.manufacturer-report');
     const pose = timer !== undefined ? 'saved' : (score?.dataset.expression as Pose | undefined)
-      ?? (report || scope.querySelector('.epa-reference') ? 'report' : base);
+      ?? (report || scope.querySelector('.epa-reference,.device-source') ? 'report' : base);
     const parent = current === 'pico' ? score ?? report ?? scope.querySelector('.unrated') ?? stage : stage;
     if (old?.parentElement === parent && old.getAttribute('data-pose') === pose) return;
     old?.remove();

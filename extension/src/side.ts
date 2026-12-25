@@ -147,7 +147,7 @@ function render(next: PageState | null) {
   const {found,asin} = next;
   const changed = page?.key !== next.key;
   const summary = changed && 'product' in found && found.category !== 'copy-paper' && !next.loading && !next.air && !next.error
-    ? listingSummary(found.product,true,next.preview?.report) : null;
+    ? listingSummary(found.product,true,next.preview) : null;
   if (!changed && next.preview && (next.preview.image !== page?.preview?.image || next.preview.title !== page?.preview?.title)) {
     item.querySelector('.product-header')?.replaceWith(productHeader(next.preview,asin,'product' in found ? found.product : undefined));
     pico.refresh();

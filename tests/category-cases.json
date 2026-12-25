@@ -83,5 +83,12 @@
   ["cat-litter","Clumping cat litter","Net Weight","5 kg","grams",5000],
   ["pet-waste-bag","Dog poop bags","Unit Count","270 Count","count",270],
   ["pet-pad","Puppy training pads","Unit Count","100 Count","count",100],
-  ["pet-shampoo","Oatmeal dog shampoo","Liquid Volume","250 mL","volume",250]
+  ["pet-shampoo","Oatmeal dog shampoo","Liquid Volume","250 mL","volume",250],
+  ["smartwatch","Apple Watch Series 10 GPS","Battery Life","18 Hours","hours",18],
+  ["e-reader","Amazon Kindle Paperwhite","Display Size","7 Inches","inches",7],
+  ["camera","Mirrorless digital camera","Battery Cell Capacity","2200 mAh","mah",2200],
+  ["desktop","Mini PC","Standby Power","0.8 W","standby",0.8],
+  ["game-console","Sony PlayStation 5 Slim Console","Standby Power","0.5 W","standby",0.5],
+  ["projector","1080p home theater projector","Wattage","155 W","watts",155],
+  ["soundbar","Dolby Atmos Soundbar","Standby Power","0.25 W","standby",0.25]
 ]

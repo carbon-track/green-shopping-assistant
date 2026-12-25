@@ -274,6 +274,44 @@ export async function checkDiscovery({context, page, session, worker, expectLabe
   await side.getByText('Apple AirPods Pro 2',{exact:true}).waitFor({timeout:4000});
   assert.equal(await photo.count(),0);
   assert.equal(await side.locator('.manufacturer-report').count(),0);
+  assert.equal(await side.locator('.device-source').count(),0);
+  const wired = rows('B0D9ML2N4G','Apple EarPods Headphones with 3.5mm Plug','Color','White')
+    .replace('Example','Apple').replace('M-B0D9ML2N4G','MWU53AM/A');
+  const captureSide = async name=>{
+    if (process.env.ECOPICK_CAPTURE) await side.screenshot({path:process.env.ECOPICK_CAPTURE+'-'+name+'.png',fullPage:true,animations:'disabled'});
+  };
+  await visit('B0D9ML2N4G',wired);
+  await side.getByText('Battery upkeep estimate').waitFor({timeout:4000});
+  assert.equal(await side.locator('.score .letter').innerText(),'A');
+  assert.match(await side.locator('.device-source').innerText(),/3.5 mm wired/);
+  await side.locator('.electronics-method summary').click();
+  await captureSide('wired-side');
+  await page.locator('#productTitle').evaluate(el=>el.textContent='Apple EarPods Headphones with USB-C Plug');
+  await side.getByText(/Check this variant/).waitFor({timeout:4000});
+  assert.equal(await side.locator('.score,.device-source').count(),0);
+  await page.locator('#model').evaluate(el=>el.textContent='MYQY3AM/A');
+  await side.getByText(/USB-C wired/).waitFor({timeout:4000});
+  await visit('ZZPHONE001',rows('ZZPHONE001','Google Pixel 9 Pro','Battery Cell Capacity','4800 mAh')
+    .replace('Example','Google').replace('M-ZZPHONE001','Pixel 9 Pro'));
+  await side.getByText(/1000 cycles/).waitFor({timeout:4000});
+  assert.equal(await side.locator('.device-source').count(),2);
+  await captureSide('phone');
+  await visit('ZZPHONE002',rows('ZZPHONE002','Apple iPhone 17','Storage Capacity','256 GB')
+    .replace('Example','Apple').replace('M-ZZPHONE002','A3258'));
+  await side.getByText(/55 kg CO₂e/).waitFor({timeout:4000});
+  await captureSide('iphone');
+  await page.locator('tr:nth-child(4) td').evaluate(node=>node.textContent='512 GB');
+  await side.getByText(/55 kg CO₂e/).waitFor({state:'detached',timeout:4000});
+  assert.equal(await side.locator('.device-source').count(),1);
+  await visit('ZZPOWER001',rows('ZZPOWER001','4K Smart TV','Standby Power','500 mW'));
+  await side.getByText(/2.92 kWh\/year/).waitFor({timeout:4000});
+  await side.locator('.idle-usage input').focus();
+  await side.keyboard.press('End');
+  await side.getByText(/4.38 kWh\/year/).waitFor({timeout:4000});
+  await captureSide('energy');
+  await page.locator('tr:nth-child(4) td').evaluate(node=>node.textContent='0.1–0.5 W');
+  await side.getByText(/Check this variant/).waitFor({timeout:4000});
+  assert.equal(await side.locator('.idle-usage,.score').count(),0);
   const tee = rows('ZZCLAIM001','Eco-friendly T-shirt, 80% recycled polyester','Fabric Type','80% Recycled Polyester, 20% Cotton')
     .replace('M-ZZCLAIM001','Trail Tee') +
     '<ul id="feature-bullets"><li>Plastic-free packaging</li><li hidden>GOTS certified</li></ul><aside>Carbon neutral</aside>';
@@ -409,13 +447,21 @@ export async function checkDiscovery({context, page, session, worker, expectLabe
   }
   console.log(samples.length,'product cards, reviewed air efficiency, water scoring, missing data and saved category options passed.');
   const beforePods = calls.length;
+  await visit('B0D9ML2N4G',wired);
+  await expectLabel(/EcoPick · Headphones/);
+  await page.mouse.click(1250,leafY);
+  await delay(520);
+  assert.match(await text(),/Battery upkeep estimate/);
+  assert.doesNotMatch(await text(),/doesn’t rate headphones/);
+  if (process.env.ECOPICK_CAPTURE) await page.screenshot({path:process.env.ECOPICK_CAPTURE+'-wired.png',clip:{x:937,y:218,width:343,height:502}});
+  console.log('Electronics: EarPods, connector change, Pixel, standby simulator, conflicts and popup passed.');
   await visit('ZZPODS0001',airpods);
   await expectLabel(/EcoPick · Headphones/);
   await press(/^EcoPick/);
   await delay(450);
   // Chrome returns accessibility nodes by tree depth, not visual reading order.
   const reportText = await text();
-  for (const field of ['Apple AirPods Pro 3','MFHP4LL/A','40%','13 kg CO₂e','Apple environmental report']) {
+  for (const field of ['Apple AirPods Pro 3','MFHP4LL/A','40%','13 kg CO₂e','Apple environmental report','iFixit']) {
     assert.ok(reportText.includes(field),field);
   }
   assert.equal(calls.length,beforePods);

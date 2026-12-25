@@ -1,36 +1,13 @@
-import { gradePose } from './pico';
+import { scoreBlock } from './score-block';
+import { electronicSummary, electronicsCss } from './electronic-view';
 import { appleReport, type Preview } from './product-preview';
-import type { Grade, Rating } from '../../src/shared/contracts';
+import type { Rating } from '../../src/shared/contracts';
 import { fields, metrics, type Product } from '../../src/shared/products';
 import { airEfficiency, estimateLedEfficacy, INDICATORS_V1, LED_EFFICACY_PREVIEW as profile, listingIndicator } from '../../src/worker/domain';
 import { datasets, type Receipt } from '../../src/shared/submissions';
 
 export function ledEstimate(p: Product) {
   return p.category === 'led-bulb' ? estimateLedEfficacy(p.specs.lumens, p.specs.watts) : null;
-}
-
-function scoreBlock(grade: Grade, score: string, name: string, note: string, uncertain = false) {
-  const wrap = document.createElement('div');
-  wrap.className = 'score';
-  wrap.dataset.grade = grade;
-  wrap.dataset.expression = gradePose(grade,uncertain);
-  const letter = document.createElement('strong');
-  letter.className = 'letter';
-  letter.textContent = grade;
-  letter.setAttribute('aria-label', 'Grade ' + grade);
-  const body = document.createElement('div');
-  const title = document.createElement('span');
-  title.textContent = name;
-  const value = document.createElement('strong');
-  value.textContent = score;
-  const unit = document.createElement('span');
-  unit.textContent = ' / 100';
-  value.append(unit);
-  const meta = document.createElement('small');
-  meta.textContent = note;
-  body.append(title,value,meta);
-  wrap.append(letter,body);
-  return wrap;
 }
 
 export function paperScore(rating: Rating, score: string) {
@@ -72,14 +49,25 @@ export function reviewedAirScore(p: Product, receipt: Receipt) {
 }
 
 // Keep the most useful measured value prominent when no category rule exists.
-export function listingSummary(product: Product, full = false,report?:Preview['report']) {
+export function listingSummary(product: Product, full = false,preview?:Preview) {
   const {category,specs} = product;
   const result = ledEstimate(product);
   const estimate = listingIndicator(product);
   const wrap = document.createElement('div');
   const facts: string[] = [];
-  if (report === 'airpods-pro-3') wrap.append(appleReport(full));
+  if (preview?.report === 'airpods-pro-3') wrap.append(appleReport(full));
   const available = fields[category].filter(key => specs[key] !== undefined);
+  if (preview?.electronic) {
+    const view = preview.electronic;
+    if (full || !preview.report) facts.push(...view.facts);
+    for (const key of available) {
+      if (key==='standby' && view.indicators.some(i=>i.kind==='standby')) continue;
+      const {label,unit} = metrics[key];
+      facts.push(label+' '+specs[key]+' '+unit);
+    }
+    wrap.append(electronicSummary(product,view,full));
+    return {wrap,facts};
+  }
   const fibers = available.filter(k=>k==='cotton' || k==='polyester').sort((a,b)=>specs[b]-specs[a]);
   if (fibers.length) {
     const fabric = document.createElement('div');
@@ -114,7 +102,6 @@ export function listingSummary(product: Product, full = false,report?:Preview['r
     const note = document.createElement('p');
     note.className = 'unrated';
     note.textContent = estimate?.missing ? 'No estimate · ' + estimate.missing
-      : category === 'headphones' ? 'EcoPick doesn’t rate headphones yet.'
       : category === 'air-cleaner' ? 'Rating requires a reviewed match with PM2.5 CADR and IEF.'
       : category === 'led-bulb'
       ? 'No estimate · Need lumens and actual watts.'
@@ -150,7 +137,7 @@ export function ratingError(busy?: boolean, disabled?: boolean) {
   return busy ? 'Too many lookups. Try again shortly.' : 'Rating service unavailable.';
 }
 
-export const scoreCss = `
+export const scoreCss = electronicsCss + `
 .score { --tone:#12623e; display:flex; align-items:center; gap:14px; border-radius:14px;
   color:#143d2d; padding:14px; background:#eef6ed; }
 .score[data-grade="B"] { --tone:#467332 }

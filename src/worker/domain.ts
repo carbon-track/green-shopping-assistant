@@ -131,6 +131,45 @@ export function currentClaimReview(checkedAt: string, now: number) {
 
 // These are independent single-indicator scores, never inputs to a catalog Rating.
 // Versions, rationale and examples are kept in algorithm_log.md.
+export const ELECTRONICS_V1 = {
+  version:'1.0.0',
+  checked:'2026-12-25',
+  cycleReference:1000,
+  standbyReference:0.5,
+  idleReference:0.1,
+  access:{independent:100, user:75, technician:50, sealed:10},
+  sources:{
+    access:'https://eur-lex.europa.eu/eli/reg/2023/1542/oj/eng',
+    cycles:'https://eur-lex.europa.eu/eli/reg/2023/1670/oj/eng',
+    display:'https://eur-lex.europa.eu/eli/reg/2019/2021/oj/eng',
+    standby:'https://eur-lex.europa.eu/eli/reg/2023/826/oj/eng',
+    idle:'https://eur-lex.europa.eu/eli/reg/2019/1782/oj/eng',
+  },
+} as const;
+
+export type ElectronicInput =
+  | {kind:'access';value:keyof typeof ELECTRONICS_V1.access}
+  | {kind:'cycles'|'standby'|'idle';value:number};
+
+// Use only one named dimension at a time. Never infer a result from missing fields.
+export function electronicIndicator(input:ElectronicInput) {
+  const rule = ELECTRONICS_V1;
+  if (input.kind === 'access') {
+    if (!Object.hasOwn(rule.access,input.value)) return null;
+    return indicator(rule.access[input.value]);
+  }
+  const n = input.value;
+  if (!Number.isFinite(n) || n < 0) return null;
+  if (input.kind === 'cycles') {
+    if (!Number.isInteger(n) || n < 1 || n > 20000) return null;
+    return indicator(100 * n / rule.cycleReference);
+  }
+  if (input.kind !== 'idle' && input.kind !== 'standby') return null;
+  if (n > (input.kind === 'idle' ? 10 : 100)) return null;
+  const reference = input.kind === 'idle' ? rule.idleReference : rule.standbyReference;
+  return indicator(100 * reference / (reference + n));
+}
+
 export const INDICATORS_V1 = {
   version: '1.0.0',
   bands: { A:80, B:60, C:40, D:20 },

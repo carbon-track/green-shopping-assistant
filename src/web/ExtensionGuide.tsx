@@ -24,7 +24,7 @@ export default function ExtensionGuide() {
         <div>
           <p className="guide-date">{t('Chrome extension · December 25, 2026', 'Chrome 扩展 · 2026 年 12 月 25 日')}</p>
           <h1>{title}</h1>
-          <p>{t('EcoPick recognizes 85 categories, including household essentials, clothing, appliances and pet supplies.', '可识别 85 个品类，涵盖家居日用、服饰、家电和宠物用品。')}</p>
+          <p>{t('EcoPick recognizes 92 categories, including 20 types of electronics.', '可识别 92 个品类，包括 20 类电子产品。')}</p>
         </div>
         <figure>
           <figcaption>{t('Example · Monitor', '示例 · 显示器')}</figcaption>

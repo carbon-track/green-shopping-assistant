@@ -115,7 +115,7 @@ function syncPage() {
   const stable = !hover && selectedAsin !== undefined && name && rows.some(([k]) => k === 'asin')
     && rows.every(([k,v]) => k !== 'asin' || v.toUpperCase() === asin);
   const preview = stable && ('product' in found || found.category === 'unknown')
-    ? listingPreview(name,'product' in found ? found.product : undefined,selectedImage(document,asin)) : undefined;
+    ? listingPreview(name,'product' in found ? found.product : undefined,selectedImage(document,asin),rows) : undefined;
   const claims = stable && ('product' in found || found.category === 'unknown')
     ? detectClaims(name, rows, [...document.querySelectorAll('#feature-bullets li')]
       .filter(node => !node.closest('[hidden], [aria-hidden="true"], .aok-hidden'))
@@ -124,7 +124,7 @@ function syncPage() {
   const checkingEPA = !!(stable && 'product' in found && canSave(found.product) && candidateKey(found.product)
     && !(['flow','zones'] as const).some(key=>found.product.specs[key] === undefined
       && rows.some(([label])=>metrics[key].field.test(label))));
-  const nextKey = JSON.stringify([asin, found, air, hints, paper, claims, checkingEPA, !!preview, preview?.report]);
+  const nextKey = JSON.stringify([asin, found, air, hints, paper, claims, checkingEPA, !!preview, preview?.report,preview?.electronic]);
   if (!panel) {
     panel = mountPanel({
       retry() {

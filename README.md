@@ -29,7 +29,9 @@ Run `pnpm build:extension`, then load `dist/extension` as an unpacked extension 
 
 When the selected ASIN matches the details, the extension can display the listing title and the main Amazon product image. Thumbnails may load from Amazon's image CDN without a referrer. Titles and image URLs are kept out of saves, exports, submissions and telemetry. The Apple AirPods Pro 3 US model MFHP4LL/A can show [Apple’s launch report](https://www.apple.com/environment/pdf/products/airpods/Apple_AirPods_Pro_3_PER_Sept2025.pdf). The model reference does not verify the seller or produce a headphone grade.
 
-See the [85 supported categories](docs/supported-categories.md) for individual fields, rating scope and limitations. These include household paper goods, cleaning products, personal care, plumbing fixtures, kitchen appliances, electronics, textiles, water equipment and pet supplies.
+Across 20 electronics categories, the extension can estimate individual battery upkeep, cycle life, standby power or no-load power when the listing or a matching reference provides enough information. The side panel separates those estimates from manufacturer disclosures and third-party repair scores. See the [local checks and limitations](docs/acceptance/2026-12-25-electronics.md).
+
+See the [92 supported categories](docs/supported-categories.md) for individual fields, rating scope and limitations. These include household paper goods, cleaning products, personal care, plumbing fixtures, kitchen appliances, electronics, textiles, water equipment and pet supplies.
 
 **Pending verification** marks a possible EPA record for the selected variant. From extension 0.3.1, an on-device index checks WaterSense by category, brand and model and Safer Choice by category and barcode. A listing does not have to mention the program. The preview and panel show the record, date and EPA link. Check the exact variant, formula and pack. A match alone cannot verify an ASIN or change the score. This lookup works without saving, submitting or contacting EPA. The panel's existing ASIN lookup for reviewed sources remains separate.
 

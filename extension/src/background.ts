@@ -9,11 +9,16 @@ import { lookupAir, validIdentity, type AirDisplay } from './air';
 
 const apiBase = __AIR_PREVIEW__ ? 'http://127.0.0.1:8791/api/v1/' : 'https://ecopick.carbontrackapp.com/api/v1/';
 
-export type LookupReply = { ok: true; analysis: AnalysisResponse } | { ok: false; busy?: boolean };
+export type LookupReply = { ok: true; analysis: AnalysisResponse } | { ok: false; busy?: boolean; disabled?: boolean };
 
 chrome.runtime.onMessage.addListener((message: unknown, sender, reply: (response: LookupReply | AirDisplay | SaveResult | boolean | null) => void) => {
   if (sender.id !== chrome.runtime.id || sender.frameId !== 0 || !parseAmazonProductUrl(sender.url ?? '').ok) return;
   if (message === 'ecopick.openSide' && sender.tab?.windowId !== undefined) {
+    if (!chrome.sidePanel?.open) {
+      reply(false);
+      return;
+    }
+    // Keep open() in the original click's call stack.
     void chrome.sidePanel.open({windowId:sender.tab.windowId}).then(() => reply(true),() => reply(false));
     return true;
   }
@@ -72,6 +77,10 @@ function parseLookup(message: unknown): AnalysisRequest | null {
 async function lookup(request: AnalysisRequest): Promise<LookupReply> {
   try {
     const response = await post('analyses', request);
+    if (response.status === 403) {
+      const body = await response.json() as {error?: {code?:string}};
+      return {ok:false, disabled:body.error?.code === 'surface-disabled'};
+    }
     if (response.status === 429) return { ok: false, busy: true };
     if (!response.ok) return { ok: false };
     const analysis = await response.json() as AnalysisResponse;

@@ -25,7 +25,7 @@ The website build goes to `dist/web`. The unpacked Manifest V3 extension goes to
 
 Share the side panel walkthrough in [English](https://ecopick.carbontrackapp.com/extension) or [简体中文](https://ecopick.carbontrackapp.com/extension?lang=zh). It shows how local saving and optional cloud submission work on a monitor listing. See the [production checks](docs/acceptance/2026-12-19-production.md) for release scope.
 
-Run `pnpm build:extension`, then load `dist/extension` as an unpacked extension at `chrome://extensions` (Developer mode). Reload existing Amazon.com tabs after installation. Click the toolbar icon on an English Amazon.com product page to open the native Chrome side panel. The inline EcoPick button also offers **Open side panel**. Recognition reads the selected ASIN, title and labeled detail rows directly in the browser. It works without a catalog or API key.
+Run `pnpm build:extension`, then load `dist/extension` as an unpacked extension at `chrome://extensions` (Developer mode). Reload existing Amazon.com tabs after installation. Click the toolbar icon on an English Amazon.com product page to open the native Chrome side panel. The leaf appears on Amazon.com product URLs even for unsupported categories. Click it or press Enter to see a compact product preview. Choose **View details in side panel** inside the preview to open the full panel. Hover to reveal a six-dot handle for vertical dragging. The handle also supports the up and down arrow keys. If the panel cannot connect, the preview stays open and lets you retry. Recognition reads the selected ASIN, title and labeled detail rows directly in the browser. It works without a catalog or API key.
 
 | Product | Listing details when present |
 | --- | --- |
@@ -40,7 +40,7 @@ Use **Save on this device** for a single listing. Choose **Saved products** in t
 
 Saving requires a matching details ASIN plus brand and either exact model or valid barcode, or complete paper specs. The extension stores one pending record per US ASIN in `chrome.storage.local`. It fills gaps, ignores repeats and leaves conflicting records unchanged. To correct a conflict, inspect the variant and remove the old entry before saving again. No page HTML, raw title, full URL, price or account fields are saved. The queue is local to this extension installation and separate from D1 and usage counts.
 
-Listing values are unverified. Only copy paper uses the rating API. The preview build also supports the local ENERGY STAR check below. A missing or ambiguous field stays unknown. The side panel can check a reviewed identity by ASIN. The separate submission flow below requires opt-in.
+Listing values are unverified. LED bulbs with both lumens and actual watts get a local [efficacy estimate](algorithm_log.md) with an A–E grade and a score out of 100. The estimate is excluded from catalog ratings, saved product data and submissions. Only copy paper uses the rating API, which is currently disabled in the production configuration. The preview build also supports the local ENERGY STAR check below. A missing or ambiguous field stays unknown. The side panel can check a reviewed identity by ASIN. The separate submission flow below requires opt-in.
 
 For the isolated browser check, make Playwright and Chromium available as described in the [test setup](docs/acceptance/2026-12-12-extension-air.md#复测), then run `node tests/extension-check/chromium.mjs --discovery`. This uses the standard build with simulated HTML and intercepted network calls. See [results](docs/acceptance/2026-12-19-discovery.md).
 

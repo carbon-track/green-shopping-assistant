@@ -1,9 +1,12 @@
-import { categories, describeProduct, type Discovery } from './discovery';
+import type { PageDiscovery } from './side-state';
+import { categories, describeProduct } from './discovery';
 import { canSave, type SaveResult } from './records';
 import { compareFiber } from '../../src/shared/comparison';
 import type {
   AnalysisResponse, EvidenceSummary, Interval, MetricResult, PaperSpecs, Price, Rating, Recommendation,
 } from '../../src/shared/contracts';
+import { floatingCard } from './floating';
+import { listingSummary, paperScore, ratingError, scoreCss } from './score';
 import { panelCss } from './panel-style';
 import type { AirDisplay } from './air';
 
@@ -30,14 +33,16 @@ const number = new Intl.NumberFormat('en-US', { maximumFractionDigits: 4 });
 const percent = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 2 });
 
 export interface Panel {
-  placeAfter(anchor: Element): void;
+  attach(): void;
+  setSideOpen(active: boolean): void;
   isOpen(): boolean;
+  showsAlternatives(): boolean;
   setConsent(checked: boolean): void;
   loading(): void;
-  showError(busy: boolean | undefined): void;
+  showError(busy?: boolean, disabled?: boolean): void;
   showAnalysis(analysis: AnalysisResponse): void;
   showAir(result: AirDisplay): void;
-  showDiscovery(found: Discovery, lookup: boolean): void;
+  showDiscovery(asin: string, found: PageDiscovery, lookup: boolean): void;
   saved(result: SaveResult): void;
   dispose(): void;
 }
@@ -50,17 +55,24 @@ interface PanelActions {
   onConsentChange(checked: boolean): void;
 }
 
-export function mountPanel(anchor: Element, actions: PanelActions): Panel {
+export function mountPanel(actions: PanelActions): Panel {
   const host = document.createElement('div');
   const root = host.attachShadow({ mode: 'closed' });
   const sheet = new CSSStyleSheet();
-  sheet.replaceSync(panelCss);
+  sheet.replaceSync(panelCss + scoreCss);
   root.adoptedStyleSheets = [sheet];
 
   const trigger = element('button', 'trigger');
-  const label = element('span', undefined, 'EcoPick');
-  trigger.append(element('span', 'mark'), label, element('span', 'chevron'));
+  trigger.append(element('span','mark'));
   trigger.type = 'button';
+  const dock = element('div','dock');
+  // Keep only the small controls in the top layer, never a viewport-sized hit target.
+  dock.setAttribute('popover','manual');
+  const grip = element('button','grip');
+  grip.type = 'button';
+  grip.setAttribute('aria-label','Move EcoPick up or down');
+  grip.setAttribute('aria-keyshortcuts','ArrowUp ArrowDown');
+  dock.append(trigger,grip);
   trigger.setAttribute('aria-haspopup', 'dialog');
   trigger.setAttribute('aria-expanded', 'false');
   trigger.setAttribute('aria-controls', 'ecopick-panel');
@@ -74,151 +86,93 @@ export function mountPanel(anchor: Element, actions: PanelActions): Panel {
   const heading = element('h2', undefined, 'EcoPick');
   heading.id = 'ecopick-heading';
   const close = element('button', 'close', '×');
-  close.type = 'button';
   close.setAttribute('aria-label', 'Close EcoPick');
-  header.append(heading);
-  if ('getURL' in chrome.runtime) {
-    const side = element('button','retry','Open side panel');
-    side.type = 'button';
-    side.addEventListener('click', async () => {
-      const opened = await chrome.runtime.sendMessage('ecopick.openSide').catch(() => false);
-      if (opened) closePanel(false);
-      else side.textContent = 'Use toolbar icon';
-    });
-    header.append(side);
-  }
-  header.append(close);
-  const content = element('div', 'content');
-  const footer = element('footer', 'footer');
-  const preference = element('label', 'preference');
-  const consent = element('input');
-  consent.type = 'checkbox';
-  preference.append(consent, 'Share anonymous usage counts');
-  consent.addEventListener('change', () => actions.onConsentChange(consent.checked));
-  footer.append(preference);
-  const privacy = externalLink('Privacy', 'https://ecopick.carbontrackapp.com/#privacy');
-  if (privacy) footer.append(privacy);
-  const listing = element('div', 'content listing');
-  const save = element('button', 'retry', 'Save on this device');
-  save.type = 'button';
+  const gear = element('button','gear','⚙');
+  gear.setAttribute('aria-label','Settings');
+  gear.setAttribute('aria-expanded','false');
+  gear.setAttribute('aria-controls','ecopick-settings');
+  header.append(element('span','mark'),heading,gear,close);
+  const content = element('div','content');
+  const listing = element('div','listing');
+  const footer = element('footer','footer');
+  const save = element('button','save','Save on this device');
   save.addEventListener('click', actions.onSave);
   const feedback = status('');
-  popover.append(header, content, listing);
-  if (!__AIR_PREVIEW__) popover.append(footer);
-  root.append(trigger, popover);
-  anchor.after(host);
-
-  const lifecycle = new AbortController();
-  const { signal } = lifecycle;
-  const open = () => popover.matches(':popover-open');
-
-  function position() {
-    if (!open()) return;
-    const rect = trigger.getBoundingClientRect();
-    const width = Math.min(420, window.innerWidth - 16);
-    const below = window.innerHeight - rect.bottom - 16;
-    const above = rect.top - 16;
-    const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
-    const placeBelow = below >= 240 || below >= above;
-    popover.style.left = `${left}px`;
-    popover.style.width = `${width}px`;
-    popover.style.maxHeight = `${Math.min(520, Math.max(120, placeBelow ? below : above))}px`;
-    popover.style.top = placeBelow ? `${Math.max(8, rect.bottom + 8)}px` : 'auto';
-    popover.style.bottom = placeBelow ? 'auto' : `${Math.max(8, window.innerHeight - rect.top + 8)}px`;
+  const side = element('button','side','View details in side panel');
+  side.hidden = !chrome.runtime.getURL;
+  const sideError = status('');
+  sideError.classList.add('side-error');
+  const settings = element('div','settings');
+  settings.id = 'ecopick-settings';
+  settings.hidden = true;
+  function setSettings(visible: boolean) {
+    settings.hidden = !visible;
+    gear.setAttribute('aria-expanded',String(visible));
   }
-
-  function closePanel(returnFocus: boolean) {
-    if (!open()) return;
-    popover.hidePopover();
-    trigger.setAttribute('aria-expanded', 'false');
-    if (returnFocus) trigger.focus();
+  gear.onclick = () => setSettings(settings.hidden);
+  popover.ontoggle = () => {
+    if (!popover.matches(':popover-open')) setSettings(false);
+  };
+  const usage = element('label','preference');
+  const consent = element('input');
+  consent.type = 'checkbox';
+  usage.append(consent, 'Share anonymous usage counts');
+  consent.onchange = () => actions.onConsentChange(consent.checked);
+  if (!__AIR_PREVIEW__) settings.append(usage);
+  const privacy = externalLink('Privacy', 'https://ecopick.carbontrackapp.com/#privacy');
+  if (privacy) settings.append(privacy);
+  footer.append(sideError,side,feedback,save);
+  popover.append(header,settings,listing,content,footer);
+  root.append(dock,popover);
+  document.body.append(host);
+  const floating = floatingCard(host,root,dock,trigger,grip,popover,close,side,sideError,actions.onOpen);
+  function badge(description: string) {
+    trigger.setAttribute('aria-label', 'EcoPick · ' + description);
   }
-
-  trigger.addEventListener('click', () => {
-    if (open()) {
-      closePanel(true);
-      return;
-    }
-    popover.showPopover();
-    trigger.setAttribute('aria-expanded', 'true');
-    position();
-    close.focus();
-    actions.onOpen();
-  });
-  close.addEventListener('click', () => closePanel(true));
-  popover.addEventListener('keydown', event => {
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      event.stopPropagation();
-      closePanel(true);
-    }
-    if (event.key === 'Tab') {
-      const controls = [...popover.querySelectorAll<HTMLElement>('button, a[href], input, summary')]
-        .filter(control => control.getClientRects().length > 0);
-      const first = controls[0];
-      const last = controls.at(-1);
-      if (event.shiftKey && root.activeElement === first && last) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && root.activeElement === last && first) {
-        event.preventDefault();
-        first.focus();
-      }
-    }
-  });
-  document.addEventListener('pointerdown', event => {
-    if (open() && !event.composedPath().includes(host)) closePanel(false);
-  }, { signal });
-  window.addEventListener('scroll', position, { capture: true, passive: true, signal });
-  window.addEventListener('resize', position, { signal });
-
   function update(...children: HTMLElement[]) {
-    const focusWillBeRemoved = root.activeElement && content.contains(root.activeElement);
+    const restore = root.activeElement && content.contains(root.activeElement);
     content.replaceChildren(...children);
-    if (focusWillBeRemoved && open()) close.focus();
+    if (restore && floating.open()) close.focus({preventScroll:true});
   }
 
   return {
-    isOpen: open,
+    attach: floating.attach,
+    isOpen: floating.open,
+    showsAlternatives: () => !!content.querySelector('.alternatives')?.getClientRects().length,
+    setSideOpen: floating.setSideOpen,
     setConsent(checked) {
       consent.checked = checked;
     },
-    placeAfter(target) {
-      if (target.nextElementSibling !== host) {
-        const wasOpen = open();
-        target.after(host);
-        if (wasOpen) {
-          popover.showPopover();
-          position();
-          close.focus();
-        }
-      }
-    },
-    showDiscovery(found, lookup) {
+    showDiscovery(asin, found, lookup) {
+      floating.refresh(asin);
       update();
       listing.replaceChildren();
+      feedback.textContent = '';
+      save.hidden = true;
+      if (found.category === 'unknown') {
+        badge('Amazon product');
+        listing.append(element('h3','product-name','Amazon.com · ' + asin),status(found.issue));
+        return;
+      }
       const category = categories[found.category];
-      label.textContent = 'EcoPick · ' + category;
+      badge(category);
       if ('issue' in found) {
-        if (!lookup) {
-          label.textContent = 'EcoPick · Check identity';
-          listing.append(status(found.issue));
-        }
+        badge('Check identity');
+        listing.append(status(found.issue));
         return;
       }
       const p = found.product;
       const identity = [p.brand, p.model].filter(Boolean).join(' ');
-      const specs = describeProduct(p);
-      listing.append(element('h3', 'product-name', identity || category),
-        element('p', 'specs', [identity && category, p.asin, p.barcode].filter(Boolean).join(' · ')));
-      if (specs.length) listing.append(element('p', undefined, specs.join(' · ')));
-      listing.append(element('p', 'specs', 'Amazon listing · Unverified'));
-      if (!chrome.runtime.getURL) return; // In-page replay has no extension storage.
-      if (canSave(p)) {
+      const summary = lookup ? null : listingSummary(p);
+      if (summary) update(summary.wrap);
+      listing.append(element('h3','product-name',identity || category));
+      const facts = summary?.facts ?? describeProduct(p);
+      if (facts.length) listing.append(element('p','facts',facts.join(' · ')));
+      listing.append(element('p','specs',[category,p.asin,'Unverified listing'].join(' · ')));
+      if ('getURL' in chrome.runtime && canSave(p)) {
         save.disabled = false;
-        feedback.textContent = '';
-        listing.append(save, feedback);
-      } else listing.append(status('Need a brand and model or barcode to save.'));
+        save.hidden = false;
+      }
     },
     saved(result) {
       save.disabled = result !== 'failed';
@@ -229,16 +183,17 @@ export function mountPanel(anchor: Element, actions: PanelActions): Panel {
     loading() {
       update(status('Checking this product…'));
     },
-    showError(busy) {
+    showError(busy,disabled) {
+      if (disabled) return update(status(ratingError(busy,disabled)));
       const button = element('button', 'retry', 'Try again');
       button.type = 'button';
       button.addEventListener('click', actions.retry);
-      update(status(busy ? 'Too many lookups. Try again shortly.' : 'Rating service unavailable.'), button);
+      update(status(ratingError(busy)), button);
     },
     showAir(result) {
       if (!__AIR_PREVIEW__) return;
       if ('issue' in result) {
-        label.textContent = 'EcoPick · Check identity';
+        badge('Check identity');
         const nodes: HTMLElement[] = [status(result.issue)];
         if (result.retry) {
           const retry = element('button', 'retry', 'Try again');
@@ -250,7 +205,7 @@ export function mountPanel(anchor: Element, actions: PanelActions): Panel {
         return;
       }
       const energy = number.format(Number(result.annual)) + ' kWh/year';
-      label.textContent = 'EcoPick · Candidate · ' + energy;
+      badge('Candidate · ' + energy);
       const link = externalLink('ENERGY STAR ' + result.id + ' ↗',
         'https://data.energystar.gov/resource/gaa3-swy6.json?pd_id=' + encodeURIComponent(result.id));
       update(element('h3', 'product-name', result.name),
@@ -262,27 +217,31 @@ export function mountPanel(anchor: Element, actions: PanelActions): Panel {
     showAnalysis(analysis) {
       const higher = analysis.recommendations.filter(item => item.comparison === 'higher').length;
       const { rating } = analysis;
-      const grade = rating && rating.grade !== rating.upperGrade ? `${rating.grade} (lower bound)` : rating?.grade;
-      label.textContent = grade ? `EcoPick · ${grade}${higher ? ` · ${higher} rated higher` : ''}` : 'EcoPick';
-      update(...buildAnalysis(analysis, actions.onAlternativeClick));
+      const nodes = buildAnalysis(analysis, actions.onAlternativeClick, true);
+      if (rating) {
+        const summary = buildRating(rating);
+        const details = element('details','breakdown');
+        details.append(element('summary',undefined, higher ? higher + ' rated higher' : 'Rating details'),
+          ...nodes);
+        details.ontoggle = actions.onOpen;
+        update(summary,details);
+        listing.replaceChildren(element('h3','product-name',analysis.product?.title || 'Copy paper'),
+          element('p','specs','Amazon.com · ' + analysis.asin));
+      } else update(...nodes);
     },
-    dispose() {
-      closePanel(false);
-      lifecycle.abort();
-      host.remove();
-    },
+    dispose: floating.dispose,
   };
 }
 
-export function buildAnalysis(analysis: AnalysisResponse, onAlternativeClick: () => void): HTMLElement[] {
+export function buildAnalysis(analysis: AnalysisResponse, onAlternativeClick: () => void, separateScore = false): HTMLElement[] {
   if (analysis.state === 'unrecognized' || analysis.state === 'unsupported-category') {
     return [status(stateMessage[analysis.state])];
   }
 
   const view: HTMLElement[] = [];
-  if (analysis.product) view.push(element('h3', 'product-name', analysis.product.title));
+  if (analysis.product && !(separateScore && analysis.rating)) view.push(element('h3', 'product-name', analysis.product.title));
   if (analysis.specs) view.push(element('p', 'specs', describeSpecs(analysis.specs)));
-  if (analysis.rating) view.push(buildRating(analysis.rating));
+  if (analysis.rating && !separateScore) view.unshift(buildRating(analysis.rating));
   if (analysis.state !== 'rated') view.push(status(stateMessage[analysis.state]));
   if (analysis.product?.price) view.push(buildPrice(analysis.product.price));
   if (analysis.evidence) view.push(buildEvidence(analysis.evidence));
@@ -301,16 +260,7 @@ export function buildAnalysis(analysis: AnalysisResponse, onAlternativeClick: ()
 }
 
 function buildRating(rating: Rating): HTMLElement {
-  const wrap = element('div', 'rating');
-  const grade = rating.grade !== rating.upperGrade
-    ? `Grade ${rating.grade} lower bound · ${formatInterval(rating.score)} out of 100`
-    : `Grade ${rating.grade} · ${formatInterval(rating.score)} out of 100`;
-  wrap.append(element('strong', 'grade', grade), element('span', 'specs', rating.profileName));
-  if (rating.upperGrade !== rating.grade) {
-    wrap.append(element('span', 'specs', `Possible grades ${rating.grade}–${rating.upperGrade}`));
-  }
-  wrap.append(element('span', 'specs', `Rule ${rating.profileVersion}${rating.provisional ? ' · Provisional' : ''}`));
-  return wrap;
+  return paperScore(rating,formatInterval(rating.score));
 }
 
 function buildEvidence(evidence: EvidenceSummary): HTMLElement {

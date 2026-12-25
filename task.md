@@ -120,3 +120,35 @@
 - 在 `src/web/` 增加首页入口和中英文使用指南，用显示器示例说明本机保存、云端提交和评级范围。更新 README 与审核密钥配置示例。
 - 修复 `src/worker/energy.ts` 的上游请求、完整性检查和显示器字段识别，在审核页显示同步失败原因。已迁移生产 D1，部署生产 Worker、官网及定时任务，完成四类数据初次同步。
 - 类型检查、40 项测试、生产构建和线上 Chromium 验收通过，见[生产验收记录](docs/acceptance/2026-12-19-production.md)。扩展已打包供手动加载，未发布至 Chrome 应用商店。
+
+## 2026-12-25 · 功能 · Amazon 悬浮预览、原生侧栏改版与 LED 光效试评分
+
+- 在 `extension/src/floating.ts`、`panel.ts` 和 `side.ts` 等文件实现右侧叶子、拖动、悬停、自动弹出与收起、固定、偏好和侧栏联动。评分置顶，保留复印纸区间、等级下限和证据。
+- 在 `src/worker/domain.ts` 新增独立 LED 光效试算 0.1.0，扩展在本机计算，未核实值不写入正式评级。更新 `algorithm_log.md`、规格、README 与中英文指南。
+- `pnpm typecheck`、`pnpm test`（41 项）、`pnpm build`（独立网页输出目录）、`pnpm build:extension:preview` 和[隔离 Chromium 验收](docs/acceptance/2026-12-25-floating.md)通过。仅使用本地测试和模拟响应，未运行 Wrangler dev 或 D1，未部署至 staging 或生产，生产纸品查询开关未改。
+
+## 2026-12-25 · 功能 · 商品页入口仅保留叶子，点击查看评分
+
+- 修改 `extension/src/floating.ts`、`panel.ts` 和 `panel-style.ts`，收起时移除等级、文字及拖动手柄，直接拖动叶子调整高度。点击或键盘激活后才展示详情，移除自动弹出和悬停展开。评分规则未改。
+- 同步 README、规格和官网中英文指南，更新扩展测试。`pnpm typecheck`、`pnpm test`（41 项）、`pnpm build`（独立网页输出目录）、`pnpm build:extension:preview` 与[隔离 Chrome 复测](docs/acceptance/2026-12-25-floating.md)通过。使用模拟商品页，未部署或发布。
+
+## 2026-12-25 · 修复 · 叶子直开原生侧栏与未支持商品提示
+
+- 在 `extension/src/content.ts`、`side-state.ts`、`side.ts` 等文件分开识别商品页与品类。在有效 Amazon.com 商品链接上保留入口，按情况提示品类暂不支持、缺少详情或规格不明确。扩展版本升至 0.1.1，补齐 /gp/aw/d/ 路径。
+- 放大叶子并使用独立六点拖柄，点击直开原生侧栏。打开失败或连接超时显示页内结果、提示和重试入口。同步 README、规格、中英文指南和浏览器测试。
+- `pnpm typecheck`、`pnpm test`（41 项）、`pnpm build`（独立网站输出目录）、`pnpm build:extension:preview` 及[隔离 Chrome 模拟商品页复测](docs/acceptance/2026-12-25-floating.md)通过。未在真实 Amazon 页面验收，未部署或发布。
+
+## 2026-12-25 · 修复 · 叶子先打开商品小卡片，按需进入详情侧栏
+
+- 更新 `extension/src/floating.ts`、`panel.ts` 和 `panel-style.ts`，点击叶子先显示商品信息及评分或识别提示。设置与关闭放在卡片顶部，选择详情按钮后才请求原生侧栏。连接失败保留卡片并允许重试。
+- 更新扩展版本至 0.1.2，同步使用指南、规格和测试。`pnpm typecheck`、`pnpm test`（41 项）、`pnpm build`（独立网页输出目录）、`pnpm build:extension:preview` 与[隔离 Chrome 模拟页复测](docs/acceptance/2026-12-25-floating.md)通过。未部署或发布。
+
+## 2026-12-25 · 修复 · 避免其他购物浮层截获叶子点击
+
+- 在 `extension/src/panel.ts`、`panel-style.ts` 和 `floating.ts` 将叶子和拖柄置于独立的浏览器顶层，在外部点击或焦点进入 iframe 时收起小卡片。保留点击预览、按需打开详情，扩展升至 0.1.3。
+- 新增仅供测试的购物浮层扩展。通过 `pnpm typecheck`、`pnpm test`（41 项）、`pnpm build`（独立网页输出目录）、`pnpm build:extension:preview` 和[隔离 Chrome 双扩展对照测试](docs/acceptance/2026-12-25-floating.md)。未在真实 Honey 与 Amazon 环境验收，未部署或发布。
+
+## 2026-12-25 · 修复 · 下调商品页叶子的默认位置
+
+- 在 `extension/src/floating.ts` 将默认位置调至视口高度的 32%，距顶部最多 252 px。拖动后在当前页面保留手动位置，继续避让购买按钮。扩展版本升至 0.1.4。
+- 更新 `tests/extension-check/discovery.mjs` 的窗口缩放和拖动检查。通过 `pnpm typecheck`、`pnpm test`（41 项）、`pnpm build`（独立网页输出目录）、`pnpm build:extension:preview` 和[隔离 Chrome 复测](docs/acceptance/2026-12-25-floating.md)。未在真实 Honey 和线上 Amazon 环境验收，未部署或发布。

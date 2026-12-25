@@ -14,11 +14,14 @@ assert.ok(process.argv.length <= 3 && process.argv.slice(2).every(arg => ['--liv
 const extension = fileURLToPath(new URL(discovery ? '../../dist/extension' : '../../dist/extension-preview', import.meta.url));
 const manifest = JSON.parse(await readFile(join(extension, 'manifest.json'), 'utf8'));
 assert.deepEqual(manifest.host_permissions, [discovery ? 'https://ecopick.carbontrackapp.com/*' : 'http://127.0.0.1/*']);
+const extensions = discovery
+  ? [extension, fileURLToPath(new URL('companion/',import.meta.url))].join(',')
+  : extension;
 const profile = await mkdtemp(join(tmpdir(), 'ecopick-chromium-'));
 const context = await chromium.launchPersistentContext(profile, {
   executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
   channel: 'chromium', headless: true, chromiumSandbox: true, acceptDownloads: false,
-  args: ['--disable-extensions-except=' + extension, '--load-extension=' + extension, '--disable-sync', '--no-first-run'],
+  args: ['--disable-extensions-except=' + extensions, '--load-extension=' + extensions, '--disable-sync', '--no-first-run'],
 });
 
 const snapshotUrl = 'http://127.0.0.1:8792/api/extension-air';
@@ -60,8 +63,16 @@ async function run() {
       return route.continue();
     }
     if ((discovery || cloud) && url.startsWith('chrome-extension://')) return route.continue();
+    if (discovery && url === 'https://ecopick.carbontrackapp.com/api/v1/matches') {
+      return route.fulfill({json:{match:null}});
+    }
     if (discovery && req.serviceWorker()) {
       calls.push([url,req.postData()]);
+      if (url.endsWith('/analyses') && req.postDataJSON().asin === 'ZZPAPER001') {
+        return route.fulfill({ json:{asin:'ZZPAPER001',marketplace:'amazon-us',state:'rated',
+          rating:{profileName:'Copy Paper Materials & Packaging Rating',profileVersion:'1.0.0',
+            score:{min:36,max:46},grade:'C',upperGrade:'B',provisional:false},recommendations:[]} });
+      }
       return route.fulfill({status:503,body:'Unavailable'});
     }
     if (req.serviceWorker()) {
@@ -97,9 +108,9 @@ async function run() {
   if (discovery || cloud) {
     const { checkDiscovery, checkCloud } = await import('./discovery.mjs');
     await (cloud ? checkCloud : checkDiscovery)({context, page, session, worker, expectLabel, calls,
-      async visit(asin, html) {
+      async visit(asin, html, path = '/dp/') {
         fixture = html;
-        activeURL = 'https://www.amazon.com/dp/' + asin;
+        activeURL = 'https://www.amazon.com' + path + asin;
         await page.goto(activeURL);
       },
     });
@@ -145,7 +156,19 @@ async function run() {
   fixture = '<h1 id="productTitle">White Copy Paper, 8.5 x 11, 20 lb, 92 Brightness, 5000 Sheets</h1>';
   activeURL = 'https://www.amazon.com/dp/B00154Z0L4';
   await page.goto(activeURL);
-  console.log('Fixture Boise', await expectLabel(/EcoPick · C/));
+  await expectLabel(/^EcoPick · Copy paper$/);
+  const {nodes} = await session.send('Accessibility.getFullAXTree');
+  const leaf = nodes.find(n => n.role?.value === 'button' && n.name?.value === 'EcoPick · Copy paper');
+  await session.send('DOM.focus',{backendNodeId:leaf.backendDOMNodeId});
+  await page.keyboard.press('Enter');
+  const until = Date.now() + 8000;
+  while (true) {
+    const result = await session.send('Accessibility.getFullAXTree');
+    if (result.nodes.some(n => n.role?.value === 'StaticText' && n.name.value === 'C')) break;
+    assert.ok(Date.now() < until, 'Expected Boise grade C inside the open card');
+    await delay(80);
+  }
+  console.log('Fixture Boise grade C on click');
   assert.ok(local.some(([method, status]) => method === 'GET' && status === 200));
   assert.ok(local.some(([method, status]) => method === 'POST' && status === 200));
   if (process.argv.includes('--live')) {

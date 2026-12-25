@@ -1,24 +1,42 @@
 * {box-sizing:border-box}
-[hidden], section:empty, p:empty {display:none!important}
-body {margin:0;background:#f6f8f2;color:#183d2d;font:14px/1.5 system-ui,sans-serif;overflow-wrap:anywhere}
-header {display:flex;align-items:center;gap:8px;font-size:20px;font-weight:700;border-bottom:1px solid #d7e0d5;padding:14px 16px}
-main {padding:16px;display:grid;gap:14px}
-section {display:grid;gap:10px}
-#item,#actions,#analysis {background:#fff;border:1px solid #dbe4d8;border-radius:12px;padding:16px}
-#item {border-top:4px solid #467e52}
+[hidden],section:empty,p:empty {display:none!important}
+body {margin:0;background:#f6f8f5;color:#183d2d;font:14px/1.5 system-ui,sans-serif;overflow-wrap:anywhere}
+header {display:flex;align-items:center;gap:8px;font-size:20px;letter-spacing:-.6px;font-weight:700;background:white;border-bottom:1px solid #dee6de;padding:14px 16px}
+main,section,.candidate {display:grid;gap:12px;min-width:0}
+main {padding:14px}
+#item,#actions,#analysis {background:white;border:1px solid #dfe8df;border-radius:16px;padding:16px}
+#item {gap:5px}
+#analysis {gap:10px}
+#analysis:has(.score) {padding:10px}
+#analysis > :not(.score), #analysis details {padding:4px 6px}
+#analysis > div:has(.score) {padding:0}
+#analysis details {font-size:13px}
+#analysis details p {margin:6px 0}
+#analysis .score + details {margin-top:8px}
 h2,h3,h4,p {margin:0}
-h2 {font:normal 24px/1.16 Georgia,serif}
+h2 {font:650 21px/1.25 system-ui;letter-spacing:-.5px}
+h3,h4 {font-size:15px;line-height:1.4}
 small,.specs,.message {color:#52685a;font-size:13px}
 ul {padding:0 0 0 18px;margin:0}
-button {border:1px solid #c2d3c4;border-radius:7px;background:white;font:600 13px system-ui;color:#215239;padding:9px 11px;cursor:pointer}
-button:disabled {opacity:.6;cursor:default}
-#saved {margin-left:auto}
-#submit {background:#174b31;color:white;border-color:#174b31}
+#item ul {padding:0;list-style:none;margin:7px 0;font-variant-numeric:tabular-nums}
+#item li {padding:6px 0;border-bottom:1px solid #edf1ec}
+button {border:1px solid #c2d3c4;border-radius:9px;background:white;font:600 13px system-ui;color:#215239;padding:10px 11px;cursor:pointer}
+button:hover {background:#eff6ed}
+button:disabled {opacity:.65;cursor:default}
+#saved {margin-left:auto;padding:7px 10px}
+#local {background:#145739;color:white;border-color:#145739}
+#local:hover {background:#103e2c}
 #refresh {background:transparent;justify-self:start}
-label {display:flex;gap:6px;font-size:13px}
+label {display:flex;align-items:start;gap:6px;font-size:13px}
 input {accent-color:#174b31}
-a,summary {color:#235b41;cursor:pointer}
-.rating,.price,.candidate {display:grid;gap:5px}
-.candidate {border-top:1px solid #dbe4d8;padding-top:10px}
-#cloud div {margin-top:8px;padding:10px;background:#edf5e6;border-radius:6px}
+a,summary {color:#235b41;cursor:pointer;font-weight:600}
+.price,.candidate {display:grid;gap:5px}
+.alternatives,.candidate + .candidate {border-top:1px solid #dbe4d8;padding-top:14px}
+.candidate .score {padding:10px;gap:10px}
+.candidate .score .letter {height:44px;flex-basis:40px;font-size:24px;border-radius:12px 12px 12px 3px}
+.candidate .score div strong {font-size:18px}
+.high-premium {color:#81450f;font-weight:600}
+#cloud div {margin-top:8px;padding:10px;background:#edf5e6;border-radius:8px}
 #notice,#cloud {font-size:13px}
+#settings {font-size:13px}
+#settings label {margin:9px 0}

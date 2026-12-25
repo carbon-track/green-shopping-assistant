@@ -6,8 +6,8 @@
 <link rel="stylesheet" href="side.css">
 <header><img src="icons/48.png" width="30" height="30" alt="">EcoPick<button id="saved">Saved products</button></header>
 <main>
+  <section id="analysis" aria-live="polite"></section>
   <section id="item"></section>
-  <section id="analysis"></section>
   <section id="actions" hidden>
     <button id="local">Save on device</button>
     <p id="notice" role="status"></p>
@@ -16,6 +16,11 @@
     <label><input id="automatic" type="checkbox"> Auto-submit new products while this panel is open</label>
   </section>
   <button id="refresh">Refresh</button>
+  <details id="settings" hidden>
+    <summary>Settings</summary>
+    <label><input id="usage" type="checkbox" disabled> Share anonymous usage counts</label>
+    <a href="https://ecopick.carbontrackapp.com/#privacy" target="_blank" rel="noopener noreferrer">Privacy</a>
+  </details>
 </main>
 <script src="side.js"></script>
 </html>

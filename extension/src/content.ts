@@ -3,7 +3,7 @@
 import { parseAmazonProductUrl } from '../../src/shared/amazon';
 import type { AnalysisResponse, ProductHints } from '../../src/shared/contracts';
 import { parsePaperHints, readSelectedVariant, resolveVariant, type ActiveVariant } from './amazon-page';
-import type { PageState } from './side-state';
+import type { PageDiscovery, PageState } from './side-state';
 import type { LookupReply } from './background';
 import { mountPanel, type Panel } from './panel';
 import { discover, readRows, type Product } from './discovery';
@@ -22,7 +22,7 @@ let pendingSync = false;
 let optedIn = false;
 let consentRevision = 0;
 let pendingConsent: boolean | null = null;
-let usageSession: { analysis: AnalysisResponse; displayed: boolean; clicked: boolean } | null = null;
+let usageSession: { analysis: AnalysisResponse; displayed: boolean; alternatives: boolean; clicked: boolean } | null = null;
 
 // Each panel subscribes to the active tab in its own window. No page state is persisted.
 const subscribers = new Set<chrome.runtime.Port>();
@@ -35,7 +35,11 @@ chrome.runtime.onConnect?.addListener(port => {
   if (port.name !== 'ecopick.side' || port.sender?.id !== chrome.runtime.id) return;
   syncPage();
   subscribers.add(port);
-  port.onDisconnect.addListener(() => subscribers.delete(port));
+  panel?.setSideOpen(true);
+  port.onDisconnect.addListener(() => {
+    subscribers.delete(port);
+    panel?.setSideOpen(subscribers.size > 0);
+  });
   port.onMessage.addListener(message => {
     syncPage();
     if (!state || message?.key !== pageKey) return;
@@ -62,39 +66,37 @@ function scheduleSync() {
 
 function syncPage() {
   const parsed = parseAmazonProductUrl(location.href);
-  const title = document.querySelector('#productTitle');
-  const anchor = title?.closest('h1') ?? title;
-  if (!parsed.ok || !anchor) {
+  if (!parsed.ok) {
     variant = null;
     clearPanel();
     return;
   }
 
+  // A product URL is enough for the launcher, even while the title or variant is changing.
   const selectedAsin = readSelectedVariant(document);
-  if (selectedAsin === undefined) {
-    clearPanel();
-    return;
-  }
-  variant = resolveVariant(variant, { pathAsin: parsed.asin, selectedAsin });
-  const { asin } = variant;
-  const name = title?.textContent ?? '';
-  const rows = readRows(document);
+  if (selectedAsin !== undefined) {
+    variant = resolveVariant(variant, { pathAsin: parsed.asin, selectedAsin });
+  } else if (variant?.pathAsin !== parsed.asin) variant = null;
+  const asin = variant?.asin ?? parsed.asin;
+  const name = document.querySelector('#productTitle, #ebooksProductTitle, #title > h1')?.textContent?.trim() ?? '';
+  const rows = name ? readRows(document) : [];
   const hovered = document.querySelector('[id*="twister" i] [data-asin]:hover');
   const hover = !!hovered && hovered.getAttribute('data-asin')?.toUpperCase() !== asin;
-  const found = discover(name, rows, asin, hover);
-  if (!found) {
-    clearPanel();
-    return;
-  }
+  const found: PageDiscovery = selectedAsin === undefined
+    ? {category:'unknown', issue:'Could not identify the selected variant. Choose a size or model and try again.'}
+    : !name
+      ? {category:'unknown', issue:'Product details not detected. Refresh the Amazon page and try again.'}
+      : discover(name, rows, asin, hover) ?? {category:'unknown', issue:'This product category is not supported yet.'};
   let air: AirInput | null = null;
   if (__AIR_PREVIEW__ && found.category === 'air-cleaner') {
     air = 'issue' in found ? { issue: found.issue } : airInput(name, rows, asin);
   }
-  const paper = found.category === 'copy-paper';
+  const paper = found.category === 'copy-paper' && !hover
+    && !rows.some(([label,value]) => label === 'asin' && value.toUpperCase() !== asin);
   const hints = paper && 'product' in found ? parsePaperHints(name, new Map(rows)) : undefined;
-  const nextKey = JSON.stringify([asin, found, air, hints]);
+  const nextKey = JSON.stringify([asin, found, air, hints, paper]);
   if (!panel) {
-    panel = mountPanel(anchor, {
+    panel = mountPanel({
       retry() {
         pageKey = '';
         syncPage();
@@ -105,15 +107,16 @@ function syncPage() {
       onConsentChange: saveConsent,
     });
     panel.setConsent(optedIn);
+    panel.setSideOpen(subscribers.size > 0);
   }
-  panel.placeAfter(anchor);
+  panel.attach();
   if (pageKey === nextKey) return;
   pageKey = nextKey;
   requestId++;
   usageSession = null;
   current = 'product' in found ? found.product : null;
   broadcast({key:pageKey,asin,found,loading:paper || !!air});
-  panel.showDiscovery(found, paper || !!air);
+  panel.showDiscovery(asin, found, paper || !!air);
   scheduleSave();
   if (air || paper) void loadVariant(asin, air, hints);
 }
@@ -183,20 +186,27 @@ async function loadVariant(asin: string, air: AirInput | null, hints?: ProductHi
   syncPage();
   if (requestId !== currentRequest || variant?.asin !== asin || !panel) return;
   if (reply?.ok && reply.analysis.asin === asin) {
-    usageSession = { analysis: reply.analysis, displayed: false, clicked: false };
+    usageSession = { analysis: reply.analysis, displayed: false, alternatives: false, clicked: false };
     if (state) broadcast({...state,loading:false,analysis:reply.analysis});
     panel.showAnalysis(reply.analysis);
     recordDisplay();
   } else {
-    if (state) broadcast({...state,loading:false,error:true});
-    panel.showError(reply?.ok === false && reply.busy);
+    const {busy, disabled} = reply?.ok === false ? reply : {};
+    if (state) broadcast({...state,loading:false,error:true,busy,disabled});
+    panel.showError(busy,disabled);
   }
 }
 
 function recordDisplay() {
-  if (!optedIn || !panel?.isOpen() || !usageSession || usageSession.displayed) return;
+  if (!optedIn || !panel?.isOpen() || !usageSession) return;
+  for (const event of displayedUsageEvents(usageSession.analysis)) {
+    if (event === 'recommendations-shown') {
+      if (usageSession.alternatives || !panel.showsAlternatives()) continue;
+      usageSession.alternatives = true;
+    } else if (usageSession.displayed) continue;
+    sendUsage(event);
+  }
   usageSession.displayed = true;
-  for (const event of displayedUsageEvents(usageSession.analysis)) sendUsage(event);
 }
 
 function recordClick() {

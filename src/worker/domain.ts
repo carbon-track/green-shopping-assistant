@@ -108,6 +108,22 @@ export const PAPER_PROFILE_V1: ScoringProfile = {
   thresholds: { A: 90, B: 45, C: 27, D: 11 },
 };
 
+// Local listing estimate only. Never issue a catalog Rating from unverified specs.
+export const LED_EFFICACY_PREVIEW = {
+  id: 'led-efficacy', version: '0.1.0', name: 'LED efficacy estimate',
+  reference: 210, thresholds: { A: 160, B: 135, C: 110, D: 85 },
+  source: 'https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:02019R2015-20230930',
+} as const;
+
+export function estimateLedEfficacy(lumens: number, watts: number) {
+  if (!Number.isFinite(lumens) || !Number.isFinite(watts) || lumens <= 0 || watts <= 0) return null;
+  const efficacy = lumens / watts;
+  if (!Number.isFinite(efficacy)) return null;
+  const { reference, thresholds } = LED_EFFICACY_PREVIEW;
+  const grade: Grade = (['A','B','C','D'] as const).find(g => efficacy >= thresholds[g]) ?? 'E';
+  return { grade, score: Math.round(Math.min(1, efficacy / reference) * 100), efficacy };
+}
+
 const DAY_MS = 24 * 60 * 60 * 1_000;
 const GRADES = ['A', 'B', 'C', 'D', 'E'] as const;
 const UNKNOWN_RANGE: Interval = { min: 0, max: 100 };

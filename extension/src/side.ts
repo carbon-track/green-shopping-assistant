@@ -1,8 +1,14 @@
 import './side.css';
 import { categories, canSave, describeProduct, type Product } from '../../src/shared/products';
 import { disclosure, displayReceipt, energyDetails, lookup, upload } from './cloud';
+import { listingSummary, ratingError, scoreCss } from './score';
+import { USAGE_CONSENT_KEY } from './usage';
 import { buildAnalysis } from './panel';
 import type { PageState } from './side-state';
+
+const sheet = new CSSStyleSheet();
+sheet.replaceSync(scoreCss);
+document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
 
 const item = document.querySelector('#item')!;
 const analysis = document.querySelector('#analysis')!;
@@ -12,6 +18,26 @@ const submit = document.querySelector<HTMLButtonElement>('#submit')!;
 const notice = document.querySelector('#notice')!;
 const cloud = document.querySelector<HTMLElement>('#cloud')!;
 const automatic = document.querySelector<HTMLInputElement>('#automatic')!;
+const usage = document.querySelector<HTMLInputElement>('#usage')!;
+if (!__AIR_PREVIEW__) {
+  const settings = document.querySelector<HTMLDetailsElement>('#settings')!;
+  settings.hidden = false;
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === 'local' && USAGE_CONSENT_KEY in changes) {
+      usage.checked = changes[USAGE_CONSENT_KEY].newValue === true;
+    }
+  });
+  void chrome.storage.local.get(USAGE_CONSENT_KEY).then(values => {
+    usage.checked = values[USAGE_CONSENT_KEY] === true;
+    usage.disabled = false;
+  }).catch(() => {});
+  usage.onchange = async () => {
+    usage.disabled = true;
+    try { await chrome.storage.local.set({[USAGE_CONSENT_KEY]:usage.checked}); }
+    catch { usage.checked = !usage.checked; }
+    finally { usage.disabled = false; }
+  };
+}
 let port: chrome.runtime.Port | undefined;
 let tabId: number | undefined;
 let connection = 0;
@@ -25,7 +51,7 @@ function clear() {
   window.clearTimeout(timer);
   selected = undefined;
   page = null;
-  item.textContent = 'Open a supported Amazon.com product to check its details.';
+  item.textContent = 'No product detected. Open an Amazon.com product page or reload the current tab.';
   analysis.replaceChildren();
   actions.hidden = true;
   cloud.replaceChildren();
@@ -93,10 +119,12 @@ function render(next: PageState | null) {
   if (!next) return clear();
   const {found,asin} = next;
   const changed = page?.key !== next.key;
+  const summary = changed && 'product' in found && found.category !== 'copy-paper' && !next.loading && !next.air && !next.error
+    ? listingSummary(found.product,true) : null;
   if (changed) {
     clear();
     page = next;
-    const category = categories[found.category];
+    const category = found.category === 'unknown' ? 'Amazon product' : categories[found.category];
     const heading = document.createElement('h2');
     heading.textContent = category;
     const meta = document.createElement('small');
@@ -112,7 +140,8 @@ function render(next: PageState | null) {
       }
       if (p.barcode) item.append('UPC / GTIN ' + p.barcode);
       const list = document.createElement('ul');
-      for (const spec of describeProduct(p)) {
+      const details = summary?.facts ?? describeProduct(p);
+      for (const spec of details) {
         const li = document.createElement('li');
         li.textContent = spec;
         list.append(li);
@@ -145,16 +174,17 @@ function render(next: PageState | null) {
     notice.textContent = next.saved === 'conflict' ? 'Different details already saved.'
       : next.saved === 'failed' ? 'Could not save. Try again.' : 'Saved on this device.';
   }
+  if (!changed && !completed) return;
   analysis.replaceChildren();
   if (next.loading) analysis.textContent = 'Checking this product…';
-  else if (next.error) analysis.textContent = 'Rating service unavailable.';
+  else if (next.error) analysis.textContent = ratingError(next.busy,next.disabled);
   else if (next.analysis) analysis.append(...buildAnalysis(next.analysis, () => {}));
   else if (next.air) {
     const air = next.air;
     if ('issue' in air) analysis.textContent = air.issue;
     else analysis.append(energyDetails({id:air.id,dataset:'gaa3-swy6',updated:air.updated,
       metrics:[air.annual + ' kWh/year',air.area + ' ft²',air.smoke + ' cfm smoke CADR']}));
-  }
+  } else if (summary) analysis.append(summary.wrap);
 }
 
 function reset() {

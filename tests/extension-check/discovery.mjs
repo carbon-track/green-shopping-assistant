@@ -3,6 +3,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 // Isolated Chrome profile and synthetic HTML only. API calls intercepted by chromium.mjs.
 export async function checkDiscovery({context, page, session, worker, expectLabel, calls, visit}) {
+  const leafY = 257; // 720px viewport, 230px top + half of the 54px leaf.
   const queue = await context.newPage();
   queue.setDefaultTimeout(5000);
   queue.on('pageerror',error => console.error(error));
@@ -20,6 +21,32 @@ export async function checkDiscovery({context, page, session, worker, expectLabe
     <tr><th>Item model number</th><td id="model">M-${asin}</td></tr>
     <tr><th>${field}</th><td>${value}</td></tr>
     <tr><th>Account</th><td>PRIVATE</td></tr></table>`;
+  await page.bringToFront();
+  await visit('ZZOTHER001',rows('ZZOTHER001','LED light bulb','Wattage','8 W'));
+  await expectLabel(/LED bulb/);
+  const other = page.getByRole('button',{name:'Other tips'});
+  await other.click({timeout:4000});
+  await page.locator('iframe[title="Other shopping preview"]').waitFor({timeout:3000});
+  await delay(300);
+  const target = await page.evaluate(y => document.elementFromPoint(innerWidth - 30,y)?.tagName,leafY);
+  await page.mouse.click(1250,leafY);
+  await delay(300);
+  const previewOpen = async () => (await session.send('Accessibility.getFullAXTree')).nodes
+    .some(n => n.role?.value === 'dialog' && n.name?.value === 'EcoPick');
+  assert.ok(await previewOpen(), 'First click after other shopping preview must open EcoPick. Hit target: ' + target);
+  // Click the visible strip of the other frame above the EcoPick card.
+  await page.mouse.click(1080,150);
+  await delay(100);
+  assert.equal(await previewOpen(),false);
+  await page.mouse.click(1250,leafY);
+  assert.ok(await previewOpen());
+  await other.click();
+  assert.equal(await previewOpen(),false);
+  await page.mouse.click(1250,leafY);
+  assert.ok(await previewOpen());
+  await page.keyboard.press('Escape');
+  assert.equal(await previewOpen(),false);
+  console.log('Other shopping widget → EcoPick → other widget → EcoPick passed.');
   await visit('ZZLIGHT001',rows('ZZLIGHT001','LED light bulb','Wattage','8 W'));
   await expectLabel(/LED bulb/);
   await delay(1100);
@@ -32,7 +59,9 @@ export async function checkDiscovery({context, page, session, worker, expectLabe
     await session.send('DOM.focus',{backendNodeId:button.backendDOMNodeId});
     await page.keyboard.press('Enter');
   }
+  await page.bringToFront();
   await press(/^EcoPick/);
+  await delay(300);
   await press(/Save on this device/);
   await cards.first().waitFor({timeout:3000});
   assert.match(await cards.first().innerText(),/8 W/);
@@ -91,9 +120,157 @@ export async function checkDiscovery({context, page, session, worker, expectLabe
   await queue.getByRole('button',{name:'Remove ZZLIGHT002'}).click();
   await cards.first().waitFor({state:'detached',timeout:3000});
   await page.bringToFront();
+  const light = rows('ZZLIGHT003','Soft white LED light bulb','Wattage','9 W')
+    .replace('</table>', '<tr><th>Brightness</th><td id="lumens">800 lm</td></tr></table><input id="search">');
+  await visit('ZZLIGHT003',light);
+  await page.locator('#search').focus();
+  const leaf = /^EcoPick · LED bulb$/;
+  await expectLabel(leaf);
+  const text = async () => (await session.send('Accessibility.getFullAXTree')).nodes
+    .filter(n => n.role?.value === 'StaticText').map(n => n.name.value).join(' ');
+  await delay(1100);
+  assert.doesNotMatch(await text(),/LED efficacy estimate|~D/);
+  assert.equal(await page.evaluate(() => document.activeElement.id),'search');
+  async function assertLeafTop(expected) {
+    const {nodes} = await session.send('Accessibility.getFullAXTree');
+    const trigger = nodes.find(n => n.role?.value === 'button' && leaf.test(n.name.value));
+    const {model} = await session.send('DOM.getBoxModel',{backendNodeId:trigger.backendDOMNodeId});
+    assert.ok(Math.abs(model.border[1] - expected) < 1, 'Leaf top ' + model.border[1] + ', expected ' + expected);
+  }
+  for (const [height,expected] of [[600,192],[900,252],[720,230.4]]) {
+    await page.setViewportSize({width:1280,height});
+    await delay(120);
+    await assertLeafTop(expected);
+  }
+  if (process.env.ECOPICK_CAPTURE) await page.screenshot({path:process.env.ECOPICK_CAPTURE + '-leaf.png',clip:{x:1130,y:leafY - 70,width:150,height:140}});
+  await page.mouse.move(1258,leafY);
+  await delay(380);
+  if (process.env.ECOPICK_CAPTURE) await page.screenshot({path:process.env.ECOPICK_CAPTURE + '-hover.png',clip:{x:1130,y:leafY - 70,width:150,height:140}});
+  assert.doesNotMatch(await text(),/LED efficacy estimate/);
+  await page.mouse.click(1230,leafY);
+  await delay(300);
+  assert.match(await text(),/LED efficacy estimate.*42.*88.9 lm\/W/);
+  if (process.env.ECOPICK_CAPTURE) await page.screenshot({path:process.env.ECOPICK_CAPTURE + '-card.png',clip:{x:930,y:leafY - 70,width:350,height:486}});
+  assert.doesNotMatch(await text(),/Could not open|Side panel not connected/);
+  assert.equal(await worker.evaluate(async () => (await chrome.runtime.getContexts({contextTypes:['SIDE_PANEL']})).length),0);
+  await press(/^Settings$/);
+  assert.match(await text(),/Privacy/);
+  await press(/^Settings$/);
+  await page.mouse.click(1230,leafY);
+  assert.doesNotMatch(await text(),/LED efficacy estimate/);
+  await page.locator('#lumens').evaluate(el => { el.textContent = '1440 lm'; });
+  await delay(180);
+  await expectLabel(leaf);
+  assert.doesNotMatch(await text(),/LED efficacy estimate|~A/);
+  await press(leaf);
+  await delay(220);
+  assert.match(await text(),/LED efficacy estimate.*76.*160 lm\/W/);
+  await page.locator('#twister button').evaluate(el => { el.dataset.asin = 'ZZLIGHT004'; });
+  await expectLabel(/Check identity/);
+  assert.doesNotMatch(await text(),/LED efficacy estimate/);
+  await page.locator('#id').evaluate(el => { el.textContent = 'ZZLIGHT004'; });
+  await expectLabel(leaf);
+  await delay(1100);
+  assert.doesNotMatch(await text(),/LED efficacy estimate/);
+  await page.mouse.move(1258,leafY);
+  await delay(250);
+  await page.mouse.move(1269,leafY);
+  await page.mouse.down();
+  await page.mouse.move(1269,380);
+  await page.mouse.up();
+  await delay(300);
+  assert.doesNotMatch(await text(),/LED efficacy estimate/);
+  await page.setViewportSize({width:1280,height:900});
+  await delay(120);
+  await assertLeafTop(353.4);
+  await page.setViewportSize({width:1280,height:720});
+  await delay(120);
+  await page.mouse.click(1230,380);
+  await delay(220);
+  assert.match(await text(),/LED efficacy estimate/);
+  await page.keyboard.press('Escape');
+  assert.doesNotMatch(await text(),/LED efficacy estimate/);
+  await page.mouse.move(400,200);
+  await visit('ZZLIGHT003',light);
+  await expectLabel(leaf);
+  const side = await context.newPage();
+  await side.goto(new URL('side.html',worker.url()).href);
+  await page.bringToFront();
+  await side.setViewportSize({width:340,height:760});
+  await side.getByText('LED efficacy estimate').waitFor({timeout:4000});
+  assert.match(await side.locator('#analysis').innerText(),/42.*100/);
+  assert.doesNotMatch(await text(),/LED efficacy estimate/);
+  assert.equal((await session.send('Accessibility.getFullAXTree')).nodes.some(n => n.role?.value === 'button' && /^EcoPick/.test(n.name?.value)),false);
+  if (process.env.ECOPICK_CAPTURE) await side.screenshot({path:process.env.ECOPICK_CAPTURE + '-side.png',fullPage:true});
+  const before = calls.length;
+  await visit('ZZBOOK0001','<h1 id="productTitle">Notebook cover</h1>','/gp/product/');
+  await side.getByText(/category is not supported/).waitFor({timeout:4000});
+  assert.match(await side.locator('#item').innerText(),/ZZBOOK0001/);
+  assert.equal(await side.locator('#actions').isVisible(),false);
+  assert.equal(await side.locator('.score').count(),0);
+  await visit('ZZBOOK0002','<main>Still loading</main>','/gp/aw/d/');
+  await side.getByText(/details not detected/).waitFor({timeout:4000});
+  await page.locator('main').evaluate(el=>{ el.innerHTML='<h1 id="productTitle">Book cover</h1>'; });
+  await side.getByText(/category is not supported/).waitFor({timeout:4000});
+  assert.equal(calls.length,before);
+  await side.close();
+  await expectLabel(/Amazon product/);
   await press(/^EcoPick/);
-  await press(/Open side panel/);
-  await delay(800);
+  await delay(300);
+  assert.match(await text(),/category is not supported/);
+  assert.doesNotMatch(await text(),/Could not open the side panel/);
+  if (process.env.ECOPICK_CAPTURE) await page.screenshot({path:process.env.ECOPICK_CAPTURE + '-unsupported.png',clip:{x:930,y:leafY - 70,width:350,height:330}});
+  await worker.evaluate(() => {
+    globalThis.nativeOpen = chrome.sidePanel.open;
+    chrome.sidePanel.open = async () => { throw new Error('Simulated panel failure'); };
+  });
+  await press(/View details in side panel/);
+  await delay(250);
+  assert.match(await text(),/Could not open the side panel/);
+  if (process.env.ECOPICK_CAPTURE) await page.screenshot({path:process.env.ECOPICK_CAPTURE + '-fallback.png',clip:{x:910,y:leafY - 70,width:370,height:440}});
+  await worker.evaluate(() => { chrome.sidePanel.open = async () => {}; });
+  await press(/View details in side panel/);
+  await delay(2050);
+  assert.match(await text(),/Side panel not connected/);
+  await worker.evaluate(() => { chrome.sidePanel.open = globalThis.nativeOpen; });
+  await page.mouse.click(400,200);
+  assert.doesNotMatch(await text(),/category is not supported|Side panel not connected/);
+  await press(/^EcoPick/);
+  assert.match(await text(),/category is not supported/);
+  assert.doesNotMatch(await text(),/Side panel not connected/);
+  await press(/Close EcoPick/);
+  await visit('ZZBOOK0003','<main>Missing title</main>','/sample/dp/');
+  await expectLabel(/Amazon product/);
+  await press(/^EcoPick/);
+  await delay(300);
+  assert.match(await text(),/details not detected/);
+  await page.evaluate(()=>history.pushState({},'', '/s?k=sample'));
+  await delay(300);
+  assert.doesNotMatch(await text(),/details not detected/);
+  assert.equal((await session.send('Accessibility.getFullAXTree')).nodes.some(n=>n.role?.value==='button' && /^EcoPick/.test(n.name?.value)),false);
+  await visit('ZZLIGHT003',light + '<button id="add-to-cart-button" style="position:fixed;right:10px;top:248px">Add to cart</button>');
+  await expectLabel(leaf);
+  await delay(350);
+  assert.equal(await page.evaluate(y => document.elementFromPoint(1258,y)?.id,leafY),'add-to-cart-button');
+  await visit('ZZPAPER001',rows('ZZPAPER001','White copy paper, Letter, 20 lb, 92 Bright, 500 Sheets','Sheet Count','500'));
+  await expectLabel(/^EcoPick · Copy paper$/);
+  await delay(1100);
+  assert.doesNotMatch(await text(),/36–46|C min|Possible grades/);
+  await press(/^EcoPick/);
+  await delay(300);
+  assert.match(await text(),/36–46.*100.*Possible grades C–B/);
+  console.log('Leaf-only trigger, click, focus, drag, Escape, variant, LED estimate, paper range and side panel passed.');
+  if (process.env.ECOPICK_CAPTURE) await page.screenshot({path:process.env.ECOPICK_CAPTURE + '-paper.png',clip:{x:930,y:leafY - 70,width:350,height:486}});
+  await visit('ZZBOOK0004','<h1 id="productTitle">Notebook cover</h1>');
+  await expectLabel(/Amazon product/);
+  await page.mouse.move(1252,leafY);
+  await delay(350);
+  await page.mouse.click(1230,leafY);
+  await delay(350);
+  assert.match(await text(),/category is not supported/);
+  assert.equal(await worker.evaluate(async () => (await chrome.runtime.getContexts({contextTypes:['SIDE_PANEL']})).length),0);
+  await press(/View details in side panel/);
+  await delay(1000);
   const contexts = await worker.evaluate(async()=> (await chrome.runtime.getContexts({})).map(c=>c.contextType));
   console.log('Extension contexts after native open',contexts);
   assert.ok(contexts.includes('SIDE_PANEL'));
@@ -101,7 +278,7 @@ export async function checkDiscovery({context, page, session, worker, expectLabe
 }
 
 // --cloud only. Use an isolated local Wrangler instance with the documented test-only review key.
-export async function checkCloud({context,page,worker,expectLabel,calls,visit}) {
+export async function checkCloud({context,page,worker,calls,visit}) {
   const side = await context.newPage();
   side.setDefaultTimeout(7000);
   side.on('pageerror',error => console.error(error));
@@ -112,10 +289,10 @@ export async function checkCloud({context,page,worker,expectLabel,calls,visit}) 
     <table id="productDetails_detailBullets_sections1">
     <tr><th>ASIN</th><td>${asin}</td></tr><tr><th>Brand</th><td>Eco Test</td></tr>
     <tr><th>Model Number</th><td>M-123</td></tr><tr><th>Screen Size</th><td>27 Inches</td></tr></table>`);
-  await expectLabel(/Monitor/);
+  // A connected side panel suppresses the page badge.
   await side.getByText('No reviewed identity yet.').waitFor();
   assert.equal(calls.length,0);
-  assert.match(await side.locator('#item').innerText(), /Screen 27 in/);
+  assert.match(await side.locator('#analysis').innerText(), /Screen\s*27 in/);
   const submit = side.locator('#submit');
   side.once('dialog',d=>d.dismiss());
   await submit.click();
@@ -127,7 +304,7 @@ export async function checkCloud({context,page,worker,expectLabel,calls,visit}) 
   const admin = await context.newPage();
   admin.setDefaultTimeout(7000);
   await admin.goto('http://127.0.0.1:8791/review');
-  await side.getByText(/Open a supported/).waitFor();
+  await side.getByText(/No product detected/).waitFor();
   await admin.locator('input[name=token]').fill('local-review-only-change-me');
   await admin.getByText('Open queue').click();
   const card = admin.locator('article').filter({hasText:asin});
@@ -149,6 +326,6 @@ export async function checkCloud({context,page,worker,expectLabel,calls,visit}) 
   assert.equal(calls[1].asin,second);
   await side.locator('#automatic').uncheck();
   await page.locator('h1').evaluate(el=>{el.textContent='Unrelated item';});
-  await side.getByText(/Open a supported/).waitFor();
+  await side.getByText(/category is not supported/).waitFor();
   console.log('Toolbar behavior, side document, opt-in, D1 queue, review UI, reuse, tab and product changes passed.');
 }

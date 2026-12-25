@@ -1,3 +1,4 @@
+import { ledEstimate } from '../extension/src/score';
 import { describeProduct, discover, type Product, type Row } from '../extension/src/discovery';
 import { canSave, reconcile, validProduct } from '../extension/src/records';
 
@@ -198,4 +199,24 @@ test('pending observations deduplicate, enrich missing data and reject conflicti
   for (const invalid of [{asin:'bad'},{barcode:'123'},{category:'toString'},{specs:{watts:-1}},{specs:{value:'free text'}},{specs:{annualCost:22}}]) {
     assert.equal(validProduct({...p,...invalid}),false);
   }
+});
+
+test('LED preview uses actual power, scores separately and grades before rounding', () => {
+  const lamp = (watts:string,lumens:string) => listing('LED bulb, 60W equivalent', [
+    ['Brightness',lumens + ' lm'],['Wattage',watts],
+  ]);
+  const estimate = ledEstimate(lamp('9 W','800'));
+  assert.equal(estimate?.score,42);
+  assert.equal(estimate?.grade,'D');
+  assert.equal(estimate?.efficacy.toFixed(1),'88.9');
+  for (const [min,grade,below] of [[85,'D','E'],[110,'C','D'],[135,'B','C'],[160,'A','B']] as const) {
+    assert.equal(ledEstimate(lamp('10 W',String(min * 10)))?.grade,grade);
+    assert.equal(ledEstimate(lamp('10 W',String(min * 10 - 0.1)))?.grade,below);
+  }
+  assert.equal(ledEstimate(lamp('4 W','880'))?.score,100);
+  assert.equal(ledEstimate(lamp('60 W equivalent','800')),null);
+  assert.equal(ledEstimate(lamp('0 W','800')),null);
+  assert.equal(ledEstimate(lamp('9 W','0')),null);
+  assert.equal(ledEstimate(listing('LED bulb',[['Wattage','9 W'],['Brightness','800 lm'],['Brightness','1100 lm']])),null);
+  assert.equal(ledEstimate({...lamp('9 W','800'),category:'monitor'}),null);
 });

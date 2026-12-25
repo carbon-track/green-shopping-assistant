@@ -1,4 +1,5 @@
-import { claimLabels, needsShare, publicSource, validSource, type ClaimKind } from '../../src/shared/claims';
+import { recentSnapshot } from '../../src/shared/epa';
+import { claimLabels, needsShare, publicSource, validSource, type Candidate, type ClaimKind } from '../../src/shared/claims';
 import type { AnalysisResponse } from '../../src/shared/contracts';
 import { datasets, energyUrl, type Receipt } from '../../src/shared/submissions';
 import { currentClaimReview } from '../../src/worker/domain';
@@ -7,7 +8,7 @@ import type { Row } from './discovery';
 
 export type Claim = {
   kind: ClaimKind;
-  location: 'Title' | 'Product details' | 'Feature bullets';
+  location: 'Title' | 'Product details' | 'Feature bullets' | 'Reviewed record';
   percent?: number;
   ambiguous?: boolean;
 };
@@ -94,6 +95,7 @@ export interface ClaimContext {
   analysis?: AnalysisResponse;
   receipt?: Receipt | null;
   offline?: boolean;
+  candidate?: Candidate;
 }
 
 export type Finding = {
@@ -155,4 +157,20 @@ export function assessClaims(claims: Claim[], ctx: ClaimContext, now=Date.now())
 
 export function claimTitle(claim: Claim) {
   return (claim.percent === undefined || claim.ambiguous ? '' : claim.percent + '% ') + claimLabels[claim.kind];
+}
+
+// A directory hit is never a claim made by the listing. Only an independently
+// reviewed source may replace a pending reference when the page has no such text.
+export function claimDisplay(claims:Claim[],context:ClaimContext,now=Date.now()) {
+  const {candidate,receipt} = context;
+  const results = assessClaims(claims,context,now);
+  if (!candidate || !recentSnapshot(candidate.snapshot,now) || receipt?.state === 'conflict'
+      || receipt?.state === 'rejected') return {checks:results};
+  const same = results.find(result=>result.claim.kind === candidate.kind);
+  if (same && same.status !== 'Listing only') return {checks:results};
+  if (!same && receipt?.state === 'verified' && receipt.evidence?.some(e=>e.kind===candidate.kind)) {
+    const record = evaluate({kind:candidate.kind,location:'Reviewed record'},context,now);
+    if (record.status === 'Verified') return {checks:[record,...results]};
+  }
+  return {candidate,checks:results.filter(result=>result!==same)};
 }

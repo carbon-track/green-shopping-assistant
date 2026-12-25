@@ -65,6 +65,10 @@ async function run() {
     if ((discovery || cloud) && url.startsWith('chrome-extension://')) return route.continue();
     if (discovery && url === 'https://ecopick.carbontrackapp.com/api/v1/matches') {
       assert.deepEqual(Object.keys(req.postDataJSON()),['asin']);
+      if (req.postDataJSON().asin === 'ZZEPA00004') return route.fulfill({json:{match:{
+        asin:'ZZEPA00004',category:'bath-faucet',brand:'Moen',model:'84216',barcode:'',energy:null,
+        evidence:[{kind:'watersense',tier:'certification',url:'https://certificate.example/faucet',checkedAt:new Date().toISOString()}],
+      }}});
       if (req.postDataJSON().asin === 'ZZCLAIM001') return route.fulfill({json:{match:{
         asin:'ZZCLAIM001',category:'t-shirt',brand:'Example',model:'Trail Tee',barcode:'',energy:null,
         evidence:[{kind:'recycled-polyester',percent:80,tier:'manufacturer',

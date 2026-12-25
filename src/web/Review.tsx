@@ -1,19 +1,28 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { categories, describeProduct } from '../shared/products';
 import { datasets, energyUrl, type EnergyCategory, type Submission } from '../shared/submissions';
-import { needsCertificate, needsShare, reviewable, validSource, type ClaimSource } from '../shared/claims';
+import { needsCertificate, needsShare, reviewable, validSource, type Candidate, type ClaimSource } from '../shared/claims';
 import { CLAIM_REVIEW_V1 } from '../worker/domain';
 import './review.css';
 
 type Queue = {items:Submission[]; next:string|null};
 type Status = Submission['status'];
 
-function EvidenceEditor() {
+function EvidenceEditor({candidate}:{candidate?:Candidate}) {
   const [rows,setRows] = useState<ClaimSource[]>([]);
-  return <details className="source-editor">
+  return <details className="source-editor" open={candidate ? true : undefined}>
     <summary>Public claim evidence ({rows.length})</summary>
     <p>Check the exact variant, material, percentage and packaging scope against a public source.
       Add only links cleared for sharing. Leave empty for identity review alone.</p>
+    {candidate && <aside>
+      <a href={candidate.url} target="_blank" rel="noreferrer">{reviewable[candidate.kind]} candidate ↗</a>
+      {' · '}{candidate.snapshot}
+      <p>{candidate.name} · {candidate.detail}</p>
+      <button type="button" disabled={rows.length >= CLAIM_REVIEW_V1.maxSources || rows.some(r=>r.kind===candidate.kind)}
+        onClick={()=>setRows([...rows,{kind:candidate.kind,tier:'certification',url:candidate.url}])}>
+        Add checked source
+      </button>
+    </aside>}
     {rows.map((row,i) => <fieldset key={i}>
       <legend>Source {i+1}</legend>
       <select aria-label="Claim" value={row.kind} onChange={e=>{
@@ -111,13 +120,13 @@ export default function Review() {
     </>}
     <p role="status">{busy ? 'Working…' : message}</p>
     {queue && !queue.items.length && <p>No products in this queue.</p>}
-    {queue?.items.map(({product:p,energy,updated,note,revision,evidence}) => <article key={p.asin+'-'+revision}>
+    {queue?.items.map(({product:p,energy,updated,note,revision,evidence,candidate}) => <article key={p.asin+'-'+revision}>
       <small>{categories[p.category]} · {new Date(updated).toLocaleString()} · Revision {revision}</small>
       <h2>{[p.brand,p.model].filter(Boolean).join(' ') || categories[p.category]}</h2>
       <a href={'https://www.amazon.com/dp/'+p.asin} target="_blank" rel="noreferrer">{p.asin} ↗</a> {p.barcode}
       <p>{describeProduct(p).join(' · ')}</p>
       {energy ? <p><a href={energyUrl(energy)} target="_blank" rel="noreferrer">ENERGY STAR candidate {energy.id} ↗</a>
-        {' · '}{energy.updated} · {energy.metrics.join(' · ')}</p> : <p>No current official match.</p>}
+        {' · '}{energy.updated} · {energy.metrics.join(' · ')}</p> : Object.hasOwn(datasets,p.category) && <p>No current official match.</p>}
       {note && <p>{note}</p>}
       {evidence?.map(e => <p key={e.kind}>
         <a href={e.url} target="_blank" rel="noreferrer">{reviewable[e.kind]} {e.percent ? e.percent+'%' : ''} ↗</a>
@@ -138,7 +147,7 @@ export default function Review() {
         });
       }}>
         <input name="reason" required maxLength={500} placeholder="Evidence or reason" aria-label={'Review note for '+p.asin}/>
-        {status === 'pending' && <EvidenceEditor/>}
+        {status === 'pending' && <EvidenceEditor candidate={candidate}/>}
         {status === 'pending' ? <><button disabled={busy} value="verified">Verify identity</button>
           <button disabled={busy} value="rejected">Reject</button></> : <button disabled={busy} value="pending">Reopen</button>}
       </form>

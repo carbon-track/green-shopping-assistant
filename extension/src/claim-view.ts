@@ -1,14 +1,50 @@
-import { assessClaims, claimTitle, type Claim, type ClaimContext } from './claims';
+import { claimDisplay, claimTitle, type Claim, type ClaimContext } from './claims';
+import { reviewable, type Candidate } from '../../src/shared/claims';
 import { CLAIM_REVIEW_V1 } from '../../src/worker/domain';
+
+function sourceLink(url:string,label:string) {
+  const link = document.createElement('a');
+  link.href = url;
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  link.textContent = label + ' ↗';
+  return link;
+}
+
+function reference(record:Candidate, full:boolean) {
+  const water = record.kind === 'watersense';
+  const card = document.createElement('div');
+  card.className = 'epa-reference';
+  const line = document.createElement('div');
+  line.className = 'claim-line';
+  const program = document.createElement('span');
+  program.textContent = reviewable[record.kind];
+  const status = document.createElement('strong');
+  status.textContent = 'Pending verification';
+  line.append(program,status);
+  const name = document.createElement('p');
+  name.textContent = record.name + (water ? ' · ' + record.detail : '');
+  card.append(line,name);
+  if (full) {
+    const reason = document.createElement('p');
+    reason.textContent = water ? 'Brand and model match. Check the exact variant in the EPA directory.'
+      : record.detail + ' matches. Check the formula and pack size.';
+    card.append(reason);
+  }
+  card.append(sourceLink(record.url,water ? 'EPA directory' : 'EPA record'),' · ' + record.snapshot);
+  return card;
+}
 
 export function renderClaims(host: HTMLElement, claims: Claim[], context: ClaimContext, full = false) {
   host.replaceChildren();
-  if (!claims.length) return;
+  const {candidate,checks} = claimDisplay(claims,context);
+  if (candidate) host.append(reference(candidate,full));
+  if (!checks.length) return;
   const title = document.createElement('h3');
   title.textContent = 'Environmental claims';
   host.append(title);
-  const checks = assessClaims(claims,context);
-  for (const {claim,status,reason,source} of full ? checks : checks.slice(0,3)) {
+  const limit = candidate ? 2 : 3;
+  for (const {claim,status,reason,source} of full ? checks : checks.slice(0,limit)) {
     const row = document.createElement('div');
     const line = document.createElement('div');
     line.className = 'claim-line';
@@ -24,17 +60,12 @@ export function renderClaims(host: HTMLElement, claims: Claim[], context: ClaimC
       detail.textContent = claim.location + ' · ' + reason;
       row.append(detail);
       if (source) {
-        const link = document.createElement('a');
-        link.href = source.url;
-        link.target = '_blank';
-        link.rel = 'noopener noreferrer';
-        link.textContent = source.label + ' ↗';
-        row.append(link,' · ' + source.date);
+        row.append(sourceLink(source.url,source.label),' · ' + source.date);
       }
     }
     host.append(row);
   }
-  if (!full && checks.length > 3) host.append('+' + (checks.length-3) + ' more in side panel');
+  if (!full && checks.length > limit) host.append('+' + (checks.length-limit) + ' more in side panel');
   if (full) {
     const rule = document.createElement('small');
     rule.textContent = 'Claim check ' + CLAIM_REVIEW_V1.version + ' · Separate from the score';
@@ -55,4 +86,10 @@ export const claimCss = `
   .claims strong[data-status="Insufficient evidence"] {background:#fff1d8;color:#784712}
   .claims p {margin:4px 0}
   .claims small {font-size:11px}
+  .claims .epa-reference {font-size:12px;line-height:1.5}
+  .claims .epa-reference .claim-line span {font-weight:680;flex-basis:110px}
+  .claims .epa-reference .claim-line strong {background:#fff1d4;color:#79460c}
+  .claims .epa-reference p {margin:5px 0}
+  .claims .epa-reference a {font-weight:600}
+  .claims .epa-reference + h3 {border-top:1px solid #dce7df;padding-top:9px}
 `;

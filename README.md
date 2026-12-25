@@ -29,6 +29,8 @@ Run `pnpm build:extension`, then load `dist/extension` as an unpacked extension 
 
 See the [85 supported categories](docs/supported-categories.md) for individual fields, rating scope and limitations. These include household paper goods, cleaning products, personal care, plumbing fixtures, kitchen appliances, electronics, textiles, water equipment and pet supplies.
 
+**Pending verification** marks a possible EPA record for the selected variant. From extension 0.3.1, an on-device index checks WaterSense by category, brand and model and Safer Choice by category and barcode. A listing does not have to mention the program. The preview and panel show the record, date and EPA link. Check the exact variant, formula and pack. A match alone cannot verify an ASIN or change the score. This lookup works without saving, submitting or contacting EPA. The panel's existing ASIN lookup for reviewed sources remains separate.
+
 **Environmental claims** appears when a supported phrase is found in a title, selected product fields or the first 12 feature bullets. The popup shows up to three claims. Open the side panel to check all detected claims against available evidence. **Listing only** means no matching reviewed document was found here. **Insufficient evidence** indicates an unclear scope, conflicting figures or missing substantiation. **Verified** links to a matching source with a date. These statuses do not affect the grade. Detection is local and the claim text is never included in submissions.
 
 Use **Save on this device** for a single listing. Choose **Saved products** in the side panel to search, filter, export the current selection as JSON, remove individual entries or enable automatic local saving. Auto-save starts off, excludes incognito and waits one second for stable details. Enabling it applies to open shopping tabs too. Turning it off retains previous entries.
@@ -61,6 +63,23 @@ The review UI stores its key in memory only. Check the US variant, barcode and e
 For 0.3.0 apply `migrations/0003_claim_evidence.sql` before deploying the Worker. Under **Public claim evidence** on a pending product, reviewers may add up to five distinct public sources. Check the exact variant and claim, distinguish the product from its packaging, confirm reuse permissions and provide the source document URL. Certification claims require a certification record. A link alone cannot establish accuracy. Only an authenticated reviewer can add evidence. Reopen to withdraw or replace it. Public lookups omit sources after 90 days.
 
 For each deployed environment, apply D1 migrations and set a distinct `REVIEW_API_KEY` Worker secret before enabling collection. The catalog import key has no review access. `ENABLE_SUBMISSIONS` gates submission and approved identity lookup independently of the paper rating switch. Staging and production configuration schedules ENERGY STAR refreshes every 12 hours. A reviewer can also sync one dataset. Optional Worker secret `ENERGY_STAR_APP_TOKEN` is sent only to Socrata as [X-App-Token](https://dev.socrata.com/docs/app-tokens). Failed refreshes leave the last snapshot intact. After 24 hours its candidates are suppressed. Source data availability and deployment require separate verification.
+
+### Import EPA evidence for local review
+
+Download the complete **CSV (ZIP)** from [WaterSense](https://lookforwatersense.epa.gov/products/) and the [Safer Choice / DfE JSON](https://data.epa.gov/efservice/t_safer_choice_and_design_for_the_environment/JSON) linked by [EPA Envirofacts](https://www.epa.gov/enviro/download-additional-envirofacts-datasets). Keep the inputs outside version control. This example uses the December 25 snapshot. Supply the actual Safer Choice download date in UTC on each refresh. WaterSense uses the date in the ZIP. Python 3 reads the four named CSV files with the standard library.
+
+```sh
+pnpm exec wrangler d1 migrations apply DB --local --persist-to .wrangler/epa-1225
+node --import tsx scripts/import-epa.ts .wrangler/epa-1225/inputs/WaterSense-Products.zip .wrangler/epa-1225/inputs/SaferChoice.json 2026-12-25 .wrangler/epa-1225
+pnpm build:preview
+pnpm exec wrangler dev --local --ip 127.0.0.1 --port 8791 --persist-to .wrangler/epa-1225 --assets dist/preview
+```
+
+Open `dist/EcoPick-EPA.html` for offline search or `/review` on the local Worker for pending ASINs. Import writes all candidate buckets in one local D1 batch and checks the count. A refresh replaces old hints without changing submissions or approved evidence. Refresh both downloads before the older date reaches 30 days. No shopper data is sent to EPA. The local HTML is a dated reference and does not update itself.
+
+Check the exact product and pack before selecting **Add checked source**. WaterSense links open a category search, so look up the full model there. Safer Choice links point to the product search record. Confirm scent, formula and size. Saving identity alone does not publish a candidate. See the [snapshot and acceptance report](docs/acceptance/2026-12-25-epa.md). Apply migration 0004 before using this Worker in any other environment. This script has no remote mode.
+
+To refresh the shopper index, append `--extension` to the import command, then run `pnpm build:extension` and reload Chrome. This explicitly regenerates `extension/epa.json` from normalized public fields. It contains no Amazon or reviewer data. The extension reads it lazily and stops suggesting records at age 30 days (UTC). A server refresh does not update installed copies. Recheck distribution rights and source currency before a public release. See the [browser check](docs/acceptance/2026-12-25-epa-extension.md).
 
 ### Check a real product locally without quotes
 

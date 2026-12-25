@@ -1,4 +1,5 @@
-import { assessClaims, detectClaims } from '../extension/src/claims';
+import { localCandidate, type PublicIndex } from '../src/shared/epa';
+import { assessClaims, claimDisplay, detectClaims } from '../extension/src/claims';
 import type { ReviewedClaim } from '../src/shared/claims';
 import type { Receipt } from '../src/shared/submissions';
 import type { AnalysisResponse } from '../src/shared/contracts';
@@ -432,4 +433,57 @@ test('paper catalog and ENERGY STAR evidence are limited to the exact metric, va
   metric.value!.min=40;
   metric.status='withdrawn';
   assert.equal(check().status,'Insufficient evidence');
+});
+
+const epa:PublicIndex = JSON.parse(readFileSync('extension/epa.json','utf8'));
+const asOf = Date.parse(epa.snapshot);
+const waterProduct:Product = {asin:baseAsin,category:'bath-faucet',brand:'Moen',model:'84216',barcode:'',specs:{flow:1.2}};
+
+test('packaged EPA references require intact model, scope, version, date and comparable specifications',()=>{
+  const get = (p:Partial<Product>)=>localCandidate(epa,{...waterProduct,...p},asOf);
+  assert.equal(get({})?.detail,'1.2 gpm');
+  assert.equal(get({brand:'MOEN',barcode:'026508295632'})?.kind,'watersense');
+  for (const patch of [{model:'84216-A'},{brand:'Other'},{category:'showerhead' as const},{specs:{flow:1.5}},{barcode:'689122023021'}])
+    assert.equal(get(patch),undefined);
+  assert.equal(localCandidate(epa,waterProduct,asOf-1),undefined);
+  assert.equal(localCandidate(epa,waterProduct,asOf+30*86400000),undefined);
+  assert.equal(localCandidate({...epa,version:'0.0.0'},waterProduct,asOf),undefined);
+  const soap:Product = {...waterProduct,category:'laundry-detergent',brand:'ECOS',model:'',barcode:'749174095367',specs:{}};
+  assert.equal(localCandidate(epa,soap,asOf)?.kind,'safer-choice');
+  assert.equal(localCandidate(epa,{...soap,barcode:'749174095368'},asOf),undefined);
+  assert.equal(localCandidate(epa,{...soap,category:'dish-soap'},asOf),undefined);
+});
+
+test('pending EPA matches are separate from scores and only reviewed evidence can supersede them',()=>{
+  const candidate = localCandidate(epa,waterProduct,asOf)!;
+  const context = {asin:baseAsin,category:waterProduct.category,candidate};
+  const claims = detectClaims('WaterSense bathroom faucet, eco-friendly',[]);
+  const initial = claimDisplay(claims,context,asOf);
+  assert.deepEqual(initial.candidate,candidate);
+  assert.equal(initial.checks.length,1);
+  assert.equal(initial.checks[0].status,'Insufficient evidence');
+  assert.equal(claimDisplay([],{...context,offline:true},asOf).candidate,candidate);
+  assert.equal(claimDisplay([],{...context,receipt:{state:'verified',energy:null}},asOf).candidate,candidate);
+  assert.equal(claimDisplay(claims,{...context,receipt:{state:'conflict',energy:null}},asOf).candidate,undefined);
+  const evidence:ReviewedClaim = {kind:'watersense',tier:'certification',url:'https://test.example/record',checkedAt:epa.snapshot};
+  for (const page of [claims,[]]) {
+    const match = claimDisplay(page,{...context,receipt:{state:'verified',energy:null,evidence:[evidence]}},asOf);
+    assert.equal(match.candidate,undefined);
+    assert.equal(match.checks[0].status,'Verified');
+    assert.equal(match.checks[0].source?.url,evidence.url);
+  }
+  assert.equal(claimDisplay([],context,asOf+30*86400000).candidate,undefined);
+});
+
+test('all bundled EPA records resolve to a fixed EPA destination without ASINs or review metadata',()=>{
+  assert.ok(Object.keys(epa.items).length>1000);
+  for (const [key,[detail,codes]] of Object.entries(epa.items)) {
+    const [category,id,model] = JSON.parse(key);
+    const product:Product = {...waterProduct,category,brand:model?id:'Example',model:model??'',barcode:model?codes?.split(' ')[0]??'':id,
+      specs:detail.endsWith(' gpm')?{flow:parseFloat(detail)}:detail.endsWith(' zones')?{zones:parseFloat(detail)}:{}};
+    const record = localCandidate(epa,product,asOf);
+    assert.ok(record,key);
+    assert.match(record.url,/^https:\/\/(?:lookforwatersense|www)\.epa\.gov\//);
+    assert.doesNotMatch(JSON.stringify(record),/B00ECO1001|checkedAt|reviewer|note":/);
+  }
 });

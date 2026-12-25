@@ -109,6 +109,12 @@ export const PAPER_PROFILE_V1: ScoringProfile = {
   thresholds: { A: 90, B: 45, C: 27, D: 11 },
 };
 
+// Private EPA candidate matching is independent of public verification and scoring.
+export const CANDIDATES_V1 = { version:'1.0.0', maxAgeDays:30 } as const;
+
+// Shopper-facing references are informational only, separate from reviewed claims.
+export const SHOPPING_REFERENCES_V1 = { version:'1.0.0', indexVersion:CANDIDATES_V1.version } as const;
+
 // Claim verification has its own version. It cannot modify a score or a grade.
 export const CLAIM_REVIEW_V1 = { version:'1.0.0', maxAgeDays:90, maxSources:5 } as const;
 

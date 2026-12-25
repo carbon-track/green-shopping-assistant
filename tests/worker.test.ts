@@ -9,6 +9,9 @@ import { ratedProducts, realCatalog } from '../scripts/real-catalog';
 import type { AnalysisResponse, ExamplesResponse } from '../src/shared/contracts';
 import type { CatalogImport } from '../src/worker/repository';
 import { buildIndex, syncEnergy } from '../src/worker/energy';
+import { buildCandidates, saveCandidates } from '../scripts/epa-index';
+import { recentSnapshot } from '../src/shared/epa';
+import { findCandidate } from '../src/worker/candidates';
 import worker from '../src/worker/index';
 
 // Exercise the migration and persistence SQL with SQLite while running the real Worker router.
@@ -19,6 +22,7 @@ class TestD1 {
     this.sqlite.exec('PRAGMA foreign_keys = ON');
     this.sqlite.exec(readFileSync(fileURLToPath(import.meta.resolve('../migrations/0002_submissions.sql')), 'utf8'));
     this.sqlite.exec(readFileSync(fileURLToPath(import.meta.resolve('../migrations/0003_claim_evidence.sql')), 'utf8'));
+    this.sqlite.exec(readFileSync(fileURLToPath(import.meta.resolve('../migrations/0004_evidence_candidates.sql')), 'utf8'));
     this.sqlite.exec(readFileSync(fileURLToPath(import.meta.resolve('../migrations/0001_catalog.sql')), 'utf8'));
   }
 
@@ -420,4 +424,67 @@ test('reviewers publish only typed, variant-bound claim evidence and reopening r
   assert.equal(await lookup(),null);
   assert.equal((await decide(undefined,{revision:3})).status,200);
   assert.equal((await lookup()).evidence,undefined);
+});
+
+const waterRow = {brand:'Test',model:'T-100',codes:observation.barcode,value:'1.5',eligible:true};
+const fixtures = {'bath-faucet':[waterRow],showerhead:[],'irrigation-controller':[],'ro-system':[]};
+const saferRow = {program:'Safer Choice',category:'Consumer Product',sector:'Dish Soaps',company_name:'Soap Co.',
+  product_name:'Example Clear',company_in_good_standing:true,product_url:'https://www.epa.gov/saferchoice/products#search=sample1',
+  upcs:Number(observation.barcode),gtins:null};
+
+test('WaterSense drops ambiguous models, accessories, invalid codes and conflicting specs', async()=>{
+  for (const row of [{...waterRow,eligible:false},{...waterRow,model:'T-1XX'},{...waterRow,model:'123*'},
+      {...waterRow,codes:'1234'}, {...waterRow,value:'n/a'}]) {
+    assert.equal(buildCandidates({...fixtures,'bath-faucet':[row]},[]).size,0);
+  }
+  assert.equal(buildCandidates({...fixtures,'bath-faucet':[waterRow,{...waterRow,value:'1.2'}]},[]).size,0);
+  const {env} = environment(reviewEnv);
+  const snapshot = new Date().toISOString().slice(0,10);
+  await saveCandidates(env.DB,buildCandidates(fixtures,[]),snapshot);
+  const p = {...observation,category:'bath-faucet' as const,brand:'TEST',model:'t-100',specs:{flow:1.5}};
+  assert.equal((await findCandidate(env.DB,p))?.kind,'watersense');
+  for (const patch of [{specs:{flow:1.2}},{barcode:'026508295632'},{model:'T100'},{brand:'Another'},{category:'showerhead' as const}])
+    assert.equal(await findCandidate(env.DB,{...p,...patch}),undefined);
+  await saveCandidates(env.DB,buildCandidates({...fixtures,'bath-faucet':[]},[saferRow]),snapshot);
+  assert.equal(await findCandidate(env.DB,p),undefined);
+  await assert.rejects(saveCandidates(env.DB,buildCandidates(fixtures,[]),new Date(Date.now()-86400000).toISOString().slice(0,10)),/Newer/);
+  assert.equal(await findCandidate(env.DB,p),undefined);
+});
+
+test('Safer Choice requires a current consumer record and an unambiguous valid code across the full table',()=>{
+  const water = {...fixtures,'bath-faucet':[]};
+  const build = (rows:Parameters<typeof buildCandidates>[1])=>buildCandidates(water,rows).size;
+  assert.equal(build([saferRow,saferRow]),1);
+  assert.equal(build([{...saferRow,gtins:saferRow.upcs,upcs:null}]),1);
+  for (const patch of [{program:'DfE'},{category:'Industrial'},{company_in_good_standing:null},
+      {sector:'Other'},{product_url:'https://www.epa.gov.example.org/saferchoice/products#search=sample1'}]) {
+    assert.equal(build([{...saferRow,...patch}]),0);
+    assert.equal(build([saferRow,{...saferRow,...patch}]),0);
+  }
+  for (const upcs of [saferRow.upcs+1,12345678901,0]) assert.equal(build([{...saferRow,upcs}]),0);
+  assert.equal(build([saferRow,{...saferRow,product_name:'Other variant'},saferRow]),0);
+  assert.equal(recentSnapshot('2026-03-01',Date.parse('2026-03-31')),false);
+  assert.equal(recentSnapshot('2026-03-01',Date.parse('2026-03-30')),true);
+  assert.equal(recentSnapshot('2026-03-01',Date.parse('2026-02-28')),false);
+});
+
+test('EPA candidates are private, expire and never turn an identity decision into a published claim',async()=>{
+  const {fetch,env,database} = environment(reviewEnv);
+  const p = {...observation,category:'dish-soap',specs:{count:1}};
+  const index = buildCandidates(fixtures,[saferRow]);
+  const today = new Date().toISOString().slice(0,10);
+  await saveCandidates(env.DB,index,today);
+  const response = await fetch(post('submissions',p));
+  assert.equal(response.status,200);
+  assert.doesNotMatch(await response.text(),/candidate|Example Clear/);
+  const candidate = async() => ((await (await fetch(listQueue())).json()) as any).items[0].candidate;
+  assert.equal((await candidate()).url,saferRow.product_url);
+  database.sqlite.exec("UPDATE evidence_candidate_bucket SET snapshot='2020-01-01'");
+  assert.equal(await candidate(),undefined);
+  await saveCandidates(env.DB,index,today);
+  const lookup = async()=>((await (await fetch(post('matches',{asin:p.asin}))).json()) as any).match;
+  assert.equal(await lookup(),null);
+  assert.equal((await fetch(post('admin/submissions',{asin:p.asin,revision:1,status:'verified',note:'identity only'},reviewer))).status,200);
+  assert.equal((await lookup()).evidence,undefined);
+  assert.equal((await lookup()).candidate,undefined);
 });

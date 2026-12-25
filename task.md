@@ -164,3 +164,14 @@
 - 扩展升至 0.3.0。在 `src/shared/products.ts`、`extension/src/categories.ts` 和 `discovery.ts` 新增 30 类及参数校验，同步[品类清单](docs/supported-categories.md)、官网、规格和 OpenAPI。
 - 在小窗和详情侧栏逐条显示环保声明的核验状态、依据和可用来源。新增独立[核验规则 1.0.0](algorithm_log.md)，保留现有评分。审核页、Worker 和 `0003_claim_evidence.sql` 支持登记及撤销来源。
 - 通过 `pnpm typecheck`、`pnpm test`（54 项）、`pnpm build`（独立网页目录）、预览构建、标准包校验、隔离 Chrome 及本地 Wrangler dev 和 D1 测试。详见[验收记录](docs/acceptance/2026-12-25-claims.md)。未部署或发布。
+
+## 2026-12-25 · 功能 · 引入 WaterSense 和 Safer Choice 审核候选库
+
+- 新增 `scripts/import-epa.ts`、数据筛选脚本与 `0004_evidence_candidates.sql`，导入两份 EPA 快照到独立本地 D1，生成离线检索页。候选匹配规则见[算法记录](algorithm_log.md)。
+- 待审队列按型号或条码给出候选来源，审核员确认后可加入证据。同步 OpenAPI 与说明文档，保留原有公开核验与评分规则。
+- 通过 `pnpm typecheck`、`pnpm test`（57 项）、`pnpm build`（独立网页目录）、预览构建、本地 Wrangler dev 和 D1 回读及隔离 Chrome 验收。详见[验收记录](docs/acceptance/2026-12-25-epa.md)。未部署或发布。
+
+## 2026-12-25 · 功能 · 在 Amazon 商品页本地匹配 EPA 待核实资料
+
+- 扩展 0.3.1 通过 `src/shared/epa.ts` 复用候选规则，由后台按需读取随包索引。小窗与侧栏显示待核实记录、日期和来源，同项已审核证据优先。见[规则记录](algorithm_log.md)。
+- 导入脚本新增 `--extension`，基于本地 D1 导入的同批资料生成精简索引。同步规格和更新说明。通过 `pnpm typecheck`、`pnpm test`（60 项）、独立目录 `pnpm build`、标准及预览扩展构建、压缩包和[隔离 Chrome 验收](docs/acceptance/2026-12-25-epa-extension.md)。未部署或发布。

@@ -1,6 +1,8 @@
 /// <reference types="chrome" />
 
 import { AUTO_SAVE, PREFIX, reconcile, validProduct, type Pending, type SaveResult } from './records';
+import { localCandidate, type PublicIndex } from '../../src/shared/epa';
+import type { Candidate } from '../../src/shared/claims';
 import type { Product } from './discovery';
 import { parseAmazonProductUrl } from '../../src/shared/amazon';
 import { AMAZON_US, type AnalysisRequest, type AnalysisResponse, type ProductHints } from '../../src/shared/contracts';
@@ -11,8 +13,27 @@ const apiBase = __AIR_PREVIEW__ ? 'http://127.0.0.1:8791/api/v1/' : 'https://eco
 
 export type LookupReply = { ok: true; analysis: AnalysisResponse } | { ok: false; busy?: boolean; disabled?: boolean };
 
-chrome.runtime.onMessage.addListener((message: unknown, sender, reply: (response: LookupReply | AirDisplay | SaveResult | boolean | null) => void) => {
+let index: Promise<PublicIndex> | undefined;
+async function candidate(product:Product) {
+  try {
+    index ??= fetch(chrome.runtime.getURL('epa.json')).then(response=>{
+      if (!response.ok) throw new Error('No local EPA data');
+      return response.json();
+    });
+    return localCandidate(await index,product) ?? null;
+  } catch {
+    index = undefined;
+    return null;
+  }
+}
+
+chrome.runtime.onMessage.addListener((message: unknown, sender, reply: (response: LookupReply | AirDisplay | Candidate | SaveResult | boolean | null) => void) => {
   if (sender.id !== chrome.runtime.id || sender.frameId !== 0 || !parseAmazonProductUrl(sender.url ?? '').ok) return;
+  if (message && typeof message === 'object' && 'type' in message && message.type === 'ecopick.epa') {
+    if (!('product' in message) || !validProduct(message.product)) return;
+    void candidate(message.product).then(reply);
+    return true;
+  }
   if (message === 'ecopick.openSide' && sender.tab?.windowId !== undefined) {
     if (!chrome.sidePanel?.open) {
       reply(false);

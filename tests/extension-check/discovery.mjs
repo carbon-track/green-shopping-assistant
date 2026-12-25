@@ -194,6 +194,10 @@ export async function checkDiscovery({context, page, session, worker, expectLabe
   await page.mouse.move(400,200);
   await visit('ZZLIGHT003',light);
   await expectLabel(leaf);
+  const faucet = rows('ZZEPA00001','Moen bathroom faucet','Maximum Flow Rate','1.2 gpm')
+    .replace('Example','Moen').replace('M-ZZEPA00001','84216');
+  const detergent = rows('ZZEPA00002','Laundry detergent sheets, EPA Safer Choice','UPC','749174095367')
+    .replace('Example','ECOS').replace('M-ZZEPA00002','Magnolia Lily');
   const side = await context.newPage();
   await side.goto(new URL('side.html',worker.url()).href);
   await page.bringToFront();
@@ -222,6 +226,33 @@ export async function checkDiscovery({context, page, session, worker, expectLabe
   await page.locator('#twister button').evaluate(el=>{el.dataset.asin='ZZCLAIM002';});
   await side.getByText(/Waiting for details/).waitFor({timeout:4000});
   assert.equal(await claims.innerText(),'');
+  await visit('ZZEPA00001',faucet);
+  await claims.getByText('Pending verification').waitFor({timeout:4000});
+  await side.getByText('No reviewed identity yet.').waitFor({timeout:4000});
+  assert.match(await claims.innerText(),/Moen 84216 · 1.2 gpm/);
+  assert.match(await claims.locator('a').getAttribute('href'),/BathroomSinkAccessories/);
+  assert.equal(await side.locator('.score').count(),1);
+  if (process.env.ECOPICK_CAPTURE) await claims.screenshot({path:process.env.ECOPICK_CAPTURE+'-water.png'});
+  await page.getByRole('cell',{name:'1.2 gpm',exact:true}).evaluate(el=>{el.textContent='1.5 gpm';});
+  await claims.locator('.epa-reference').waitFor({state:'detached',timeout:3000});
+  assert.equal(await side.locator('.score').count(),1);
+  await side.getByText('No reviewed identity yet.').waitFor({timeout:4000});
+  assert.equal(await claims.innerText(),'');
+  await visit('ZZEPA00002',detergent);
+  await claims.getByText('Pending verification').waitFor({timeout:4000});
+  await side.getByText('No reviewed identity yet.').waitFor({timeout:4000});
+  assert.match(await claims.innerText(),/ECOS Laundry Detergent Sheets/);
+  assert.doesNotMatch(await claims.innerText(),/Verified|Listing only/);
+  assert.equal(await side.locator('.score').count(),0);
+  assert.match(await claims.locator('a').getAttribute('href'),/^https:\/\/www\.epa\.gov\/saferchoice\/products#search=/);
+  if (process.env.ECOPICK_CAPTURE) await claims.screenshot({path:process.env.ECOPICK_CAPTURE+'-soap.png'});
+  await page.locator('#twister button').evaluate(el=>{el.dataset.asin='ZZEPA00003';});
+  await side.getByText(/Waiting for details/).waitFor({timeout:4000});
+  assert.equal(await claims.innerText(),'');
+  await visit('ZZEPA00004',faucet.replaceAll('ZZEPA00001','ZZEPA00004'));
+  await claims.getByText('Verified',{exact:true}).waitFor({timeout:4000});
+  assert.equal(await claims.locator('a').getAttribute('href'),'https://certificate.example/faucet');
+  assert.doesNotMatch(await claims.innerText(),/Pending verification/);
   await visit('ZZAIR00001',rows('ZZAIR00001','ENERGY STAR room air purifier','Smoke CADR','200 cfm'));
   await side.getByText('EcoPick · Air cleaning efficiency').waitFor({timeout:4000});
   await claims.getByText('Verified',{exact:true}).waitFor({timeout:4000});
@@ -310,6 +341,17 @@ export async function checkDiscovery({context, page, session, worker, expectLabe
     if (category !== 'copy-paper') assert.ok(content.includes(String(n)),name + ' — ' + content);
   }
   console.log(samples.length,'product cards, reviewed air efficiency, water scoring, missing data and saved category options passed.');
+  const priorCalls = calls.length;
+  await visit('ZZEPA00002',detergent);
+  await expectLabel(/EcoPick · Laundry detergent/);
+  await press(/^EcoPick/);
+  await delay(400);
+  assert.match(await text(),/Pending verification.*ECOS Laundry Detergent Sheets.*EPA record/);
+  assert.doesNotMatch(await text(),/Listing only|\bVerified\b/);
+  assert.equal(calls.length,priorCalls);
+  assert.doesNotMatch(JSON.stringify(await queue.evaluate(()=>chrome.storage.local.get(null))),/ZZEPA0000|749174095367/);
+  if (process.env.ECOPICK_CAPTURE) await page.screenshot({path:process.env.ECOPICK_CAPTURE+'-epa.png',clip:{x:937,y:218,width:343,height:502}});
+  console.log('Local EPA records, no submission, score separation, conflicting flow and variant reset passed.');
   await visit('ZZCLAIM001',tee);
   await expectLabel(/EcoPick · T-shirt/);
   await press(/^EcoPick/);

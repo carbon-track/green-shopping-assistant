@@ -1,5 +1,8 @@
 /// <reference types="chrome" />
 
+import { candidateKey } from '../../src/shared/epa';
+import { metrics } from '../../src/shared/products';
+import type { Candidate } from '../../src/shared/claims';
 import { detectClaims } from './claims';
 import { parseAmazonProductUrl } from '../../src/shared/amazon';
 import type { AnalysisResponse, ProductHints } from '../../src/shared/contracts';
@@ -46,13 +49,13 @@ chrome.runtime.onConnect?.addListener(port => {
     syncPage();
     if (!state || message?.key !== pageKey) return;
     if (message.type === 'claim-review') {
-      const {asin,found,claims,analysis} = state;
-      panel?.showClaims(claims,{asin,category:found.category,analysis,receipt:message.receipt,offline:message.offline});
+      const {asin,found,claims,analysis,candidate} = state;
+      panel?.showClaims(claims,{asin,category:found.category,analysis,candidate,receipt:message.receipt,offline:message.offline});
       // Reuse a side-panel check briefly on this exact page only, without any
       // background lookups, persistent storage or sending claim text.
       window.clearTimeout(claimTimer);
       claimTimer = window.setTimeout(() => {
-        if (state?.key === message.key) panel?.showClaims(claims,{asin,category:found.category,analysis});
+        if (state?.key === message.key) panel?.showClaims(claims,{asin,category:found.category,analysis,candidate});
       },60000);
       return;
     }
@@ -113,7 +116,11 @@ function syncPage() {
     ? detectClaims(name, rows, [...document.querySelectorAll('#feature-bullets li')]
       .filter(node => !node.closest('[hidden], [aria-hidden="true"], .aok-hidden'))
       .slice(0,12).map(node => node.textContent ?? ''), 'product' in found ? found.product.specs : undefined) : [];
-  const nextKey = JSON.stringify([asin, found, air, hints, paper, claims]);
+  // Conflicting or unreadable rows must not be treated like absent specifications.
+  const checkingEPA = !!(stable && 'product' in found && canSave(found.product) && candidateKey(found.product)
+    && !(['flow','zones'] as const).some(key=>found.product.specs[key] === undefined
+      && rows.some(([label])=>metrics[key].field.test(label))));
+  const nextKey = JSON.stringify([asin, found, air, hints, paper, claims, checkingEPA]);
   if (!panel) {
     panel = mountPanel({
       retry() {
@@ -135,11 +142,24 @@ function syncPage() {
   requestId++;
   usageSession = null;
   current = 'product' in found ? found.product : null;
-  broadcast({key:pageKey,asin,found,claims,loading:paper || !!air});
+  broadcast({key:pageKey,asin,found,claims,checkingEPA,loading:paper || !!air});
   panel.showClaims(claims,{asin,category:found.category});
   panel.showDiscovery(asin, found, paper || !!air);
   scheduleSave();
+  if (checkingEPA && current) void checkLocalSource(current);
   if (air || paper) void loadVariant(asin, air, hints);
+}
+
+async function checkLocalSource(product:Product) {
+  const id = requestId;
+  let candidate: Candidate|undefined;
+  try {
+    candidate = await chrome.runtime.sendMessage({type:'ecopick.epa',product}) ?? undefined;
+  } catch { /* A missing local index must not block the product card or reviewed lookup. */ }
+  syncPage();
+  if (requestId !== id || !state || product !== current) return;
+  panel?.showClaims(state.claims,{asin:product.asin,category:product.category,candidate});
+  broadcast({...state,checkingEPA:false,candidate});
 }
 
 function clearPanel() {

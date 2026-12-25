@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EcoPick · EPA 证据库</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f7f8f3;color:#193e32;font:15px/1.6 system-ui,sans-serif}
+main{max-width:1120px;margin:auto;padding:44px 24px}header,.bar,nav{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{justify-content:space-between}header b{font:700 25px Georgia;color:#126643}h1{font-size:30px;margin:22px 0 4px}
+p,small,time{color:#526a60}p{margin:0 0 20px}a{color:#126643}input,select,button{padding:11px;border:1px solid #c8d8cb;border-radius:9px;background:white;font:inherit;color:inherit}
+button{cursor:pointer;padding:6px 16px}button:disabled{opacity:.45}input{flex:1;min-width:180px}.bar>*{max-width:100%}nav{margin:18px 0}#count{margin-right:auto}
+section{background:white;border:1px solid #dce6dc;border-radius:12px;overflow:hidden}
+article{display:grid;grid-template-columns:1fr 2.1fr 1.35fr 1fr;align-items:center;gap:16px;padding:13px 18px;border-bottom:1px solid #e5eee6;overflow-wrap:anywhere}
+article:last-child{border:0}small{display:block}a{font-weight:600}article span{font-variant-numeric:tabular-nums}
+@media(max-width:670px){article{grid-template-columns:1fr;gap:4px}main{padding:24px 16px}.bar>*{width:100%}}
+</style>
+<main><header><b>EcoPick</b><time></time></header>
+<h1>EPA 证据库</h1><p>仅供核对型号与条码。候选记录需要人工确认具体商品和包装，不能直接证明 Amazon 商品已获认证。</p>
+<div class="bar"><input type="search" placeholder="搜索品牌、型号、产品名或条码" aria-label="搜索">
+<select id="program" aria-label="来源"><option value="">全部来源</option><option value="watersense">WaterSense</option><option value="safer-choice">Safer Choice</option></select>
+<select id="category" aria-label="品类"><option value="">全部品类</option></select></div>
+<nav><span id="count" aria-live="polite"></span><button id="prev">上一页</button><button id="next">下一页</button></nav>
+<section></section></main>
+<script>
+const {stats,entries}=/* DATA */;
+const $=s=>document.querySelector(s), cat=$('#category'), program=$('#program'), input=$('input');
+const names={'showerhead':'花洒','bath-faucet':'浴室龙头','irrigation-controller':'灌溉控制器','ro-system':'反渗透净水器',
+'laundry-detergent':'洗衣剂','dish-soap':'洗洁精','surface-cleaner':'多用途清洁剂','dishwasher-detergent':'洗碗机洗涤剂','carpet-cleaner':'地毯清洁剂','glass-cleaner':'玻璃清洁剂','hand-soap':'洗手液','toilet-cleaner':'洁厕剂','bathroom-cleaner':'浴室清洁剂','stain-remover':'衣物去渍剂','fabric-softener':'柔顺剂','floor-cleaner':'地板清洁剂'};
+$('time').textContent='资料日期 '+stats.snapshot+' · 规则 '+stats.version;
+for(const [key,n] of Object.entries(stats.counts)) cat.add(new Option((names[key]||key)+' · '+n,key));
+let page=0;
+function render(){
+ const q=input.value.trim().toLowerCase();
+ const hits=entries.filter(([c,k,n,d,b])=>(!cat.value||cat.value===c)&&(!program.value||program.value===k)&&(!q||(n+' '+d+' '+b).toLowerCase().includes(q)));
+ const start=page*25;
+ $('#count').textContent=hits.length.toLocaleString()+' 条候选记录'+(hits.length?' · 第 '+(page+1)+' / '+Math.ceil(hits.length/25)+' 页':'');
+ $('#prev').disabled=!page;$('#next').disabled=start+25>=hits.length;
+ const list=$('section');list.replaceChildren();
+ for (const [c,k,n,d,b,url] of hits.slice(start,start+25)){
+  const row=document.createElement('article');
+  function cell(tag,text){const el=document.createElement(tag);el.textContent=text;row.append(el);return el}
+  cell('span',names[c]||c);const product=cell('b',n);const code=document.createElement('small');code.textContent=b;product.append(code);
+  cell('span',d);const link=cell('a',k==='safer-choice'?'Safer Choice ↗':'WaterSense ↗');link.href=url;link.target='_blank';link.rel='noreferrer';
+  list.append(row);
+ }
+}
+for(const el of [input,cat,program])el.oninput=()=>{page=0;render()};
+$('#prev').onclick=()=>{page--;render()};$('#next').onclick=()=>{page++;render()};render();
+</script></html>

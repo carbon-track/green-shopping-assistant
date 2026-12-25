@@ -18,6 +18,7 @@ await build({
   legalComments: 'none',
   target: 'chrome120',
 });
+await cp(new URL('./epa.json',import.meta.url),new URL('epa.json',output));
 await cp(new URL('./side.html', import.meta.url), new URL('side.html', output));
 await cp(new URL('./records.html', import.meta.url), new URL('records.html', output));
 const manifest = new URL('./manifest.json', import.meta.url);

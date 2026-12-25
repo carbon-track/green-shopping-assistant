@@ -3,6 +3,7 @@ import { CLAIM_REVIEW_V1, currentClaimReview } from './domain';
 import { reconcile, validProduct, type Product } from '../shared/products';
 import type { Receipt, Submission } from '../shared/submissions';
 import { InvalidInput } from './validation';
+import { findCandidate } from './candidates';
 import { energyMatch } from './energy';
 
 type Row = Omit<Submission,'product'|'energy'> & {asin:string; payload:string; claim_evidence:string};
@@ -50,7 +51,8 @@ export async function listSubmissions(db: D1Database, params: URLSearchParams) {
     .bind(status,after).all<Row>();
   const items = await Promise.all(results.slice(0,20).map(async (row): Promise<Submission> => {
     const product = JSON.parse(row.payload) as Product;
-    return {product,status:row.status,revision:row.revision,updated:row.updated,note:row.note,evidence:JSON.parse(row.claim_evidence),energy:await energyMatch(db,product)};
+    const candidate = row.status === 'pending' ? await findCandidate(db,product) : undefined;
+    return {product,candidate,status:row.status,revision:row.revision,updated:row.updated,note:row.note,evidence:JSON.parse(row.claim_evidence),energy:await energyMatch(db,product)};
   }));
   return {items, next:results.length > 20 ? results[19].asin : null};
 }

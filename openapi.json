@@ -48,7 +48,7 @@
           { "name": "after", "in": "query", "schema": { "$ref": "#/components/schemas/Asin" } }
         ],
         "responses": {
-          "200": { "description": "Review queue in ASIN order", "content": { "application/json": { "schema": { "type": "object", "properties": { "next": { "type": ["string","null"] }, "items": { "type": "array", "maxItems": 20, "items": { "type": "object", "properties": { "product": { "$ref": "#/components/schemas/Observation" }, "revision": { "type": "integer" }, "status": { "type": "string" }, "note": { "type": "string" }, "updated": { "type": "string", "format": "date-time" }, "evidence": { "type": "array", "maxItems": 5, "items": { "$ref": "#/components/schemas/ReviewedClaim" } }, "energy": { "$ref": "#/components/schemas/Energy" } } } } } } } } },
+          "200": { "description": "Review queue in ASIN order", "content": { "application/json": { "schema": { "type": "object", "properties": { "next": { "type": ["string","null"] }, "items": { "type": "array", "maxItems": 20, "items": { "type": "object", "properties": { "product": { "$ref": "#/components/schemas/Observation" }, "candidate": { "$ref": "#/components/schemas/EpaCandidate" }, "revision": { "type": "integer" }, "status": { "type": "string" }, "note": { "type": "string" }, "updated": { "type": "string", "format": "date-time" }, "evidence": { "type": "array", "maxItems": 5, "items": { "$ref": "#/components/schemas/ReviewedClaim" } }, "energy": { "$ref": "#/components/schemas/Energy" } } } } } } } } },
           "401": { "description": "Invalid review key" }
         }
       },
@@ -156,6 +156,15 @@
       "Unavailable": { "description": "Catalog or service is temporarily unavailable", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } } } }
     },
     "schemas": {
+      "EpaCandidate": {
+        "description": "Private EPA lead for a pending observation. Requires independent review before publication.",
+        "type": "object", "additionalProperties": false, "required": ["kind","name","url","snapshot","detail"],
+        "properties": {
+          "kind": {"enum": ["watersense","safer-choice"]}, "name": {"type": "string"},
+          "url": {"type": "string", "format": "uri"}, "snapshot": {"type": "string", "format": "date"},
+          "detail": {"type": "string"}
+        }
+      },
       "ClaimSource": {
         "type": "object", "required": ["kind","tier","url"], "additionalProperties": false,
         "properties": {

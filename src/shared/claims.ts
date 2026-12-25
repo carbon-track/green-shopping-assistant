@@ -45,3 +45,12 @@ export function validSource(value: unknown): value is ClaimSource {
     && (tier === 'certification' || (tier === 'manufacturer' && !needsCertificate(kind)))
     && (needsShare(kind) ? typeof percent === 'number' && percent > 0 && percent <= 100 : percent === undefined);
 }
+
+// Matching a public record never grants verified status to an ASIN.
+export type Candidate = {
+  kind: 'watersense' | 'safer-choice';
+  name: string;
+  url: string;
+  snapshot: string;
+  detail: string;
+};

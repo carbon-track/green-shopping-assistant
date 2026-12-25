@@ -74,8 +74,8 @@ function scheduleUpload() {
 
 function showClaims(current: PageState, receipt?: Receipt | null, offline = false) {
   renderClaims(claims,current.claims,{asin:current.asin,category:current.found.category,
-    analysis:current.analysis,receipt,offline:offline || current.error},true);
-  if (current.claims.length && (receipt !== undefined || offline)) {
+    analysis:current.analysis,candidate:current.candidate,receipt,offline:offline || current.error},true);
+  if ((current.claims.length || current.candidate) && (receipt !== undefined || offline)) {
     port?.postMessage({type:'claim-review',key:current.key,receipt,offline});
   }
 }
@@ -180,7 +180,8 @@ function render(next: PageState | null) {
       } else item.append('Need a brand and model or barcode to save.');
     }
   }
-  const completed = (changed || page?.loading) && !next.loading;
+  const finishedEPA = !changed && page?.checkingEPA && !next.checkingEPA;
+  const completed = (changed || page?.loading || finishedEPA) && !next.loading && !next.checkingEPA;
   page = next;
   if (completed || changed) showClaims(next);
   if (completed && selected && !chrome.extension.inIncognitoContext) {
@@ -195,8 +196,9 @@ function render(next: PageState | null) {
       : next.saved === 'failed' ? 'Could not save. Try again.' : 'Saved on this device.';
   }
   if (!changed && !completed) return;
-  if (next.claims.length && summary?.wrap.querySelector('.unrated')) analysis.before(claims);
+  if (next.candidate || (next.claims.length && (summary?.wrap ?? analysis).querySelector('.unrated'))) analysis.before(claims);
   else analysis.after(claims);
+  if (finishedEPA) return; // Keep the listing score and any expanded details in place.
   analysis.replaceChildren();
   if (next.loading) analysis.textContent = 'Checking this product…';
   else if (next.error) analysis.textContent = ratingError(next.busy,next.disabled);

@@ -1,4 +1,4 @@
-import type { ReviewedClaim } from './claims';
+import type { Candidate, ReviewedClaim } from './claims';
 import type { Product } from './products';
 
 export const datasets = {
@@ -18,6 +18,7 @@ export function energyUrl(m: EnergyMatch) {
 
 export interface Submission {
   product: Product;
+  candidate?: Candidate;
   status: 'pending' | 'verified' | 'rejected';
   revision: number;
   updated: string;

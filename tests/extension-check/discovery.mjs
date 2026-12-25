@@ -5,6 +5,21 @@ import { setTimeout as delay } from 'node:timers/promises';
 // Isolated Chrome profile and synthetic HTML only. API calls intercepted by chromium.mjs.
 export async function checkDiscovery({context, page, session, worker, expectLabel, calls, visit}) {
   const leafY = 257; // 720px viewport, 230px top + half of the 54px leaf.
+  // Verify both the visible dot and the equivalent screen-reader hint.
+  async function expectNotice(expected) {
+    const until = Date.now()+3000;
+    do {
+      const {nodes} = await session.send('Accessibility.getFullAXTree');
+      const trigger = nodes.find(n=>n.role?.value==='button' && /^EcoPick · /.test(n.name?.value));
+      if (trigger && (trigger.description?.value==='New analysis available')===expected) {
+        const {node} = await session.send('DOM.describeNode',{backendNodeId:trigger.backendDOMNodeId});
+        assert.equal(node.attributes.includes('data-unread'),expected,trigger.name.value);
+        return;
+      }
+      await delay(60);
+    } while (Date.now()<until);
+    assert.fail('Expected unread notice '+expected+' at '+page.url());
+  }
   const queue = await context.newPage();
   queue.setDefaultTimeout(5000);
   queue.on('pageerror',error => console.error(error));
@@ -25,6 +40,7 @@ export async function checkDiscovery({context, page, session, worker, expectLabe
   await page.bringToFront();
   await visit('ZZOTHER001',rows('ZZOTHER001','LED light bulb','Wattage','8 W'));
   await expectLabel(/LED bulb/);
+  await expectNotice(false); // Wattage alone cannot establish efficacy.
   const other = page.getByRole('button',{name:'Other tips'});
   await other.click({timeout:4000});
   await page.locator('iframe[title="Other shopping preview"]').waitFor({timeout:3000});
@@ -144,10 +160,12 @@ export async function checkDiscovery({context, page, session, worker, expectLabe
     await assertLeafTop(expected);
   }
   if (process.env.ECOPICK_CAPTURE) await page.screenshot({path:process.env.ECOPICK_CAPTURE + '-leaf.png',clip:{x:1130,y:leafY - 70,width:150,height:140}});
+  await expectNotice(true);
   await page.mouse.move(1258,leafY);
   await delay(380);
   if (process.env.ECOPICK_CAPTURE) await page.screenshot({path:process.env.ECOPICK_CAPTURE + '-hover.png',clip:{x:1130,y:leafY - 70,width:150,height:140}});
   assert.doesNotMatch(await text(),/LED efficacy estimate/);
+  await expectNotice(true); // Hover keeps the notice.
   await page.mouse.click(1230,leafY);
   await delay(300);
   assert.match(await text(),/LED efficacy estimate.*42.*88.9 lm\/W/);
@@ -159,18 +177,22 @@ export async function checkDiscovery({context, page, session, worker, expectLabe
   await press(/^Settings$/);
   await page.mouse.click(1230,leafY);
   assert.doesNotMatch(await text(),/LED efficacy estimate/);
+  await expectNotice(false); // Reading the popup dismisses it.
   await page.locator('#lumens').evaluate(el => { el.textContent = '1440 lm'; });
   await delay(180);
   await expectLabel(leaf);
+  await expectNotice(false);
   assert.doesNotMatch(await text(),/LED efficacy estimate|~A/);
   await press(leaf);
   await delay(220);
   assert.match(await text(),/LED efficacy estimate.*76.*160 lm\/W/);
   await page.locator('#twister button').evaluate(el => { el.dataset.asin = 'ZZLIGHT004'; });
   await expectLabel(/Check identity/);
+  await expectNotice(false);
   assert.doesNotMatch(await text(),/LED efficacy estimate/);
   await page.locator('#id').evaluate(el => { el.textContent = 'ZZLIGHT004'; });
   await expectLabel(leaf);
+  await expectNotice(true); // New ASIN with matching specs.
   await delay(1100);
   assert.doesNotMatch(await text(),/LED efficacy estimate/);
   await page.mouse.move(1258,leafY);
@@ -414,6 +436,7 @@ export async function checkDiscovery({context, page, session, worker, expectLabe
   assert.equal(calls.length,before);
   await side.close();
   await expectLabel(/Amazon product/);
+  await expectNotice(false);
   await press(/^EcoPick/);
   await delay(300);
   assert.match(await text(),/category is not supported/);
@@ -440,6 +463,7 @@ export async function checkDiscovery({context, page, session, worker, expectLabe
   await press(/Close EcoPick/);
   await visit('ZZBOOK0003','<main>Missing title</main>','/sample/dp/');
   await expectLabel(/Amazon product/);
+  await expectNotice(false);
   await press(/^EcoPick/);
   await delay(300);
   assert.match(await text(),/details not detected/);
@@ -454,6 +478,7 @@ export async function checkDiscovery({context, page, session, worker, expectLabe
   await visit('ZZPAPER001',rows('ZZPAPER001','White copy paper, Letter, 20 lb, 92 Bright, 500 Sheets','Sheet Count','500'));
   await expectLabel(/^EcoPick · Copy paper$/);
   await delay(1100);
+  await expectNotice(true);
   assert.doesNotMatch(await text(),/36–46|C min|Possible grades/);
   await press(/^EcoPick/);
   await delay(300);
@@ -479,6 +504,7 @@ export async function checkDiscovery({context, page, session, worker, expectLabe
   const beforePods = calls.length;
   await visit('B0D9ML2N4G',wired);
   await expectLabel(/EcoPick · Headphones/);
+  await expectNotice(true);
   await page.mouse.click(1250,leafY);
   await delay(520);
   assert.match(await text(),/Battery upkeep estimate/);
@@ -487,6 +513,7 @@ export async function checkDiscovery({context, page, session, worker, expectLabe
   console.log('Electronics: EarPods, connector change, Pixel, standby simulator, conflicts and popup passed.');
   await visit('ZZPODS0001',airpods);
   await expectLabel(/EcoPick · Headphones/);
+  await expectNotice(true);
   await press(/^EcoPick/);
   await delay(450);
   // Chrome returns accessibility nodes by tree depth, not visual reading order.
@@ -519,6 +546,7 @@ export async function checkDiscovery({context, page, session, worker, expectLabe
   assert.match(await text(),/13 kg CO₂e/);
   await page.reload();
   await expectLabel(/EcoPick · Headphones/);
+  await expectNotice(true);
   await press(/^EcoPick/);
   await delay(300);
   await press(/^Materials$/);
@@ -528,6 +556,7 @@ export async function checkDiscovery({context, page, session, worker, expectLabe
   const priorCalls = calls.length;
   await visit('ZZEPA00002',detergent);
   await expectLabel(/EcoPick · Laundry detergent/);
+  await expectNotice(true); // Asynchronous local EPA match.
   await press(/^EcoPick/);
   await delay(400);
   assert.match(await text(),/Pending verification.*ECOS Laundry Detergent Sheets.*EPA record/);
@@ -538,6 +567,7 @@ export async function checkDiscovery({context, page, session, worker, expectLabe
   console.log('Local EPA records, no submission, score separation, conflicting flow and variant reset passed.');
   await visit('ZZCLAIM001',tee);
   await expectLabel(/EcoPick · T-shirt/);
+  await expectNotice(false); // Merchant claims alone do not trigger a notice.
   await press(/^EcoPick/);
   await delay(300);
   const {nodes} = await session.send('Accessibility.getFullAXTree');

@@ -137,11 +137,30 @@ export function mountPanel(actions: PanelActions): Panel {
   popover.append(header,settings,identity,listing,content,claims,footer);
   root.append(dock,popover);
   document.body.append(host);
-  const floating = floatingCard(host,root,dock,trigger,grip,popover,close,side,sideError,actions.onOpen);
+  // Only remember viewed results in this document. A transient hover or a
+  // gallery refresh must not re-arm the notice for the same selected ASIN.
+  const viewed = new Set<string>();
+  let selected = '';
+  let hasResult = false;
+  let hasEvidence = false;
+  const floating = floatingCard(host,root,dock,trigger,grip,popover,close,side,sideError,()=>{
+    refreshNotice();
+    actions.onOpen();
+  });
+  function refreshNotice() {
+    const ready = !!selected && (hasResult || hasEvidence);
+    if (ready && (floating.open() || host.hidden)) viewed.add(selected);
+    const unread = ready && !viewed.has(selected);
+    trigger.toggleAttribute('data-unread',unread);
+    if (unread) trigger.setAttribute('aria-description','New analysis available');
+    else trigger.removeAttribute('aria-description');
+  }
   function badge(description: string) {
     trigger.setAttribute('aria-label', 'EcoPick · ' + description);
   }
-  function update(...children: HTMLElement[]) {
+  function update(available:boolean, ...children: HTMLElement[]) {
+    hasResult = available;
+    refreshNotice();
     const restore = root.activeElement && content.contains(root.activeElement);
     content.replaceChildren(...children);
     pico.refresh();
@@ -152,12 +171,16 @@ export function mountPanel(actions: PanelActions): Panel {
     attach: floating.attach,
     isOpen: floating.open,
     showsAlternatives: () => !!content.querySelector('.alternatives')?.getClientRects().length,
-    setSideOpen: floating.setSideOpen,
+    setSideOpen(active) {
+      floating.setSideOpen(active);
+      refreshNotice();
+    },
     setConsent(checked) {
       consent.checked = checked;
     },
     showClaims(items, context) {
-      renderClaims(claims,items,context);
+      hasEvidence = renderClaims(claims,items,context);
+      refreshNotice();
       pico.refresh();
     },
     showPreview(preview,asin,product) {
@@ -167,7 +190,9 @@ export function mountPanel(actions: PanelActions): Panel {
     showDiscovery(asin, found, lookup,preview) {
       this.showPreview(preview,asin,'product' in found ? found.product : null);
       floating.refresh(asin);
-      update();
+      selected = 'product' in found && !preview?.electronic?.conflict ? asin : '';
+      hasEvidence = false;
+      update(false);
       pico.show('issue' in found ? 'search' : 'wave');
       listing.replaceChildren();
       feedback.textContent = '';
@@ -188,7 +213,7 @@ export function mountPanel(actions: PanelActions): Panel {
       const p = found.product;
       const fallback = [p.brand, p.model].filter(Boolean).join(' ');
       const summary = lookup ? null : listingSummary(p,false,preview);
-      if (summary) update(summary.wrap);
+      if (summary) update(summary.hasResult,summary.wrap);
       if (!preview) listing.append(element('h3','product-name',fallback || category));
       const facts = summary?.facts ?? describeProduct(p);
       if (facts.length) listing.append(element('p','facts',facts.join(' · ')));
@@ -207,15 +232,15 @@ export function mountPanel(actions: PanelActions): Panel {
     },
     loading() {
       pico.show('loading');
-      update(status('Checking this product…'));
+      update(false,status('Checking this product…'));
     },
     showError(busy,disabled) {
       pico.show('search');
-      if (disabled) return update(status(ratingError(busy,disabled)));
+      if (disabled) return update(false,status(ratingError(busy,disabled)));
       const button = element('button', 'retry', 'Try again');
       button.type = 'button';
       button.addEventListener('click', actions.retry);
-      update(status(ratingError(busy)), button);
+      update(false,status(ratingError(busy)), button);
     },
     showAir(result) {
       if (!__AIR_PREVIEW__) return;
@@ -229,14 +254,14 @@ export function mountPanel(actions: PanelActions): Panel {
           retry.addEventListener('click', actions.retry);
           nodes.push(retry);
         }
-        update(...nodes);
+        update(false,...nodes);
         return;
       }
       const energy = number.format(Number(result.annual)) + ' kWh/year';
       badge('Candidate · ' + energy);
       const link = externalLink('ENERGY STAR ' + result.id + ' ↗',
         'https://data.energystar.gov/resource/gaa3-swy6.json?pd_id=' + encodeURIComponent(result.id));
-      update(element('h3', 'product-name', result.name),
+      update(true,element('h3', 'product-name', result.name),
         status('Local preview · Pending identity review · No grade'),
         element('strong', 'grade', energy + ' at 16 active hours per day'),
         element('p', 'specs', result.area + ' ft² · IEF ' + result.ief + ' cfm/W · Smoke CADR ' + result.smoke + ' cfm'),
@@ -253,10 +278,10 @@ export function mountPanel(actions: PanelActions): Panel {
         details.append(element('summary',undefined, higher ? higher + ' rated higher' : 'Rating details'),
           ...nodes);
         details.ontoggle = actions.onOpen;
-        update(summary,details);
+        update(true,summary,details);
         if (!identity.querySelector('.product-header')) listing.replaceChildren(element('h3','product-name',analysis.product?.title || 'Copy paper'),
           element('p','specs','Amazon.com · ' + analysis.asin));
-      } else update(...nodes);
+      } else update(analysis.recommendations.length>0 || !!analysis.evidence?.coverage,...nodes);
     },
     dispose() {
       floating.dispose();

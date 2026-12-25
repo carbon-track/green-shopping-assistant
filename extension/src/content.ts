@@ -154,8 +154,8 @@ function syncPage() {
   usageSession = null;
   current = 'product' in found ? found.product : null;
   broadcast({key:pageKey,asin,found,claims,preview,checkingEPA,loading:paper || !!air});
-  panel.showClaims(claims,{asin,category:found.category});
   panel.showDiscovery(asin, found, paper || !!air,preview);
+  panel.showClaims(claims,{asin,category:found.category});
   scheduleSave();
   if (checkingEPA && current) void checkLocalSource(current);
   if (air || paper) void loadVariant(asin, air, hints);

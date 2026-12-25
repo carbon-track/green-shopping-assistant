@@ -66,7 +66,7 @@ export function listingSummary(product: Product, full = false,preview?:Preview) 
       facts.push(label+' '+specs[key]+' '+unit);
     }
     wrap.append(electronicSummary(product,view,full));
-    return {wrap,facts};
+    return {wrap,facts,hasResult:!view.conflict && !!(view.indicators.length || view.reference || preview.report)};
   }
   const fibers = available.filter(k=>k==='cotton' || k==='polyester').sort((a,b)=>specs[b]-specs[a]);
   if (fibers.length) {
@@ -96,7 +96,7 @@ export function listingSummary(product: Product, full = false,preview?:Preview) 
   if (estimate && 'grade' in estimate) {
     wrap.append(scoreBlock(estimate.grade, String(estimate.score), estimate.name, estimate.value + ' · Unverified'));
     if (full) wrap.append(indicatorDetails(estimate.basis,estimate.source));
-    return {wrap,facts};
+    return {wrap,facts,hasResult:true};
   }
   if (!result) {
     const note = document.createElement('p');
@@ -107,7 +107,7 @@ export function listingSummary(product: Product, full = false,preview?:Preview) 
       ? 'No estimate · Need lumens and actual watts.'
       : 'Not rated · No scoring rule for this category yet.';
     wrap.append(note);
-    return {wrap,facts};
+    return {wrap,facts,hasResult:false};
   }
   wrap.append(scoreBlock(result.grade, String(result.score),profile.name,
     Number(result.efficacy.toFixed(1)) + ' lm/W · Unverified'));
@@ -129,7 +129,7 @@ export function listingSummary(product: Product, full = false,preview?:Preview) 
     details.append(title,info,link);
     wrap.append(details);
   }
-  return {wrap,facts};
+  return {wrap,facts,hasResult:true};
 }
 
 export function ratingError(busy?: boolean, disabled?: boolean) {

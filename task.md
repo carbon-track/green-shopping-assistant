@@ -204,3 +204,9 @@
 - 扩展 0.3.6 在 `extension/src/device-charts.ts` 和 `extension/src/side.css` 增加电池维护与循环寿命横条、随每日小时数变化的待机和空载年用电图，以及独立的 iFixit 十分制刻度。沿用已有数据和分值，小窗保留紧凑摘要。
 - 调整有线耳机维护提示，更新规格与品类清单。补充窄屏、变体冲突、键盘滑块、零功耗、超出比较基准等回放检查。
 - 通过 `pnpm typecheck`、`pnpm test`（73 项）、`pnpm build`（独立目录）、预览扩展构建、ZIP 校验和隔离 Chrome 92 类模拟回放。见[图表验收记录](docs/acceptance/2026-12-25-electronics.md)。未连接真实 Amazon 或部署。
+
+## 2026-12-25 · 功能 · 小叶子未读分析红点
+
+- 扩展 0.3.7 在 `extension/src/panel.ts` 和 `panel-style.ts` 为有分析或匹配依据的当前规格显示红点和读屏提示。未支持、无结果、仅商家声明或规格冲突时保留纯叶入口。
+- 小窗或侧栏查看结果后清除提醒，按当前页面 ASIN 在内存中记忆已读状态。保留点击打开、悬停拖动和原评分规则。同步更新规格和品类文档。
+- 通过 `pnpm typecheck`、`pnpm test`（73 项）、`pnpm build`（独立目录）、预览扩展构建、ZIP 校验和[隔离 Chrome 模拟回放](docs/acceptance/2026-12-25-leaf-notice.md)。未在真实 Amazon 验证，未发布。

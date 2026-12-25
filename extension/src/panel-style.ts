@@ -24,7 +24,10 @@ export const panelCss = `
     margin:0; padding:0; border:0; width:max-content; height:max-content; border-radius:16px 0 0 16px; overflow:hidden; background:var(--green);
     box-shadow:0 4px 16px #102e2633; user-select:none; }
   .trigger,.grip { display:grid; place-items:center; padding:0; border:0; height:54px; }
-  .trigger { width:56px; background:var(--green); }
+  .trigger { position:relative; width:56px; background:var(--green); }
+  .trigger[data-unread]::after { content:''; position:absolute; top:6px; right:6px;
+    width:11px; height:11px; border-radius:50%; background:#f43f46; border:1.5px solid white;
+    box-shadow:0 1px 3px #092f2566; pointer-events:none; }
   .trigger:hover { background:#0d472e; }
   .side[aria-busy=true] { cursor:progress; opacity:.72; }
   .trigger:focus-visible,.grip:focus-visible { outline:2px solid #d5fdbf; outline-offset:-4px; }

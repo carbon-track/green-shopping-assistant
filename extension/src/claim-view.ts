@@ -39,7 +39,7 @@ export function renderClaims(host: HTMLElement, claims: Claim[], context: ClaimC
   host.replaceChildren();
   const {candidate,checks} = claimDisplay(claims,context);
   if (candidate) host.append(reference(candidate,full));
-  if (!checks.length) return;
+  if (!checks.length) return !!candidate;
   const title = document.createElement('h3');
   title.textContent = 'Environmental claims';
   host.append(title);
@@ -71,6 +71,7 @@ export function renderClaims(host: HTMLElement, claims: Claim[], context: ClaimC
     rule.textContent = 'Claim check ' + CLAIM_REVIEW_V1.version + ' · Separate from the score';
     host.append(rule);
   }
+  return !!candidate || checks.some(check=>check.status==='Verified');
 }
 
 export const claimCss = `

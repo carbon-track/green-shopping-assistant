@@ -1,6 +1,7 @@
 import { ELECTRONICS_V1 as rule, electronicIndicator, INDICATORS_V1, type ElectronicInput } from '../../src/worker/domain';
 import type { Product } from '../../src/shared/products';
 import type { ElectronicView } from '../../src/shared/electronics';
+import { comparison, energyExample, repairScale } from './device-charts';
 import { scoreBlock } from './score-block';
 
 const accessText = {
@@ -41,28 +42,6 @@ function link(label:string,href:string) {
   return el;
 }
 
-function energyExample(input:ElectronicInput) {
-  const el = document.createElement('label');
-  el.className = 'idle-usage';
-  const hours = document.createElement('input');
-  hours.type = 'range';
-  hours.min = '0';
-  hours.max = '24';
-  hours.value = '16';
-  const output = document.createElement('output');
-  const mode = input.kind==='idle'?'No load':'Standby';
-  const watts = Number(input.value);
-  hours.setAttribute('aria-label',mode+' hours per day');
-  function refresh() {
-    const kWh = watts * Number(hours.value) * 365 / 1000;
-    output.value = mode+' · '+hours.value+' h/day ≈ '+Number(kWh.toPrecision(3))+' kWh/year';
-  }
-  hours.oninput = refresh;
-  refresh();
-  el.append(output,hours);
-  return el;
-}
-
 function result(input:ElectronicInput, product:Product, full:boolean, origin:string) {
   const score = electronicIndicator(input)!;
   const display = indicatorCopy(input,product.category);
@@ -77,7 +56,7 @@ function result(input:ElectronicInput, product:Product, full:boolean, origin:str
   const bands = Object.entries(INDICATORS_V1.bands).map(([grade,n])=>grade+' ≥ '+n).join(' · ');
   basis.textContent = 'EcoPick '+rule.version+' · '+display.basis+' '+bands+' · E below 20, before rounding. One indicator only.';
   more.append(title,basis,link('Reference',display.url));
-  if (input.kind==='standby'||input.kind==='idle') nodes.push(energyExample(input));
+  nodes.push(input.kind==='standby'||input.kind==='idle' ? energyExample(input) : comparison(input));
   nodes.push(more);
   return nodes;
 }
@@ -96,7 +75,8 @@ export function electronicSummary(product:Product,view:ElectronicView,full:boole
     info.textContent = ref.detail;
     const date = document.createElement('small');
     date.textContent = 'Checked '+rule.checked;
-    if (full || !view.referenceIndicator) source.append(info);
+    if (full && ref.repairScore!==undefined) source.append(repairScale(ref.repairScore));
+    else if (full || !view.referenceIndicator) source.append(info);
     source.append(link(ref.name,ref.url),date);
     box.append(source);
   }
@@ -110,7 +90,8 @@ export function electronicSummary(product:Product,view:ElectronicView,full:boole
     for (const input of indicators.slice(1)) box.append(...result(input,product,true,'Unverified'));
     const tip = document.createElement('p');
     tip.className = 'device-tip';
-    tip.textContent = view.tip;
+    tip.textContent = product.category==='headphones' && primary?.kind==='access' && primary.value==='independent'
+      ? 'Check whether the cable can be replaced if it wears out.' : view.tip;
     box.append(tip);
     const directory = energyDirectories[product.category];
     if (directory) box.append(link('Check the ENERGY STAR directory','https://data.energystar.gov/d/'+directory));
@@ -128,8 +109,6 @@ export const electronicsCss = `
 .dialog:has(.electronics) .product-header .product-name {font-size:14px}
 .dialog .electronics .score small {font-size:11.5px}
 .device-tip {padding:10px 12px;border-left:3px solid #9abe8b;background:#f4f8f0;border-radius:0 8px 8px 0}
-.idle-usage {display:grid;gap:5px;font-variant-numeric:tabular-nums}
-.idle-usage input {width:100%;margin:0;cursor:pointer}
 #analysis .electronics:has(.score) {padding:0}
 #analysis .electronics > :not(.score,.device-tip) {margin-inline:6px}
 `;

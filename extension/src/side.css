@@ -40,3 +40,39 @@ a,summary {color:#235b41;cursor:pointer;font-weight:600}
 #notice,#cloud {font-size:13px}
 #settings {font-size:13px}
 #settings label {margin:9px 0}
+
+/* Side panel only. All quantitative labels are also plain text. */
+.device-chart {margin:6px 0 0;min-width:0;font:12px/1.4 system-ui;color:#435e50;font-variant-numeric:tabular-nums}
+.device-chart figcaption {display:flex;align-items:baseline;justify-content:space-between;gap:6px;flex-wrap:wrap;color:#183d2d;font-size:13px;font-weight:650;margin-bottom:10px}
+.comparison {display:grid;grid-template-columns:auto minmax(35px,1fr) auto;gap:8px 10px;align-items:center}
+.comparison figcaption {grid-column:1/-1;margin:0 0 2px}
+.comparison figcaption span {font-size:11px;color:#186543;font-weight:600}
+.comparison figcaption span::before {content:"";display:inline-block;background:#19754e;width:8px;height:8px;border-radius:50%;margin-right:5px}
+.comparison > div {grid-column:1/-1;display:grid;grid-template-columns:subgrid;align-items:center}
+.comparison [aria-current] {color:#126440;font-weight:700}
+.comparison b {text-align:right;font-weight:inherit}
+.comparison > div span + span {height:8px;border-radius:5px;background:#eef2ee;overflow:hidden}
+.comparison i {display:block;height:100%;background:#acc5b8;border-radius:inherit}
+.comparison [aria-current] i {background:#19754e}
+.repair-scale {margin:0 0 10px}
+.repair-scale > div {display:flex;gap:3px}
+.repair-scale > div > * {flex:1;height:9px;background:#e2ebe5;border-radius:2px}
+.repair-scale > div b {background:#19754e}
+.idle-usage input {display:block;width:100%;margin:0;cursor:pointer}
+.power-plot {position:relative;height:70px;margin:14px 8px 5px;
+  background:linear-gradient(#eff3ef 1px,transparent 1px) 0 0 / 100% 50%;border-bottom:1px solid #cad9cf}
+.power-plot span {position:absolute;left:0;top:-4px;background:white;padding-right:4px;font-size:11px}
+.power-plot > div {position:absolute;bottom:0;left:0;width:var(--x);height:var(--y)}
+.power-plot > div:first-child {clip-path:polygon(0 100%,100% 0,100% 100%);background:linear-gradient(#9ad4ae88,#9ad4ae22)}
+.power-plot:not(.zero)::before,.power-plot > div + div {clip-path:polygon(0 100%,0 calc(100% - 2px),100% 0,100% 2px);background:#19754e}
+.power-plot:not(.zero)::before {content:"";position:absolute;inset:0;background:#bdcec5}
+.power-plot i {position:absolute;bottom:var(--y);left:var(--x);transform:translate(-50%,50%);background:#19754e;border:2px solid white;border-radius:50%;width:11px;height:11px;box-shadow:0 0 0 1px #19754e}
+.power-plot::after {content:"";position:absolute;bottom:0;left:var(--x);height:max(0px,calc(var(--y) - 6px));border-left:1px dashed #48845f}
+.power-plot.zero {background:none;border-color:#19754e}
+.hours-axis {display:grid;grid-template-columns:repeat(4,1fr) 0;margin:3px 8px 0;color:#536b5c;font-size:11px}
+.hours-axis span {white-space:nowrap;width:max-content;transform:translateX(-50%)}
+.hours-axis span:last-child {transform:translateX(-70%)}
+@media (prefers-reduced-motion:no-preference) {
+  .comparison i {animation:compare-in .36s ease-out;transform-origin:left}
+  @keyframes compare-in {from {transform:scaleX(0)}}
+}

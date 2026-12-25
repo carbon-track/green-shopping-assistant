@@ -28,7 +28,7 @@ export const electronicTips = {
 type ElectronicsCategory = keyof typeof electronicTips;
 type Access = keyof typeof rule.access;
 type Row = [string,string];
-export type Reference = {name:string;url:string;detail:string;scope:'Model'|'Family'};
+export type Reference = {name:string;url:string;detail:string;scope:'Model'|'Family';repairScore?:number};
 export type ElectronicView = {
   tip:string;
   missing?:string;
@@ -52,6 +52,9 @@ const sony = {
 } as const;
 const apple = 'https://support.apple.com/en-us/';
 const repair = 'https://www.ifixit.com/';
+function teardown(name:string,path:string,score:number):Reference {
+  return {...source('iFixit · '+name,repair+path,'Repairability · '+score+'/10 in iFixit’s teardown.'),repairScore:score};
+}
 const phoneReports = {
   A3081:{name:'16',capacity:128,carbon:56},
   A3082:{name:'16 Plus',capacity:128,carbon:60},
@@ -92,14 +95,14 @@ function modelReference(p:Product, title:string, report:boolean, data:Row[]):Loo
           'Basic audio works with the supplied cable and power off. Noise cancellation and Bluetooth need power.')};
     }
     if (brand==='apple' && report && model==='MFHP4LL/A') {
-      return {reference:source('iFixit · AirPods Pro 3',repair+'News/113507/airpods-pro-3-teardown-still-a-tragedy','Repairability · 0/10 in iFixit’s teardown.')};
+      return {reference:teardown('AirPods Pro 3','News/113507/airpods-pro-3-teardown-still-a-tragedy',0)};
     }
     if (brand==='apple' && /^(?:apple )?airpods 4\b/i.test(title) && model==='MXP63LL/A'
       && !/\b(?:anc|noise cancel\w*|pro|max)\b/i.test(title)) {
-      return {reference:source('iFixit · AirPods 4',repair+'Device/AirPods_4','Repairability · 0/10 in iFixit’s teardown.')};
+      return {reference:teardown('AirPods 4','Device/AirPods_4',0)};
     }
     if (brand==='samsung' && /^SM-R190(?:[A-Z0-9]{6})?$/.test(model) && /^(?:samsung )?galaxy buds pro\b(?! \d)/i.test(title)) {
-      return {reference:source('iFixit · Galaxy Buds Pro',repair+'Teardown/Samsung+Galaxy+Buds+Pro+Teardown/140125','Repairability · 3/10 in iFixit’s teardown.')};
+      return {reference:teardown('Galaxy Buds Pro','Teardown/Samsung+Galaxy+Buds+Pro+Teardown/140125',3)};
     }
   }
   // Published design targets apply to a family, not the health of an individual battery.

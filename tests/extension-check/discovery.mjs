@@ -246,6 +246,8 @@ export async function checkDiscovery({context, page, session, worker, expectLabe
   assert.match(await side.locator('#item').innerText(),/MFHP4LL\/A/);
   assert.match(await side.locator('#analysis').innerText(),/40%[\s\S]*13 kg CO₂e/);
   assert.equal(await side.locator('.score').count(),0);
+  assert.equal(await side.locator('.repair-scale figcaption b').innerText(),'0/10');
+  assert.equal(await side.locator('.repair-scale div i').count(),10);
   assert.match(await side.locator('.manufacturer-report a').getAttribute('href'),/^https:\/\/www\.apple\.com\/environment\//);
   await side.getByText('No reviewed identity yet.').waitFor({timeout:4000});
   if (process.env.ECOPICK_CAPTURE) await side.screenshot({path:process.env.ECOPICK_CAPTURE+'-pods-side.png',fullPage:true,animations:'disabled'});
@@ -284,18 +286,32 @@ export async function checkDiscovery({context, page, session, worker, expectLabe
   await side.getByText('Battery upkeep estimate').waitFor({timeout:4000});
   assert.equal(await side.locator('.score .letter').innerText(),'A');
   assert.match(await side.locator('.device-source').innerText(),/3.5 mm wired/);
+  const bars = side.locator('.comparison');
+  assert.deepEqual(await bars.locator('b').allTextContents(),['100','75','50','10']);
+  assert.match(await bars.locator('[aria-current]').innerText(),/No charging/);
+  assert.deepEqual(await bars.locator('i').evaluateAll(els=>els.map(el=>el.style.width)),['100%','75%','50%','10%']);
+  await captureSide('upkeep');
+  await side.setViewportSize({width:280,height:760});
+  assert.ok(await bars.evaluate(el=>el.scrollWidth<=el.clientWidth));
+  await side.setViewportSize({width:340,height:760});
   await side.locator('.electronics-method summary').click();
   await captureSide('wired-side');
   await page.locator('#productTitle').evaluate(el=>el.textContent='Apple EarPods Headphones with USB-C Plug');
   await side.getByText(/Check this variant/).waitFor({timeout:4000});
-  assert.equal(await side.locator('.score,.device-source').count(),0);
+  assert.equal(await side.locator('.score,.device-source,.device-chart').count(),0);
   await page.locator('#model').evaluate(el=>el.textContent='MYQY3AM/A');
   await side.getByText(/USB-C wired/).waitFor({timeout:4000});
   await visit('ZZPHONE001',rows('ZZPHONE001','Google Pixel 9 Pro','Battery Cell Capacity','4800 mAh')
     .replace('Example','Google').replace('M-ZZPHONE001','Pixel 9 Pro'));
   await side.getByText(/1000 cycles/).waitFor({timeout:4000});
   assert.equal(await side.locator('.device-source').count(),2);
+  assert.deepEqual(await bars.locator('b').allTextContents(),['1,000','1,000']);
   await captureSide('phone');
+  await visit('ZZPHONE003',rows('ZZPHONE003','Apple iPhone 14','Storage Capacity','128 GB')
+    .replace('Example','Apple').replace('M-ZZPHONE003','iPhone 14'));
+  await side.getByText(/500 cycles/).waitFor({timeout:4000});
+  assert.deepEqual(await bars.locator('i').evaluateAll(els=>els.map(el=>el.style.width)),['50%','100%']);
+  await captureSide('cycles');
   await visit('ZZPHONE002',rows('ZZPHONE002','Apple iPhone 17','Storage Capacity','256 GB')
     .replace('Example','Apple').replace('M-ZZPHONE002','A3258'));
   await side.getByText(/55 kg CO₂e/).waitFor({timeout:4000});
@@ -305,13 +321,27 @@ export async function checkDiscovery({context, page, session, worker, expectLabe
   assert.equal(await side.locator('.device-source').count(),1);
   await visit('ZZPOWER001',rows('ZZPOWER001','4K Smart TV','Standby Power','500 mW'));
   await side.getByText(/2.92 kWh\/year/).waitFor({timeout:4000});
+  await captureSide('power');
+  const plot = side.locator('.power-plot');
   await side.locator('.idle-usage input').focus();
+  await side.keyboard.press('Home');
+  await side.getByText(/0 h.*0 kWh/).waitFor({timeout:4000});
+  assert.equal(await plot.evaluate(el=>el.style.getPropertyValue('--x')),'0%');
   await side.keyboard.press('End');
   await side.getByText(/4.38 kWh\/year/).waitFor({timeout:4000});
+  assert.equal(await plot.evaluate(el=>el.style.getPropertyValue('--x')),'100%');
   await captureSide('energy');
   await page.locator('tr:nth-child(4) td').evaluate(node=>node.textContent='0.1–0.5 W');
   await side.getByText(/Check this variant/).waitFor({timeout:4000});
   assert.equal(await side.locator('.idle-usage,.score').count(),0);
+  await visit('ZZPOWER002',rows('ZZPOWER002','USB-C wall charger','No-load power','0 W'));
+  await side.locator('.power-plot.zero').waitFor({timeout:4000});
+  assert.equal(await plot.evaluate(el=>el.style.getPropertyValue('--y')),'0%');
+  assert.match(await side.locator('.idle-usage output').innerText(),/No load .* 0 kWh/);
+  await visit('ZZPOWER003',rows('ZZPOWER003','Power bank','Battery cycles at 80% capacity','1200'));
+  await side.getByText(/1200 cycles/).waitFor({timeout:4000});
+  assert.deepEqual(await bars.locator('b').allTextContents(),['1,200','1,000']);
+  assert.deepEqual(await bars.locator('i').evaluateAll(els=>els.map(el=>Math.round(parseFloat(el.style.width)))),[100,83]);
   const tee = rows('ZZCLAIM001','Eco-friendly T-shirt, 80% recycled polyester','Fabric Type','80% Recycled Polyester, 20% Cotton')
     .replace('M-ZZCLAIM001','Trail Tee') +
     '<ul id="feature-bullets"><li>Plastic-free packaging</li><li hidden>GOTS certified</li></ul><aside>Carbon neutral</aside>';

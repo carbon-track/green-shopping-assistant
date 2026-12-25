@@ -198,3 +198,9 @@
 - 扩展 0.3.5 新增智能手表、电子阅读器、数码相机、台式电脑、游戏机、投影仪和回音壁，同步品类清单、保存字段、OpenAPI 和官网指引。
 - 在 `src/worker/domain.ts` 新增电子产品单项规则 1.0.0，记录于 [algorithm_log.md](algorithm_log.md)。`src/shared/electronics.ts` 和 `extension/src/electronic-view.ts` 为 20 类电子产品提供有条件的本机试算、型号和系列来源、冲突提示及待机或空载用电量调节。
 - 类型检查、73 项测试、独立目录构建、预览扩展构建和 ZIP 校验通过。隔离 Chrome 回放见[验收记录](docs/acceptance/2026-12-25-electronics.md)。Worker 共享逻辑仅做本地测试，未修改 D1，未连接真实 Amazon，未部署或发布。
+
+## 2026-12-25 · 功能 · 电子产品侧栏指标图表
+
+- 扩展 0.3.6 在 `extension/src/device-charts.ts` 和 `extension/src/side.css` 增加电池维护与循环寿命横条、随每日小时数变化的待机和空载年用电图，以及独立的 iFixit 十分制刻度。沿用已有数据和分值，小窗保留紧凑摘要。
+- 调整有线耳机维护提示，更新规格与品类清单。补充窄屏、变体冲突、键盘滑块、零功耗、超出比较基准等回放检查。
+- 通过 `pnpm typecheck`、`pnpm test`（73 项）、`pnpm build`（独立目录）、预览扩展构建、ZIP 校验和隔离 Chrome 92 类模拟回放。见[图表验收记录](docs/acceptance/2026-12-25-electronics.md)。未连接真实 Amazon 或部署。

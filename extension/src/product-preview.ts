@@ -1,3 +1,4 @@
+import { scenery } from './pico';
 import { categories, type Product } from '../../src/shared/products';
 import { MANUFACTURER_REPORTS_V1 } from '../../src/worker/domain';
 
@@ -44,6 +45,8 @@ export function listingPreview(raw:string, product?:Product, image?:string): Pre
 export function productHeader(preview:Preview,asin:string,p?:Product) {
   const header = document.createElement('div');
   header.className = 'product-header';
+  const stage = scenery();
+  header.append(stage);
   const url = preview.image && imageURL(preview.image);
   if (url) {
     const img = document.createElement('img');
@@ -53,7 +56,7 @@ export function productHeader(preview:Preview,asin:string,p?:Product) {
     img.decoding = 'async';
     img.onerror = () => img.remove();
     img.src = url;
-    header.append(img);
+    stage.append(img);
   }
   const body = document.createElement('div');
   const title = document.createElement('h3');
@@ -75,11 +78,36 @@ export function appleReport(full:boolean) {
   const card = document.createElement('div');
   card.className = 'manufacturer-report';
   const facts = document.createElement('div');
-  for (const [value,label] of [[report.recycled+'%','Recycled content'],[report.carbon+' kg CO₂e','Carbon footprint']]) {
+  facts.setAttribute('aria-live','polite');
+  const tabs = document.createElement('span');
+  tabs.className = 'report-tabs';
+  const values = [
+    ['Materials',report.recycled+'%','Recycled content'],
+    ['Footprint',report.carbon+' kg CO₂e','Carbon footprint'],
+  ];
+  for (const [tab,value,label] of values) {
     const column = document.createElement('div');
     const amount = document.createElement('strong');
     amount.textContent = value;
     column.append(amount,label);
+    if (tab === 'Materials') {
+      const bar = document.createElement('span');
+      bar.className = 'recycled-bar';
+      const fill = document.createElement('i');
+      fill.style.width = report.recycled + '%';
+      bar.append(fill);
+      column.append(bar);
+    }
+    column.dataset.metric = tab;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = tab;
+    button.setAttribute('aria-pressed',String(tab==='Materials'));
+    button.onclick = () => {
+      card.dataset.active = tab;
+      for (const other of tabs.children) other.setAttribute('aria-pressed',String(other===button));
+    };
+    tabs.append(button);
     facts.append(column);
   }
   const link = document.createElement('a');
@@ -87,7 +115,11 @@ export function appleReport(full:boolean) {
   link.target = '_blank';
   link.rel = 'noopener noreferrer';
   link.textContent = 'Apple environmental report ↗';
-  card.append(facts,link,' · '+report.date);
+  const source = document.createElement('span');
+  source.className = 'report-source';
+  source.append(link,' · '+report.date);
+  card.dataset.active = 'Materials';
+  card.append(facts,tabs,source);
   if (full) {
     const info = document.createElement('p');
     info.textContent = 'US model at launch. Recycled content is by device weight. Apple’s estimated life-cycle footprint includes the box and accessories.';

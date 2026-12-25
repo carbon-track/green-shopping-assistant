@@ -1,3 +1,4 @@
+import { gradePose } from './pico';
 import { appleReport, type Preview } from './product-preview';
 import type { Grade, Rating } from '../../src/shared/contracts';
 import { fields, metrics, type Product } from '../../src/shared/products';
@@ -8,10 +9,11 @@ export function ledEstimate(p: Product) {
   return p.category === 'led-bulb' ? estimateLedEfficacy(p.specs.lumens, p.specs.watts) : null;
 }
 
-function scoreBlock(grade: Grade, score: string, name: string, note: string) {
+function scoreBlock(grade: Grade, score: string, name: string, note: string, uncertain = false) {
   const wrap = document.createElement('div');
   wrap.className = 'score';
   wrap.dataset.grade = grade;
+  wrap.dataset.expression = gradePose(grade,uncertain);
   const letter = document.createElement('strong');
   letter.className = 'letter';
   letter.textContent = grade;
@@ -34,7 +36,7 @@ function scoreBlock(grade: Grade, score: string, name: string, note: string) {
 export function paperScore(rating: Rating, score: string) {
   const range = rating.upperGrade === rating.grade ? '' : 'Lower bound · Possible grades ' + rating.grade + '–' + rating.upperGrade + ' · ';
   return scoreBlock(rating.grade,score,rating.profileName,
-    range + 'Rule ' + rating.profileVersion + (rating.provisional ? ' · Provisional' : ''));
+    range + 'Rule ' + rating.profileVersion + (rating.provisional ? ' · Provisional' : ''),rating.provisional || rating.upperGrade !== rating.grade);
 }
 
 function indicatorDetails(basis: string, source: string) {

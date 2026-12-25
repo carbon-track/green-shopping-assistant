@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 114 101" width="456" height="404" class="pico" data-pose="wilt">
+  <ellipse cx="56" cy="91" rx="34" ry="4" fill="#193928" opacity=".14"/>
+  <g stroke="#78490e" stroke-width="3.3" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M43 77 42 89H36M66 77 69 89H75"/>
+    <g transform="rotate(0 55 65)">
+      <path d="M26 58Q15 62 19 74M84 58Q95 62 91 74"/>
+      <path d="M25 57Q27 34 53 33Q82 30 86 58Q91 83 56 83Q19 83 25 57Z" fill="#ffe38a"/>
+      <g class="pico-leaf">
+        <path d="M54 33Q74 5 94 32Q70 42 54 33Z" fill="#ecae39"/>
+        <path d="M54 33Q68 25 81 29" stroke="#78490e"/>
+      </g>
+      <path d="M37 56h9M63 56h9M50 66q5-5 10 0" stroke="#78490e"/>
+      <path d="M33 63H37M73 63H77" stroke="#f59d60" stroke-width="4"/>
+    </g>
+    <path d="M22 31q-12 16-1 16t1-16Z" fill="#9cdedc" stroke-width="2.3"/>
+  </g>
+</svg>

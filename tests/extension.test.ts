@@ -1,3 +1,5 @@
+import { appearance, gradePose } from '../extension/src/pico';
+import { picoSvg, poses } from '../extension/src/pico-art';
 import { imageURL, listingPreview } from '../extension/src/product-preview';
 import { localCandidate, type PublicIndex } from '../src/shared/epa';
 import { assessClaims, claimDisplay, detectClaims } from '../extension/src/claims';
@@ -520,4 +522,20 @@ test('preview only accepts direct Amazon product image assets',()=>{
       good.replace('amazon.com','amazon.com.example'),good.replace('m.media','user@m.media'),
       good.replace('jpg','svg'),'data:image/png;base64,xxx','javascript:alert(1)'])
     assert.equal(imageURL(bad),undefined,bad);
+});
+
+test('Pico follows a single grade only and unknown preferences fall back to Balanced', () => {
+  assert.deepEqual(['balanced','nature','pico',null,'unknown'].map(appearance),
+    ['balanced','nature','pico','balanced','balanced']);
+  const grades = ['A','B','C','D','E'] as const;
+  assert.deepEqual(grades.map(g=>gradePose(g)),['joy','smile','wilt','worry','ash']);
+  for (const grade of grades) assert.equal(gradePose(grade,true),'thinking');
+});
+
+test('Pico brand exports match the bundled drawings without external dependencies', () => {
+  for (const pose of poses) {
+    const svg = picoSvg(pose);
+    assert.doesNotMatch(svg,/<script|href=|url\(/i);
+    assert.equal(readFileSync(new URL('../docs/brand/pico/'+pose+'.svg',import.meta.url),'utf8').trim(),svg);
+  }
 });

@@ -17,7 +17,7 @@ export const panelCss = `
   button { cursor: pointer; }
   h2, h3, h4, p { margin: 0; }
   h2, h3, h4, strong { font-weight: 650; }
-  a:focus-visible, button:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px solid #237b50; outline-offset: 3px; }
+  a:focus-visible, button:focus-visible, select:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px solid #237b50; outline-offset: 3px; }
 
   :host([hidden]), [hidden], .message:empty, .content:empty, .listing:empty, .save:disabled { display:none!important; }
   .dock:popover-open { display:flex; position:fixed; inset:auto 0 auto auto;
@@ -41,13 +41,17 @@ export const panelCss = `
     border-radius:16px 2px 16px 2px; transform:rotate(-6deg); }
   .mark::after { content:''; position:absolute; bottom:1px; left:0; width:16px; height:2px;
     background:var(--green); transform-origin:left; transform:rotate(-45deg); }
-  .dialog { position:fixed; inset:auto 10px auto auto; margin:0; width:min(306px,100vw - 20px);
+  .dialog { position:fixed; inset:auto 10px auto auto; margin:0; width:min(324px,100vw - 20px);
     padding:0 15px 12px; color:inherit; background:white; border:1px solid var(--line);
     border-radius:13px; box-shadow:0 10px 38px #102e262b,0 2px 6px #102e260c;
     overflow:auto; overscroll-behavior:contain; overflow-wrap:anywhere; }
   @media (prefers-reduced-motion:no-preference) {
     .grip { transition:width .14s ease-out; }
-    .dock, .dialog:popover-open { animation:arrive .22s ease-out; }
+    .dock { animation:arrive .22s ease-out; }
+    .trigger .mark { transition:transform .2s ease-out; }
+    .trigger:hover .mark { transform:rotate(6deg) scale(1.08); }
+    .dialog:popover-open { animation:unfold .22s ease-out; }
+    @keyframes unfold { from { opacity:0; transform:scale(.96) } }
     @keyframes arrive { from { opacity:0; transform:translateX(20px) } }
   }
   .header { position:sticky; top:0; z-index:1; display:flex; align-items:center; gap:5px;
@@ -69,12 +73,20 @@ export const panelCss = `
   .specs,.message,.comparison,.facts { color:#4a6255; font-size:13px; }
   .price { display:grid; gap:2px; }
   .footer { display:flex; align-items:center; flex-wrap:wrap; gap:10px; margin-top:14px; font-size:13px; }
-  .side { width:100%; color:white; background:var(--green); border:0; border-radius:10px;
-    padding:11px; font-weight:650; font-size:14px; }
+  .side { flex:1; color:white; background:var(--green); border:0; border-radius:10px;
+    padding:11px 5px; font-weight:650; font-size:13px; }
   .side::before { content:''; display:inline-block; width:16px; height:13px; margin-right:8px;
     border:1.5px solid currentColor; border-radius:3px; vertical-align:-1px; box-shadow:inset -4px 0 currentColor; }
   .side:hover { background:#103e2c; }
-  .save { margin:auto; background:none; padding:2px 0; color:var(--green); border:0; font-weight:600; }
+  .save { padding:10px 13px; background:white; color:var(--green); border:1px solid #bbd4c4; border-radius:10px; font-weight:600; }
+  .save:hover { background:#edf6eb }
+  .footer .message { flex-basis:100% }
+  @media (max-height:760px) {
+    .dialog .scenery:has(.hills) {max-height:70px}
+    .dialog .scenery img {max-width:58px;max-height:58px}
+    .dialog .scenery .pico {width:74px}
+    .dialog .listing,.dialog .content,.dialog .footer {margin-top:9px}
+  }
   summary { color:var(--green); cursor:pointer; font-weight:600; }
   .settings { padding:0 0 10px; border-bottom:1px solid var(--line); font-size:13px; }
   .preference { display:flex; align-items:center; gap:7px; margin:10px 0; }

@@ -220,9 +220,23 @@ export async function checkDiscovery({context, page, session, worker, expectLabe
   await side.setViewportSize({width:340,height:760});
   await side.getByText('LED efficacy estimate').waitFor({timeout:4000});
   assert.match(await side.locator('#analysis').innerText(),/42.*100/);
+  const appearance = side.locator('.appearance select');
+  assert.equal(await appearance.inputValue(),'balanced');
+  assert.equal(await side.locator('.scenery .pico').getAttribute('data-pose'),'worry');
+  await side.locator('#settings').evaluate(el=>el.open=true);
+  await appearance.selectOption('nature');
+  assert.equal(await side.locator('.pico').count(),0);
+  assert.ok(await side.locator('.hills').isVisible());
+  await appearance.selectOption('pico');
+  for (const [lumens,pose] of [[1440,'joy'],[1300,'smile'],[1000,'wilt'],[500,'ash'],[800,'worry']]) {
+    await page.locator('#lumens').evaluate((node,n)=>node.textContent=n+' lm',lumens);
+    await side.locator('.score .pico[data-pose="'+pose+'"]').waitFor({timeout:3000});
+  }
+  await appearance.selectOption('balanced');
+  await side.locator('#settings').evaluate(el=>el.open=false);
   assert.doesNotMatch(await text(),/LED efficacy estimate/);
   assert.equal((await session.send('Accessibility.getFullAXTree')).nodes.some(n => n.role?.value === 'button' && /^EcoPick/.test(n.name?.value)),false);
-  if (process.env.ECOPICK_CAPTURE) await side.screenshot({path:process.env.ECOPICK_CAPTURE + '-side.png',fullPage:true});
+  if (process.env.ECOPICK_CAPTURE) await side.screenshot({path:process.env.ECOPICK_CAPTURE + '-side.png',fullPage:true,animations:'disabled'});
   await visit('ZZPODS0001',airpods);
   const photo = side.locator('#item img');
   await side.getByText('Apple AirPods Pro 3',{exact:true}).waitFor({timeout:4000});
@@ -234,7 +248,16 @@ export async function checkDiscovery({context, page, session, worker, expectLabe
   assert.equal(await side.locator('.score').count(),0);
   assert.match(await side.locator('.manufacturer-report a').getAttribute('href'),/^https:\/\/www\.apple\.com\/environment\//);
   await side.getByText('No reviewed identity yet.').waitFor({timeout:4000});
-  if (process.env.ECOPICK_CAPTURE) await side.screenshot({path:process.env.ECOPICK_CAPTURE+'-pods-side.png',fullPage:true});
+  if (process.env.ECOPICK_CAPTURE) await side.screenshot({path:process.env.ECOPICK_CAPTURE+'-pods-side.png',fullPage:true,animations:'disabled'});
+  await side.locator('#settings').evaluate(el=>el.open=true);
+  await appearance.selectOption('pico');
+  assert.equal(await side.locator('.manufacturer-report .pico').getAttribute('data-pose'),'report');
+  await side.getByRole('button',{name:'Footprint'}).click();
+  assert.match(await side.locator('.manufacturer-report strong:visible').innerText(),/13 kg CO₂e/);
+  await side.getByRole('button',{name:'Materials'}).click();
+  assert.equal(await side.locator('.manufacturer-report strong:visible').innerText(),'40%');
+  await appearance.selectOption('balanced');
+  await side.locator('#settings').evaluate(el=>el.open=false);
   await page.locator('#landingImage').evaluate(img=>img.src='https://example.org/unrelated.jpg');
   await photo.waitFor({state:'detached',timeout:3000});
   await page.locator('#landingImage').evaluate((img,src)=>img.src=src,productImage);
@@ -390,10 +413,41 @@ export async function checkDiscovery({context, page, session, worker, expectLabe
   await expectLabel(/EcoPick · Headphones/);
   await press(/^EcoPick/);
   await delay(450);
-  assert.match(await text(),/Apple AirPods Pro 3.*MFHP4LL\/A.*40%.*13 kg CO₂e.*Apple environmental report/);
+  // Chrome returns accessibility nodes by tree depth, not visual reading order.
+  const reportText = await text();
+  for (const field of ['Apple AirPods Pro 3','MFHP4LL/A','40%','13 kg CO₂e','Apple environmental report']) {
+    assert.ok(reportText.includes(field),field);
+  }
   assert.equal(calls.length,beforePods);
   assert.doesNotMatch(JSON.stringify(await queue.evaluate(()=>chrome.storage.local.get(null))),/ZZPODS|TEST-Earbuds|AirPods Pro 3/);
-  if (process.env.ECOPICK_CAPTURE) await page.screenshot({path:process.env.ECOPICK_CAPTURE+'-pods.png',clip:{x:937,y:218,width:343,height:502}});
+  const capturePods = async name => {
+    if (process.env.ECOPICK_CAPTURE) await page.screenshot({path:process.env.ECOPICK_CAPTURE+name+'.png',animations:'disabled',clip:{x:937,y:218,width:343,height:502}});
+  };
+  await capturePods('-pods');
+  async function chooseStyle(key) {
+    await press(/^Settings$/);
+    const {nodes} = await session.send('Accessibility.getFullAXTree');
+    const picker = nodes.find(n=>n.role?.value==='combobox' && n.name?.value==='Appearance');
+    assert.ok(picker);
+    await session.send('DOM.focus',{backendNodeId:picker.backendDOMNodeId});
+    await page.keyboard.press(key);
+    await delay(150);
+    await press(/^Settings$/);
+    await delay(250);
+  }
+  await chooseStyle('n');
+  await capturePods('-nature');
+  await chooseStyle('p');
+  await capturePods('-cartoon');
+  await press(/^Footprint$/);
+  assert.match(await text(),/13 kg CO₂e/);
+  await page.reload();
+  await expectLabel(/EcoPick · Headphones/);
+  await press(/^EcoPick/);
+  await delay(300);
+  await press(/^Materials$/);
+  await chooseStyle('b');
+  console.log('Pico grades, side panel, popup, appearance persistence and Apple metric switch passed.');
   console.log('Listing title, thumbnail refresh, variant reset, Apple report and no persistence passed.');
   const priorCalls = calls.length;
   await visit('ZZEPA00002',detergent);

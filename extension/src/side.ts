@@ -1,4 +1,6 @@
 import './side.css';
+import { picoView, scenery } from './pico';
+import { picoCss } from './pico-style';
 import { productHeader, previewCss } from './product-preview';
 import { renderClaims, claimCss } from './claim-view';
 import type { Receipt } from '../../src/shared/submissions';
@@ -10,7 +12,7 @@ import { buildAnalysis } from './panel';
 import type { PageState } from './side-state';
 
 const sheet = new CSSStyleSheet();
-sheet.replaceSync(scoreCss + claimCss + previewCss);
+sheet.replaceSync(scoreCss + claimCss + previewCss + picoCss);
 document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
 
 const item = document.querySelector('#item')!;
@@ -23,9 +25,11 @@ const notice = document.querySelector('#notice')!;
 const cloud = document.querySelector<HTMLElement>('#cloud')!;
 const automatic = document.querySelector<HTMLInputElement>('#automatic')!;
 const usage = document.querySelector<HTMLInputElement>('#usage')!;
-if (!__AIR_PREVIEW__) {
-  const settings = document.querySelector<HTMLDetailsElement>('#settings')!;
-  settings.hidden = false;
+const settings = document.querySelector<HTMLDetailsElement>('#settings')!;
+settings.hidden = false;
+const pico = picoView(document.body,settings);
+if (__AIR_PREVIEW__) usage.closest('label')!.hidden = true;
+else {
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area === 'local' && USAGE_CONSENT_KEY in changes) {
       usage.checked = changes[USAGE_CONSENT_KEY].newValue === true;
@@ -57,6 +61,7 @@ function clear() {
   page = null;
   item.textContent = 'No product detected. Open an Amazon.com product page or reload the current tab.';
   analysis.replaceChildren();
+  pico.show('search');
   claims.replaceChildren();
   actions.hidden = true;
   cloud.replaceChildren();
@@ -76,6 +81,7 @@ function scheduleUpload() {
 function showClaims(current: PageState, receipt?: Receipt | null, offline = false) {
   renderClaims(claims,current.claims,{asin:current.asin,category:current.found.category,
     analysis:current.analysis,candidate:current.candidate,receipt,offline:offline || current.error},true);
+  pico.refresh();
   if ((current.claims.length || current.candidate) && (receipt !== undefined || offline)) {
     port?.postMessage({type:'claim-review',key:current.key,receipt,offline});
   }
@@ -94,6 +100,7 @@ async function check(product: Product) {
       if (airScore) {
         analysis.querySelector('.unrated')?.remove();
         analysis.prepend(airScore);
+        pico.refresh();
       }
       submit.hidden = true;
       return;
@@ -143,6 +150,7 @@ function render(next: PageState | null) {
     ? listingSummary(found.product,true,next.preview?.report) : null;
   if (!changed && next.preview && (next.preview.image !== page?.preview?.image || next.preview.title !== page?.preview?.title)) {
     item.querySelector('.product-header')?.replaceWith(productHeader(next.preview,asin,'product' in found ? found.product : undefined));
+    pico.refresh();
   }
   if (changed) {
     clear();
@@ -153,7 +161,7 @@ function render(next: PageState | null) {
     const meta = document.createElement('small');
     meta.textContent = 'Amazon.com · ' + asin;
     if (next.preview) item.replaceChildren(productHeader(next.preview,asin,'product' in found ? found.product : undefined));
-    else item.replaceChildren(heading,meta);
+    else item.replaceChildren(scenery(),heading,meta);
     if ('issue' in found) item.append(found.issue);
     else {
       const p = found.product;
@@ -187,6 +195,7 @@ function render(next: PageState | null) {
   }
   const finishedEPA = !changed && page?.checkingEPA && !next.checkingEPA;
   const completed = (changed || page?.loading || finishedEPA) && !next.loading && !next.checkingEPA;
+  if (next.saved === 'saved' && !page?.saved && !changed) pico.saved();
   page = next;
   if (completed || changed) showClaims(next);
   if (completed && selected && !chrome.extension.inIncognitoContext) {
@@ -214,6 +223,7 @@ function render(next: PageState | null) {
     else analysis.append(energyDetails({id:air.id,dataset:'gaa3-swy6',updated:air.updated,
       metrics:[air.annual + ' kWh/year',air.area + ' ft²',air.smoke + ' cfm smoke CADR']}));
   } else if (summary) analysis.append(summary.wrap);
+  pico.show(next.loading ? 'loading' : next.error || 'issue' in found ? 'search' : next.analysis || next.air ? 'thinking' : 'wave');
 }
 
 function reset() {

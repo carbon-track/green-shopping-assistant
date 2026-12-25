@@ -2,6 +2,8 @@ import type { Claim, ClaimContext } from './claims';
 import { claimCss, renderClaims } from './claim-view';
 import type { PageDiscovery } from './side-state';
 import { categories, describeProduct, type Product } from './discovery';
+import { picoView, scenery } from './pico';
+import { picoCss } from './pico-style';
 import { productHeader, previewCss, type Preview } from './product-preview';
 import { canSave, type SaveResult } from './records';
 import { compareFiber } from '../../src/shared/comparison';
@@ -64,7 +66,7 @@ export function mountPanel(actions: PanelActions): Panel {
   const host = document.createElement('div');
   const root = host.attachShadow({ mode: 'closed' });
   const sheet = new CSSStyleSheet();
-  sheet.replaceSync(panelCss + scoreCss + claimCss + previewCss);
+  sheet.replaceSync(panelCss + scoreCss + claimCss + previewCss + picoCss);
   root.adoptedStyleSheets = [sheet];
 
   const trigger = element('button', 'trigger');
@@ -102,7 +104,9 @@ export function mountPanel(actions: PanelActions): Panel {
   const listing = element('div','listing');
   const claims = element('div','claims');
   const footer = element('footer','footer');
-  const save = element('button','save','Save on this device');
+  const save = element('button','save','Save');
+  save.setAttribute('aria-label','Save on this device');
+  save.title = 'Save on this device';
   save.addEventListener('click', actions.onSave);
   const feedback = status('');
   const side = element('button','side','View details in side panel');
@@ -120,6 +124,7 @@ export function mountPanel(actions: PanelActions): Panel {
   popover.ontoggle = () => {
     if (!popover.matches(':popover-open')) setSettings(false);
   };
+  const pico = picoView(popover,settings);
   const usage = element('label','preference');
   const consent = element('input');
   consent.type = 'checkbox';
@@ -128,7 +133,7 @@ export function mountPanel(actions: PanelActions): Panel {
   if (!__AIR_PREVIEW__) settings.append(usage);
   const privacy = externalLink('Privacy', 'https://ecopick.carbontrackapp.com/#privacy');
   if (privacy) settings.append(privacy);
-  footer.append(sideError,side,feedback,save);
+  footer.append(sideError,side,save,feedback);
   popover.append(header,settings,identity,listing,content,claims,footer);
   root.append(dock,popover);
   document.body.append(host);
@@ -139,6 +144,7 @@ export function mountPanel(actions: PanelActions): Panel {
   function update(...children: HTMLElement[]) {
     const restore = root.activeElement && content.contains(root.activeElement);
     content.replaceChildren(...children);
+    pico.refresh();
     if (restore && floating.open()) close.focus({preventScroll:true});
   }
 
@@ -152,14 +158,17 @@ export function mountPanel(actions: PanelActions): Panel {
     },
     showClaims(items, context) {
       renderClaims(claims,items,context);
+      pico.refresh();
     },
     showPreview(preview,asin,product) {
-      identity.replaceChildren(...(preview ? [productHeader(preview,asin,product ?? undefined)] : []));
+      identity.replaceChildren(preview ? productHeader(preview,asin,product ?? undefined) : scenery());
+      pico.refresh();
     },
     showDiscovery(asin, found, lookup,preview) {
       this.showPreview(preview,asin,'product' in found ? found.product : null);
       floating.refresh(asin);
       update();
+      pico.show('issue' in found ? 'search' : 'wave');
       listing.replaceChildren();
       feedback.textContent = '';
       save.hidden = true;
@@ -190,15 +199,18 @@ export function mountPanel(actions: PanelActions): Panel {
       }
     },
     saved(result) {
+      if (result === 'saved' && floating.open()) pico.saved();
       save.disabled = result !== 'failed';
       feedback.textContent = result === 'failed' ? 'Could not save. Try again.'
         : result === 'conflict' ? 'Details changed. Check the saved product in EcoPick.'
         : 'Saved on this device.';
     },
     loading() {
+      pico.show('loading');
       update(status('Checking this product…'));
     },
     showError(busy,disabled) {
+      pico.show('search');
       if (disabled) return update(status(ratingError(busy,disabled)));
       const button = element('button', 'retry', 'Try again');
       button.type = 'button';
@@ -207,6 +219,7 @@ export function mountPanel(actions: PanelActions): Panel {
     },
     showAir(result) {
       if (!__AIR_PREVIEW__) return;
+      pico.show('thinking');
       if ('issue' in result) {
         badge('Check identity');
         const nodes: HTMLElement[] = [status(result.issue)];
@@ -230,6 +243,7 @@ export function mountPanel(actions: PanelActions): Panel {
         ...(link ? [link] : []), element('p', 'specs', 'Source updated ' + result.updated));
     },
     showAnalysis(analysis) {
+      pico.show('thinking');
       const higher = analysis.recommendations.filter(item => item.comparison === 'higher').length;
       const { rating } = analysis;
       const nodes = buildAnalysis(analysis, actions.onAlternativeClick, true);
@@ -240,11 +254,14 @@ export function mountPanel(actions: PanelActions): Panel {
           ...nodes);
         details.ontoggle = actions.onOpen;
         update(summary,details);
-        if (!identity.childElementCount) listing.replaceChildren(element('h3','product-name',analysis.product?.title || 'Copy paper'),
+        if (!identity.querySelector('.product-header')) listing.replaceChildren(element('h3','product-name',analysis.product?.title || 'Copy paper'),
           element('p','specs','Amazon.com · ' + analysis.asin));
       } else update(...nodes);
     },
-    dispose: floating.dispose,
+    dispose() {
+      floating.dispose();
+      pico.dispose();
+    },
   };
 }
 

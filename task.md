@@ -181,3 +181,14 @@
 - 扩展升至 0.3.2。在 `extension/src/product-preview.ts`、`content.ts`、`panel.ts` 与 `side.ts` 展示所选商品名与主图，处理换图、失效和规格切换，标题和图片不进入商品保存或提交。
 - 补充 AirPods 名称和配件识别，按[型号资料规则](algorithm_log.md)为符合条件的美版 AirPods Pro 3 显示 Apple 披露值、范围和报告链接，不改变评分。同步隐私说明和规格。
 - 通过 `pnpm typecheck`、`pnpm test`（62 项）、`pnpm build`（独立网站目录）、标准及预览扩展构建、安装包校验和[隔离 Chrome 验收](docs/acceptance/2026-12-25-product-preview.md)。未修改 D1 或 Worker 接口，未部署或发布。
+
+## 2026-12-25 · 修复 · 统一 EcoPick 单叶图标
+
+- 扩展升至 0.3.3。按商品页小窗的单叶造型更新 `public/favicon.svg`，在 `src/web/style.css` 复用，并导出 `extension/icons/` 下四种透明 PNG，替换 Chrome、侧栏和已保存商品页的旧图标。保留悬浮按钮样式和交互。
+- 通过 `pnpm typecheck`、`pnpm test`（62 项）、`pnpm build`（独立网站目录）、预览扩展构建及 ZIP 校验。在隔离 Chrome 中检查了扩展管理页、侧栏、已保存商品页、官网页头和图标尺寸。未部署或发布。
+
+## 2026-12-25 · 功能 · Pico 品牌角色与扩展外观切换
+
+- 扩展 0.3.4 在小窗和侧栏加入 Balanced、Nature、Pico 三种本机外观，默认混合版。新增山林、叶片、收藏反馈、卡通版报告指标切换与减少动态效果适配。保留单叶入口和原有评分、证据规则。
+- `extension/src/pico-art.ts` 定义 12 种表情动作，通过 `scripts/pico-assets.ts` 导出[角色图集与使用说明](docs/brand/pico/README.md)。按现有 A–E 档展示，跨档和暂定结果用思考表情，未评分不显示低分表情。更新规格和品类文档。
+- 通过 `pnpm typecheck`、`pnpm test`（64 项）、`pnpm build`（独立网站目录）、预览扩展构建、两份 ZIP 和 12 张透明 PNG 校验。隔离 Chrome 模拟商品页验证了 85 类商品、五档表情、外观切换与刷新保留、报告切换和其他购物插件共存。未在真实 Amazon 页面验证，未部署或发布。

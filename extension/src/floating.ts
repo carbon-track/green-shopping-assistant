@@ -25,6 +25,7 @@ export function floatingCard(host: HTMLElement, root: ShadowRoot, dock: HTMLElem
     const above = y - 18;
     const up = below < Math.min(card.scrollHeight, 350) && above > below;
     const space = up ? above : below;
+    card.style.transformOrigin = up ? 'right bottom' : 'right top';
     card.style.maxHeight = Math.max(0, space < 180 ? innerHeight - 20 : Math.min(520, space)) + 'px';
     card.style.top = space < 180 ? '10px' : up ? 'auto' : (y + height + 8) + 'px';
     card.style.bottom = up && space >= 180 ? (innerHeight - y + 8) + 'px' : 'auto';

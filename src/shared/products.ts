@@ -18,6 +18,16 @@ export const categories = {
   mouse: 'Computer mouse', keyboard: 'Computer keyboard', laptop: 'Laptop', tablet: 'Tablet',
   smartphone: 'Smartphone', headphones: 'Headphones', speaker: 'Speaker', 'power-bank': 'Power bank',
   'usb-charger': 'USB wall charger', printer: 'Printer', battery: 'Household batteries',
+  'floor-cleaner': 'Floor cleaner', 'carpet-cleaner': 'Carpet cleaning solution', 'bathroom-cleaner': 'Bathroom cleaner',
+  'stain-remover': 'Laundry stain remover', 'sponge': 'Kitchen sponge', 'food-wrap': 'Food wrap',
+  'foil': 'Aluminum foil', 'cutlery': 'Disposable cutlery', 't-shirt': 'T-shirt',
+  'jeans': 'Jeans', 'socks': 'Socks', 'underwear': 'Underwear',
+  'leggings': 'Workout leggings', 'sneakers': 'Athletic shoes', 'bed-sheet': 'Bed sheets',
+  'duvet-cover': 'Duvet cover', 'pillow': 'Bed pillow', 'bath-towel': 'Bath towel',
+  'backpack': 'Backpack', 'shopping-bag': 'Reusable shopping bag', 'ro-system': 'Reverse osmosis system',
+  'water-cooler': 'Water dispenser', 'vent-fan': 'Ventilation fan', 'smart-thermostat': 'Smart thermostat',
+  'water-heater': 'Water heater', 'irrigation-controller': 'Irrigation controller', 'cat-litter': 'Cat litter',
+  'pet-waste-bag': 'Pet waste bags', 'pet-pad': 'Pet training pads', 'pet-shampoo': 'Pet shampoo',
 };
 export type Category = keyof typeof categories;
 export type Product = {
@@ -66,6 +76,12 @@ export const metrics = {
   mah: { label:'Battery capacity', unit:'mAh', field:/^(?:battery capacity|battery cell capacity)$/, units:/^(?:mah|milliamp(?:ere)? hours?)$/i, max:200000 },
   wh: { label:'Battery energy', unit:'Wh', field:/^(?:battery capacity|battery energy|lithium battery energy content)$/, units:/^(?:wh|watt[- ]?hours?)$/i, max:3000 },
   hours: { label:'Listed battery life', unit:'h', field:/^(?:battery life|average battery life(?: \(in hours\))?|playtime)$/, units:/^(?:h|hrs?|hours?)$/i, max:50000 },
+  cotton: { label:'Cotton', unit:'%', field:/^cotton (?:content|percentage)$/, units:/^%$/, max:100 },
+  polyester: { label:'Polyester', unit:'%', field:/^polyester (?:content|percentage)$/, units:/^%$/, max:100 },
+  gpd: { label:'Daily output', unit:'gal/day', field:/^(?:daily production rate|production rate|filtration capacity|capacity)$/, units:/^(?:gpd|gal(?:lons?)?\s*(?:\/|per)\s*day)$/i, max:10000 },
+  daily: { label:'Daily energy', unit:'kWh/day', field:/^daily energy (?:use|consumption)$/, units:/^kwh(?:\s*(?:\/|per)\s*day)?$/i, max:100 },
+  uef: { label:'Uniform energy factor', unit:'', field:/^(?:uniform energy factor(?: \(uef\))?|uef)$/, units:/^$/, max:10 },
+  zones: { label:'Zones', unit:'', field:/^(?:number of zones|zone count)$/, units:/^(?:zones?)?$/i, max:256 },
 } satisfies Record<string, Metric>;
 
 export type MetricKey = keyof typeof metrics;
@@ -74,6 +90,7 @@ const packaged: MetricKey[] = ['volume','grams','count'];
 const wash: MetricKey[] = ['loads',...packaged];
 const electronic: MetricKey[] = ['hours','wh','mah','watts'];
 const screen: MetricKey[] = ['inches',...electronic];
+const fabric: MetricKey[] = ['cotton','polyester','grams','count'];
 export const fields: Record<Category, MetricKey[]> = {
   'copy-paper': [], 'air-cleaner':['area','cadr','watts','annual'],
   'led-bulb':['lumens','watts','life','count'], monitor:['inches','watts','standby','annual'],
@@ -94,9 +111,19 @@ export const fields: Record<Category, MetricKey[]> = {
   mouse:electronic, keyboard:electronic, laptop:screen, tablet:screen, smartphone:screen, headphones:electronic,
   speaker:electronic, 'power-bank':['wh','mah','watts'], 'usb-charger':['watts'], printer:['watts','standby','annual'],
   battery:['mah','wh','count'],
+  'floor-cleaner':packaged, 'carpet-cleaner':packaged, 'bathroom-cleaner':packaged,
+  'stain-remover':packaged, 'sponge':['count'], 'food-wrap':['rolls','count'],
+  'foil':['rolls','count'], 'cutlery':['count'], 't-shirt':fabric,
+  'jeans':fabric, 'socks':fabric, 'underwear':fabric,
+  'leggings':fabric, 'sneakers':fabric, 'bed-sheet':fabric,
+  'duvet-cover':fabric, 'pillow':fabric, 'bath-towel':fabric,
+  'backpack':fabric, 'shopping-bag':fabric, 'ro-system':['gpd','watts'],
+  'water-cooler':['daily','watts','annual'], 'vent-fan':['airflow','watts'], 'smart-thermostat':['standby','watts'],
+  'water-heater':['uef','annual','watts'], 'irrigation-controller':['zones','watts'], 'cat-litter':['grams','count'],
+  'pet-waste-bag':['rolls','count'], 'pet-pad':['count'], 'pet-shampoo':packaged,
 };
 
-const integral = new Set<MetricKey>(['sheets','rolls','ply','settings','loads','count']);
+const integral = new Set<MetricKey>(['sheets','rolls','ply','settings','loads','count','zones']);
 export function validMetric(key: MetricKey, value: number) {
   return Number.isFinite(value) && (key === 'pcr' ? value >= 0 : value > 0)
     && value <= metrics[key].max && (!integral.has(key) || Number.isSafeInteger(value));
@@ -109,6 +136,7 @@ export function validSpecs(category: Category, specs: Record<string, number>): b
       && Number.isFinite(specs.brightness) && specs.brightness >= 92
       && Number.isSafeInteger(specs.sheetCount) && specs.sheetCount > 0 && specs.sheetCount % 500 === 0;
   }
+  if ((specs.cotton ?? 0) + (specs.polyester ?? 0) > 100) return false;
   return Object.entries(specs).every(([k,v]) => fields[category].some(key =>
     key === k && validMetric(key,v)));
 }

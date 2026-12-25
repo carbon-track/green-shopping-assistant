@@ -76,9 +76,19 @@ export function listingSummary(product: Product, full = false) {
   const wrap = document.createElement('div');
   const facts: string[] = [];
   const available = fields[category].filter(key => specs[key] !== undefined);
-  const main = category === 'led-bulb' || estimate ? undefined
+  const fibers = available.filter(k=>k==='cotton' || k==='polyester').sort((a,b)=>specs[b]-specs[a]);
+  if (fibers.length) {
+    const fabric = document.createElement('div');
+    fabric.className = 'metric fabric';
+    const composition = document.createElement('strong');
+    composition.textContent = fibers.map(k=>specs[k]+'% '+metrics[k].label.toLowerCase()).join(' · ');
+    fabric.append('Fabric composition',composition);
+    wrap.append(fabric);
+  }
+  const main = category === 'led-bulb' || estimate || fibers.length ? undefined
     : available.find(key => key === 'annual') ?? available.find(key => key === 'watts') ?? available[0];
   for (const key of available) {
+    if (key === 'cotton' || key === 'polyester') continue;
     if (estimate && 'metric' in estimate && key === estimate.metric) continue;
     const {label,unit} = metrics[key];
     const value = (specs[key] + ' ' + unit).trim();
@@ -150,5 +160,6 @@ export const scoreCss = `
 .metric { display:grid; gap:1px; background:#eef6ed; color:#16482e; padding:13px 16px; border-radius:14px;
   font:500 13px/1.4 system-ui; margin-bottom:9px; }
 .metric strong { font:650 26px/1.25 system-ui; letter-spacing:-.7px; }
+.metric.fabric strong {font-size:16px;letter-spacing:-.25px}
 .unrated { color:#526359; font-size:13px; }
 `;

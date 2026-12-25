@@ -24,7 +24,7 @@ export default function ExtensionGuide() {
         <div>
           <p className="guide-date">{t('Chrome extension · December 25, 2026', 'Chrome 扩展 · 2026 年 12 月 25 日')}</p>
           <h1>{title}</h1>
-          <p>{t('EcoPick recognizes 55 categories, including household essentials, personal care, appliances and electronics.', '可识别 55 个品类，涵盖家居日用、个人护理、家电和消费电子。')}</p>
+          <p>{t('EcoPick recognizes 85 categories, including household essentials, clothing, appliances and pet supplies.', '可识别 85 个品类，涵盖家居日用、服饰、家电和宠物用品。')}</p>
         </div>
         <figure>
           <figcaption>{t('Example · Monitor', '示例 · 显示器')}</figcaption>
@@ -37,6 +37,8 @@ export default function ExtensionGuide() {
       </section>
       <ol>{steps.map(([heading, detail]) => <li key={heading}><h2>{heading}</h2><p>{detail}</p></li>)}</ol>
       <section className="guide-result">
+        <h2>{t('Which claims have evidence?', '哪些环保声明有证据？')}</h2>
+        <p>{t('Open the side panel to check environmental claims. Verified claims include a source and date. “Listing only” means no matching source is available here. “Insufficient evidence” flags vague or conflicting claims and missing details. These checks do not change the score.', '打开侧栏即可核对环保声明。已核实的声明（Verified）附有来源和日期。仅商品页声明（Listing only）表示目前没有匹配的资料。证据不足（Insufficient evidence）表示说法宽泛、信息冲突或缺少关键条件。核验结果不影响评分。')}</p>
         <h2>{t('What happens after submission?', '提交后会发生什么？')}</h2>
         <p>{t('“Pending review” means EcoPick received the details. After review, shoppers can reuse verified product identifiers. The panel checks by ASIN and shows a matching ENERGY STAR record when one is available.', '「Pending review」表示云端已收到资料。身份核验通过后，其他用户可以按 ASIN 查到已核验的商品身份。有匹配的 ENERGY STAR 资料时，侧栏会显示候选记录。')}</p>
         <p>{t('Catalog ratings cover US Letter copy paper. Listing estimates cover LED efficacy, post-consumer content and water flow. Reviewed air purifiers can get an efficiency score from matched ENERGY STAR data. Missing data carries no penalty.', '目录评级仅适用于美规 Letter 白色复印纸。光效、消费后再生材料占比和流量降幅可用商品页信息试算。经审核的空气净化器匹配到 ENERGY STAR 数据后可评能效。缺少数据不扣分。')}</p>

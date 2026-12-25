@@ -64,6 +64,12 @@ async function run() {
     }
     if ((discovery || cloud) && url.startsWith('chrome-extension://')) return route.continue();
     if (discovery && url === 'https://ecopick.carbontrackapp.com/api/v1/matches') {
+      assert.deepEqual(Object.keys(req.postDataJSON()),['asin']);
+      if (req.postDataJSON().asin === 'ZZCLAIM001') return route.fulfill({json:{match:{
+        asin:'ZZCLAIM001',category:'t-shirt',brand:'Example',model:'Trail Tee',barcode:'',energy:null,
+        evidence:[{kind:'recycled-polyester',percent:80,tier:'manufacturer',
+          url:'https://brand.example/trail-tee',checkedAt:new Date().toISOString()}],
+      }}});
       if (req.postDataJSON().asin === 'ZZAIR00001') return route.fulfill({json:{match:{
         asin:'ZZAIR00001',category:'air-cleaner',brand:'Example',model:'M-ZZAIR00001',barcode:'689122023021',
         energy:{id:'12345',dataset:'gaa3-swy6',updated:'2026-12-25',metrics:['193 kWh/year'],air:{pm25:283,ief:8.4}},

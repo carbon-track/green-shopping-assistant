@@ -20,7 +20,8 @@ export async function lookup(p: Product): Promise<Receipt | null> {
     || (p.brand && match.brand && p.brand.toLowerCase() !== match.brand.toLowerCase())
     || (p.model && match.model && p.model.toLowerCase() !== match.model.toLowerCase())
     || (p.barcode && match.barcode && gtin(p.barcode) !== gtin(match.barcode))) return {state:'conflict',energy:null};
-  return {state:'verified',energy:match.energy};
+  const sameVariant = p.brand && match.brand && ((p.model && match.model) || (p.barcode && match.barcode));
+  return {state:'verified',energy:sameVariant ? match.energy : null,evidence:sameVariant ? match.evidence : undefined};
 }
 
 export async function upload({asin,category,brand,model,barcode,specs}: Product): Promise<Receipt> {

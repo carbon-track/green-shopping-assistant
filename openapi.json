@@ -30,10 +30,10 @@
     "/api/v1/matches": {
       "post": {
         "operationId": "lookupVerifiedIdentity",
-        "summary": "Look up a reviewed identity and current official candidate by ASIN",
+        "summary": "Look up approved identifiers, reviewed claim evidence and a current official candidate by ASIN",
         "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["asin"], "additionalProperties": false, "properties": { "asin": { "$ref": "#/components/schemas/Asin" } } } } } },
         "responses": {
-          "200": { "description": "Null or approved identifiers only", "content": { "application/json": { "schema": { "type": "object", "required": ["match"], "properties": { "match": { "oneOf": [{ "type": "null" }, { "allOf": [{ "$ref": "#/components/schemas/Identity" }, { "type": "object", "properties": { "energy": { "$ref": "#/components/schemas/Energy" } } }] }] } } } } } },
+          "200": { "description": "Null or reviewed identity and available public evidence", "content": { "application/json": { "schema": { "type": "object", "required": ["match"], "properties": { "match": { "oneOf": [{ "type": "null" }, { "allOf": [{ "$ref": "#/components/schemas/Identity" }, { "type": "object", "properties": { "evidence": { "type": "array", "maxItems": 5, "items": { "$ref": "#/components/schemas/ReviewedClaim" } }, "energy": { "$ref": "#/components/schemas/Energy" } } }] }] } } } } } },
           "400": { "$ref": "#/components/responses/InvalidInput" },
           "403": { "$ref": "#/components/responses/DisabledSurface" },
           "429": { "$ref": "#/components/responses/RateLimited" }
@@ -48,7 +48,7 @@
           { "name": "after", "in": "query", "schema": { "$ref": "#/components/schemas/Asin" } }
         ],
         "responses": {
-          "200": { "description": "Review queue in ASIN order", "content": { "application/json": { "schema": { "type": "object", "properties": { "next": { "type": ["string","null"] }, "items": { "type": "array", "maxItems": 20, "items": { "type": "object", "properties": { "product": { "$ref": "#/components/schemas/Observation" }, "revision": { "type": "integer" }, "status": { "type": "string" }, "note": { "type": "string" }, "updated": { "type": "string", "format": "date-time" }, "energy": { "$ref": "#/components/schemas/Energy" } } } } } } } } },
+          "200": { "description": "Review queue in ASIN order", "content": { "application/json": { "schema": { "type": "object", "properties": { "next": { "type": ["string","null"] }, "items": { "type": "array", "maxItems": 20, "items": { "type": "object", "properties": { "product": { "$ref": "#/components/schemas/Observation" }, "revision": { "type": "integer" }, "status": { "type": "string" }, "note": { "type": "string" }, "updated": { "type": "string", "format": "date-time" }, "evidence": { "type": "array", "maxItems": 5, "items": { "$ref": "#/components/schemas/ReviewedClaim" } }, "energy": { "$ref": "#/components/schemas/Energy" } } } } } } } } },
           "401": { "description": "Invalid review key" }
         }
       },
@@ -56,7 +56,7 @@
         "operationId": "decideSubmission", "security": [{ "reviewKey": [] }],
         "requestBody": { "required": true, "content": { "application/json": { "schema": {
           "type": "object", "required": ["asin","status","revision","note"],
-          "properties": { "asin": { "$ref": "#/components/schemas/Asin" }, "status": { "type": "string", "enum": ["verified","rejected","pending"] }, "revision": { "type": "integer", "minimum": 1 }, "note": { "type": "string", "minLength": 1, "maxLength": 500 } }
+          "properties": { "asin": { "$ref": "#/components/schemas/Asin" }, "status": { "type": "string", "enum": ["verified","rejected","pending"] }, "revision": { "type": "integer", "minimum": 1 }, "note": { "type": "string", "minLength": 1, "maxLength": 500 }, "evidence": { "type": "array", "maxItems": 5, "items": { "$ref": "#/components/schemas/ClaimSource" }, "description": "Only on verification. One public source per distinct claim. Reopening clears all sources." } }
         } } } },
         "responses": { "200": { "description": "Decision saved" }, "401": { "description": "Invalid review key" }, "409": { "description": "Reload queue and review current revision" } }
       }
@@ -156,11 +156,34 @@
       "Unavailable": { "description": "Catalog or service is temporarily unavailable", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiError" } } } }
     },
     "schemas": {
+      "ClaimSource": {
+        "type": "object", "required": ["kind","tier","url"], "additionalProperties": false,
+        "properties": {
+          "kind": { "enum": ["recycled","recycled-cotton","recycled-polyester","recycled-packaging","pcr","organic-cotton","plastic-free","plastic-free-packaging","safer-choice","watersense","gots","grs"] },
+          "tier": { "enum": ["manufacturer","certification"] },
+          "percent": { "type": "number", "exclusiveMinimum": 0, "maximum": 100 },
+          "url": { "type": "string", "format": "uri", "pattern": "^https://", "maxLength": 500 }
+        },
+        "allOf": [
+          { "if": { "properties": { "kind": { "enum": ["recycled","recycled-cotton","recycled-polyester","recycled-packaging","pcr","organic-cotton"] } } }, "then": { "required": ["percent"] }, "else": { "not": { "required": ["percent"] } } },
+          { "if": { "properties": { "kind": { "enum": ["safer-choice","watersense","gots","grs"] } } }, "then": { "properties": { "tier": { "const": "certification" } } } }
+        ]
+      },
+      "ReviewedClaim": {
+        "type": "object", "required": ["kind","tier","url","checkedAt"], "additionalProperties": false,
+        "properties": {
+          "kind": { "$ref": "#/components/schemas/ClaimSource/properties/kind" },
+          "tier": { "$ref": "#/components/schemas/ClaimSource/properties/tier" },
+          "percent": { "$ref": "#/components/schemas/ClaimSource/properties/percent" },
+          "url": { "$ref": "#/components/schemas/ClaimSource/properties/url" },
+          "checkedAt": { "type": "string", "format": "date-time" }
+        }
+      },
       "Identity": {
         "type": "object", "required": ["asin","category","brand","model","barcode"],
         "properties": {
           "asin": { "$ref": "#/components/schemas/Asin" },
-          "category": { "type": "string", "enum": ["copy-paper","air-cleaner","led-bulb","monitor","refrigerator","washer","toilet-paper","paper-towel","facial-tissue","paper-napkin","trash-bag","food-bag","laundry-detergent","dish-soap","dishwasher-detergent","surface-cleaner","glass-cleaner","toilet-cleaner","fabric-softener","cleaning-wipes","shampoo","conditioner","body-wash","hand-soap","toothpaste","toothbrush","baby-wipes","diapers","showerhead","bath-faucet","water-bottle","dishwasher","dehumidifier","window-ac","dryer","freezer","tv","ceiling-fan","vacuum","kettle","coffee-maker","air-fryer","microwave","blender","mouse","keyboard","laptop","tablet","smartphone","headphones","speaker","power-bank","usb-charger","printer","battery"] },
+          "category": { "type": "string", "enum": ["copy-paper","air-cleaner","led-bulb","monitor","refrigerator","washer","toilet-paper","paper-towel","facial-tissue","paper-napkin","trash-bag","food-bag","laundry-detergent","dish-soap","dishwasher-detergent","surface-cleaner","glass-cleaner","toilet-cleaner","fabric-softener","cleaning-wipes","shampoo","conditioner","body-wash","hand-soap","toothpaste","toothbrush","baby-wipes","diapers","showerhead","bath-faucet","water-bottle","dishwasher","dehumidifier","window-ac","dryer","freezer","tv","ceiling-fan","vacuum","kettle","coffee-maker","air-fryer","microwave","blender","mouse","keyboard","laptop","tablet","smartphone","headphones","speaker","power-bank","usb-charger","printer","battery","floor-cleaner","carpet-cleaner","bathroom-cleaner","stain-remover","sponge","food-wrap","foil","cutlery","t-shirt","jeans","socks","underwear","leggings","sneakers","bed-sheet","duvet-cover","pillow","bath-towel","backpack","shopping-bag","ro-system","water-cooler","vent-fan","smart-thermostat","water-heater","irrigation-controller","cat-litter","pet-waste-bag","pet-pad","pet-shampoo"] },
           "brand": { "type": "string", "maxLength": 120 }, "model": { "type": "string", "maxLength": 120 },
           "barcode": { "type": "string", "description": "Single check-digit-valid GTIN or empty" }
         }
@@ -168,7 +191,7 @@
       "Observation": {
         "allOf": [{ "$ref": "#/components/schemas/Identity" }],
         "type": "object", "required": ["specs"], "unevaluatedProperties": false,
-        "properties": { "specs": { "type": "object", "description": "Category-specific metrics in src/shared/products.ts. Only pcr (post-consumer %) permits zero.", "propertyNames": { "enum": ["weightLb","brightness","sheetCount","watts","lumens","life","inches","standby","annual","capacity","water","area","cadr","count","sheets","rolls","ply","pcr","gallons","loads","volume","grams","flow","settings","pints","ief","cooling","ceer","airflow","mah","wh","hours"] }, "properties": { "pcr": { "type": "number", "minimum": 0, "maximum": 100 } }, "additionalProperties": { "type": "number", "exclusiveMinimum": 0 } } }
+        "properties": { "specs": { "type": "object", "description": "Category-specific metrics in src/shared/products.ts. Only pcr (post-consumer %) permits zero.", "propertyNames": { "enum": ["weightLb","brightness","sheetCount","watts","lumens","life","inches","standby","annual","capacity","water","area","cadr","count","sheets","rolls","ply","pcr","gallons","loads","volume","grams","flow","settings","pints","ief","cooling","ceer","airflow","mah","wh","hours","cotton","polyester","gpd","daily","uef","zones"] }, "properties": { "pcr": { "type": "number", "minimum": 0, "maximum": 100 } }, "additionalProperties": { "type": "number", "exclusiveMinimum": 0 } } }
       },
       "Energy": {
         "type": ["object","null"], "required": ["id","dataset","updated","metrics"],

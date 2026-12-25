@@ -1,4 +1,6 @@
 import './side.css';
+import { renderClaims, claimCss } from './claim-view';
+import type { Receipt } from '../../src/shared/submissions';
 import { categories, canSave, describeProduct, type Product } from '../../src/shared/products';
 import { disclosure, displayReceipt, energyDetails, lookup, upload } from './cloud';
 import { listingSummary, ratingError, reviewedAirScore, scoreCss } from './score';
@@ -7,10 +9,11 @@ import { buildAnalysis } from './panel';
 import type { PageState } from './side-state';
 
 const sheet = new CSSStyleSheet();
-sheet.replaceSync(scoreCss);
+sheet.replaceSync(scoreCss + claimCss);
 document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
 
 const item = document.querySelector('#item')!;
+const claims = document.querySelector<HTMLElement>('#claims')!;
 const analysis = document.querySelector('#analysis')!;
 const actions = document.querySelector<HTMLElement>('#actions')!;
 const local = document.querySelector<HTMLButtonElement>('#local')!;
@@ -53,6 +56,7 @@ function clear() {
   page = null;
   item.textContent = 'No product detected. Open an Amazon.com product page or reload the current tab.';
   analysis.replaceChildren();
+  claims.replaceChildren();
   actions.hidden = true;
   cloud.replaceChildren();
   notice.replaceChildren();
@@ -68,12 +72,21 @@ function scheduleUpload() {
   }
 }
 
+function showClaims(current: PageState, receipt?: Receipt | null, offline = false) {
+  renderClaims(claims,current.claims,{asin:current.asin,category:current.found.category,
+    analysis:current.analysis,receipt,offline:offline || current.error},true);
+  if (current.claims.length && (receipt !== undefined || offline)) {
+    port?.postMessage({type:'claim-review',key:current.key,receipt,offline});
+  }
+}
+
 async function check(product: Product) {
   const id = epoch;
   cloud.textContent = 'Checking reviewed products…';
   try {
     const receipt = await lookup(product);
     if (epoch !== id) return;
+    if (page) showClaims(page,receipt);
     if (receipt) {
       displayReceipt(cloud,receipt);
       const airScore = reviewedAirScore(product,receipt);
@@ -89,6 +102,7 @@ async function check(product: Product) {
     scheduleUpload();
   } catch {
     if (epoch !== id) return;
+    if (page) showClaims(page,null,true);
     cloud.textContent = 'Cloud lookup unavailable.';
     submit.disabled = false;
   }
@@ -168,6 +182,7 @@ function render(next: PageState | null) {
   }
   const completed = (changed || page?.loading) && !next.loading;
   page = next;
+  if (completed || changed) showClaims(next);
   if (completed && selected && !chrome.extension.inIncognitoContext) {
     if (next.analysis?.rating && !next.analysis.rating.provisional) {
       submit.hidden = true;
@@ -180,6 +195,8 @@ function render(next: PageState | null) {
       : next.saved === 'failed' ? 'Could not save. Try again.' : 'Saved on this device.';
   }
   if (!changed && !completed) return;
+  if (next.claims.length && summary?.wrap.querySelector('.unrated')) analysis.before(claims);
+  else analysis.after(claims);
   analysis.replaceChildren();
   if (next.loading) analysis.textContent = 'Checking this product…';
   else if (next.error) analysis.textContent = ratingError(next.busy,next.disabled);

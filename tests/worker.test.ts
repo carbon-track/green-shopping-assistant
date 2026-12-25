@@ -18,6 +18,7 @@ class TestD1 {
   constructor() {
     this.sqlite.exec('PRAGMA foreign_keys = ON');
     this.sqlite.exec(readFileSync(fileURLToPath(import.meta.resolve('../migrations/0002_submissions.sql')), 'utf8'));
+    this.sqlite.exec(readFileSync(fileURLToPath(import.meta.resolve('../migrations/0003_claim_evidence.sql')), 'utf8'));
     this.sqlite.exec(readFileSync(fileURLToPath(import.meta.resolve('../migrations/0001_catalog.sql')), 'utf8'));
   }
 
@@ -387,4 +388,36 @@ test('reviewed purifier efficiency inputs come only from a unique current offici
     const index = buildIndex([{...row,integrated_energy_factor_cfm_w:bad}],'air-cleaner');
     assert.equal(index['00689122023021'].air,undefined);
   }
+});
+
+test('reviewers publish only typed, variant-bound claim evidence and reopening revokes it',async()=>{
+  const {fetch,database} = environment(reviewEnv);
+  const product = {...observation,category:'t-shirt',specs:{cotton:100}};
+  const source = {kind:'recycled-cotton',tier:'manufacturer',percent:100,url:'https://textile.example/record'};
+  const decision = {asin:product.asin,revision:1,status:'verified',note:'private review reason'};
+  const lookup = async () => (await (await fetch(post('matches',{asin:product.asin}))).json() as any).match;
+  const decide = (evidence:unknown,extra={}) => fetch(post('admin/submissions',{...decision,evidence,...extra},reviewer));
+  assert.equal((await fetch(post('submissions',{...product,evidence:[source]}))).status,400);
+  assert.equal((await fetch(post('submissions',product))).status,200);
+  assert.equal((await fetch(post('admin/submissions',{...decision,evidence:[source]}))).status,401);
+  for (const patch of [{url:'http://example.org'}, {url:'https://www.amazon.com/dp/ABCD'}, {url:'javascript:void(0)'},
+    {url:'https://test:pw@brand.example'}, {url:'https://127.0.0.1'}, {kind:'eco'}, {kind:'energy-star'}, {kind:'gots',percent:undefined},
+    {percent:0},{percent:101},{percent:undefined},{checkedAt:'2020-01-01'},{note:'secret'},{tier:'listing'}]) {
+    assert.equal((await decide([{...source,...patch}])).status,400,JSON.stringify(patch));
+  }
+  assert.equal((await decide([source,source])).status,400);
+  assert.equal((await decide([source],{status:'rejected'})).status,400);
+  assert.equal(await lookup(),null);
+  assert.equal((await decide([source])).status,200);
+  assert.equal((await decide([source])).status,409);
+  const match = await lookup();
+  assert.deepEqual(match.evidence,[{...source,checkedAt:match.evidence[0].checkedAt}]);
+  assert.ok(Number.isFinite(Date.parse(match.evidence[0].checkedAt)));
+  assert.doesNotMatch(JSON.stringify(match),/private review|specs|note|score|grade/);
+  database.sqlite.exec("UPDATE submission SET claim_evidence=json_set(claim_evidence,'$[0].checkedAt','2020-01-01')");
+  assert.equal((await lookup()).evidence,undefined);
+  assert.equal((await decide(undefined,{revision:2,status:'pending'})).status,200);
+  assert.equal(await lookup(),null);
+  assert.equal((await decide(undefined,{revision:3})).status,200);
+  assert.equal((await lookup()).evidence,undefined);
 });

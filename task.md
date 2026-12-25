@@ -158,3 +158,9 @@
 - 在 `src/shared/products.ts`、`extension/src/categories.ts` 和 `discovery.ts` 增加日用纸品、清洁个护、家电与消费电子等类别及规格校验。扩展升至 0.2.0，同步审核接口、使用指南和[品类清单](docs/supported-categories.md)。
 - 在 `src/worker/domain.ts`、`energy.ts` 和扩展评分组件区分材料占比、流量降幅试算与审核型号的净化器能效评级。版本、公式和依据见[算法记录](algorithm_log.md)。增加品类清单一致性、边界和浏览器回归。
 - `pnpm typecheck`、`pnpm test`（49 项）、`pnpm build`（独立网站目录）、`pnpm build:extension:preview`、隔离 Chrome 与本地 Wrangler dev 和 D1 验证通过，详见[验收记录](docs/acceptance/2026-12-25-categories.md)。未部署或发布。
+
+## 2026-12-25 · 功能 · 扩展至 85 类并核验环保声明
+
+- 扩展升至 0.3.0。在 `src/shared/products.ts`、`extension/src/categories.ts` 和 `discovery.ts` 新增 30 类及参数校验，同步[品类清单](docs/supported-categories.md)、官网、规格和 OpenAPI。
+- 在小窗和详情侧栏逐条显示环保声明的核验状态、依据和可用来源。新增独立[核验规则 1.0.0](algorithm_log.md)，保留现有评分。审核页、Worker 和 `0003_claim_evidence.sql` 支持登记及撤销来源。
+- 通过 `pnpm typecheck`、`pnpm test`（54 项）、`pnpm build`（独立网页目录）、预览构建、标准包校验、隔离 Chrome 及本地 Wrangler dev 和 D1 测试。详见[验收记录](docs/acceptance/2026-12-25-claims.md)。未部署或发布。

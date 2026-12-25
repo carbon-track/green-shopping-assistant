@@ -109,6 +109,13 @@ export const PAPER_PROFILE_V1: ScoringProfile = {
   thresholds: { A: 90, B: 45, C: 27, D: 11 },
 };
 
+// Claim verification has its own version. It cannot modify a score or a grade.
+export const CLAIM_REVIEW_V1 = { version:'1.0.0', maxAgeDays:90, maxSources:5 } as const;
+
+export function currentClaimReview(checkedAt: string, now: number) {
+  return withinAge(checkedAt,now,CLAIM_REVIEW_V1.maxAgeDays * DAY_MS);
+}
+
 // These are independent single-indicator scores, never inputs to a catalog Rating.
 // Versions, rationale and examples are kept in algorithm_log.md.
 export const INDICATORS_V1 = {

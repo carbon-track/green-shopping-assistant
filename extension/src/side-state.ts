@@ -1,3 +1,4 @@
+import type { Claim } from './claims';
 import type { AnalysisResponse } from '../../src/shared/contracts';
 import type { Discovery } from './discovery';
 import type { AirDisplay } from './air';
@@ -9,6 +10,7 @@ export interface PageState {
   key: string;
   asin: string;
   found: PageDiscovery;
+  claims: Claim[];
   loading: boolean;
   error?: boolean;
   disabled?: boolean;

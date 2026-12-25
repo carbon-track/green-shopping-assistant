@@ -1,5 +1,6 @@
 /// <reference types="chrome" />
 
+import { detectClaims } from './claims';
 import { parseAmazonProductUrl } from '../../src/shared/amazon';
 import type { AnalysisResponse, ProductHints } from '../../src/shared/contracts';
 import { parsePaperHints, readSelectedVariant, resolveVariant, type ActiveVariant } from './amazon-page';
@@ -15,6 +16,7 @@ let variant: ActiveVariant | null = null;
 let panel: Panel | null = null;
 let requestId = 0;
 let pageKey = '';
+let claimTimer: number | undefined;
 let current: Product | null = null;
 let autoSave = false;
 let saveTimer: number | undefined;
@@ -43,6 +45,17 @@ chrome.runtime.onConnect?.addListener(port => {
   port.onMessage.addListener(message => {
     syncPage();
     if (!state || message?.key !== pageKey) return;
+    if (message.type === 'claim-review') {
+      const {asin,found,claims,analysis} = state;
+      panel?.showClaims(claims,{asin,category:found.category,analysis,receipt:message.receipt,offline:message.offline});
+      // Reuse a side-panel check briefly on this exact page only, without any
+      // background lookups, persistent storage or sending claim text.
+      window.clearTimeout(claimTimer);
+      claimTimer = window.setTimeout(() => {
+        if (state?.key === message.key) panel?.showClaims(claims,{asin,category:found.category,analysis});
+      },60000);
+      return;
+    }
     if (message.type === 'confirm-product' && current && document.visibilityState === 'visible') {
       port.postMessage({type:'confirmed',key:pageKey,auto:message.auto === true});
     }
@@ -94,7 +107,13 @@ function syncPage() {
   const paper = found.category === 'copy-paper' && !hover
     && !rows.some(([label,value]) => label === 'asin' && value.toUpperCase() !== asin);
   const hints = paper && 'product' in found ? parsePaperHints(name, new Map(rows)) : undefined;
-  const nextKey = JSON.stringify([asin, found, air, hints, paper]);
+  const stable = !hover && selectedAsin !== undefined && name && rows.some(([k]) => k === 'asin')
+    && rows.every(([k,v]) => k !== 'asin' || v.toUpperCase() === asin);
+  const claims = stable && ('product' in found || found.category === 'unknown')
+    ? detectClaims(name, rows, [...document.querySelectorAll('#feature-bullets li')]
+      .filter(node => !node.closest('[hidden], [aria-hidden="true"], .aok-hidden'))
+      .slice(0,12).map(node => node.textContent ?? ''), 'product' in found ? found.product.specs : undefined) : [];
+  const nextKey = JSON.stringify([asin, found, air, hints, paper, claims]);
   if (!panel) {
     panel = mountPanel({
       retry() {
@@ -111,11 +130,13 @@ function syncPage() {
   }
   panel.attach();
   if (pageKey === nextKey) return;
+  window.clearTimeout(claimTimer);
   pageKey = nextKey;
   requestId++;
   usageSession = null;
   current = 'product' in found ? found.product : null;
-  broadcast({key:pageKey,asin,found,loading:paper || !!air});
+  broadcast({key:pageKey,asin,found,claims,loading:paper || !!air});
+  panel.showClaims(claims,{asin,category:found.category});
   panel.showDiscovery(asin, found, paper || !!air);
   scheduleSave();
   if (air || paper) void loadVariant(asin, air, hints);
@@ -126,6 +147,7 @@ function clearPanel() {
   pageKey = '';
   current = null;
   if (state) broadcast(null);
+  window.clearTimeout(claimTimer);
   window.clearTimeout(saveTimer);
   panel?.dispose();
   panel = null;
@@ -189,6 +211,7 @@ async function loadVariant(asin: string, air: AirInput | null, hints?: ProductHi
     usageSession = { analysis: reply.analysis, displayed: false, alternatives: false, clicked: false };
     if (state) broadcast({...state,loading:false,analysis:reply.analysis});
     panel.showAnalysis(reply.analysis);
+    if (state) panel.showClaims(state.claims,{asin,category:state.found.category,analysis:reply.analysis});
     recordDisplay();
   } else {
     const {busy, disabled} = reply?.ok === false ? reply : {};

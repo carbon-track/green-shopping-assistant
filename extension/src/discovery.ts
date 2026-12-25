@@ -23,7 +23,43 @@ export function readRows(root: Document): Row[] {
     if (!label?.textContent || !value?.textContent) continue;
     rows.push([clean(label.textContent).replace(/\s*:$/, '').toLowerCase(), clean(value.textContent)]);
   }
+  for (const row of root.querySelectorAll('#productFactsDesktop_feature_div .a-fixed-left-grid-inner')) {
+    const label = row.querySelector('.a-col-left');
+    const value = row.querySelector('.a-col-right');
+    if (label?.textContent && value?.textContent) {
+      rows.push([clean(label.textContent).replace(/\s*:$/, '').toLowerCase(),clean(value.textContent)]);
+    }
+  }
   return rows;
+}
+
+// Only parse an unqualified, complete composition. A shell, lining or two conflicting
+// blends cannot describe the whole item. No free-form material strings leave the tab.
+function fabricRows(rows: Row[]): Row[] {
+  const invalid: Row[] = [['cotton content','unknown'],['polyester content','unknown']];
+  let composition: string | undefined;
+  let results: Row[] = [];
+  for (const [label,value] of rows) {
+    if (!/^(?:fabric type|material|material composition|fabric composition)$/.test(label) || !value.includes('%')) continue;
+    const parts = value.split(/\s*(?:,|\/|;|\band\b)\s*/i);
+    const fibers = new Map<string,number>();
+    let total = 0;
+    for (const part of parts) {
+      const found = part.match(/^(\d{1,3}(?:\.\d+)?)\s*%\s*(?:(?:organic|recycled) )?(cotton|polyester|nylon|spandex|elastane|wool|linen|viscose|rayon|silk|acrylic|modal|polyamide)$/i);
+      if (!found) return invalid;
+      const fiber = found[2].toLowerCase();
+      const percent = Number(found[1]);
+      if (!percent || fibers.has(fiber)) return invalid;
+      total += percent;
+      fibers.set(fiber,percent);
+    }
+    if (Math.abs(total - 100) > 0.0001) return invalid;
+    const signature = JSON.stringify([...fibers].sort());
+    if (composition && composition !== signature) return invalid;
+    composition = signature;
+    results = [...fibers].map(([fiber,percent])=>[fiber + ' content', percent + '%']);
+  }
+  return results;
 }
 
 // Normalize only explicit physical units. Unit Count may describe pieces, volume or weight.
@@ -83,6 +119,7 @@ export function discover(title: string, rows: Row[], asin: string, hover = false
     return issue('Check a single air purifier.');
   }
   const specs: Record<string, number> = {};
+  if (fields[category].includes('cotton')) data.push(...fabricRows(data));
   // Only an entire material field can serve as a second source for a PCR percentage.
   // Keep it alongside the labeled rows so disagreements suppress the estimate.
   if (fields[category].includes('pcr')) {
@@ -105,6 +142,10 @@ export function discover(title: string, rows: Row[], asin: string, hover = false
   for (const key of fields[category]) {
     const n = measure(data, key, category);
     if (n !== undefined) specs[key] = n;
+  }
+  if ((specs.cotton ?? 0) + (specs.polyester ?? 0) > 100) {
+    delete specs.cotton;
+    delete specs.polyester;
   }
   // Some pages label the replacement wattage as actual power in another row.
   if (category === 'led-bulb' && specs.watts && data.some(([k,v]) =>

@@ -1,3 +1,7 @@
+import { assessClaims, detectClaims } from '../extension/src/claims';
+import type { ReviewedClaim } from '../src/shared/claims';
+import type { Receipt } from '../src/shared/submissions';
+import type { AnalysisResponse } from '../src/shared/contracts';
 import { readFileSync } from 'node:fs';
 import { categories, metrics } from '../src/shared/products';
 import { listingIndicator, airEfficiency } from '../src/worker/domain';
@@ -253,7 +257,7 @@ test('daily goods and electronics reject parts, misleading units, mixed products
     'Case for laptop','iPhone 15 Pro Max case','MacBook Air 13 inch sleeve','Tablet stand','Laptop charger for Dell',
     'Headphone ear pads','Toothbrush replacement heads','Shampoo and conditioner','Baby wipes dispenser',
     'Toilet paper holder','Paper towel rack','Dishwasher cleaner tablets','Water bottle lid','Air fryer liners',
-    'Screen protector for iPad','Samsung TV wall mount','Printer ink cartridge','Dog shampoo','Mouse trap','AA battery charger']) {
+    'Screen protector for iPad','Samsung TV wall mount','Printer ink cartridge','Dog shampoo dispenser','Mouse trap','AA battery charger']) {
     assert.equal(discover(title,deviceRows,baseAsin),null,title);
   }
   assert.equal(listing('Logitech POP ICON', [['Item Type Name','Computer Mouse']]).category,'mouse');
@@ -334,4 +338,98 @@ test('material composition requires the complete product claim and corroborates 
   }
   assert.equal(listing('Bluetooth mouse compatible with laptops and tablets').category,'mouse');
   assert.equal(discover('Protective case compatible with iPad',deviceRows,baseAsin),null);
+});
+
+test('new everyday categories distinguish consumables and appliances from parts, blends and bundles',()=>{
+  for (const name of ['Cat litter box','Cat litter scoop','Dog poop bag dispenser','Pet shampoo brush',
+    'Replacement filters for reverse osmosis system','Water heater element','Aluminum foil pans',
+    'Bath towel rack','Shoe rack','Running shoe laces','Bed pillow protector','Water dispenser pump',
+    'Jeans and T-shirt bundle','Thermostat cover','RO system replacement filters','CPU water cooler',
+    'Hand towel holder','Dish sponge holder','Shampoo for dogs and human body wash']) {
+    assert.equal(discover(name,deviceRows,baseAsin),null,name);
+  }
+  assert.equal(listing('Carpet shampoo').category,'carpet-cleaner');
+  assert.equal(listing('Dog shampoo').category,'pet-shampoo');
+  assert.equal(listing('Travel laptop backpack').category,'backpack');
+  assert.equal(discover('Laptop with wireless mouse',deviceRows,baseAsin),null);
+  const fabric = (value:string) => listing('Crew neck T-Shirt',[['Fabric Type',value]]).specs;
+  assert.deepEqual(fabric('65% cotton / 35% recycled polyester'),{cotton:65,polyester:35,count:1});
+  for (const value of ['80% cotton, 50% polyester','Lining: 100% cotton','80% cotton and more','Cotton blend','50-100% cotton']) {
+    assert.deepEqual(fabric(value),{count:1});
+  }
+  assert.equal(validProduct({...listing('Jeans'),specs:{cotton:95,polyester:10}}),false);
+  assert.deepEqual(listing('Jeans',[['Material','100% Cotton'],['Fabric Type','100% Nylon']]).specs,{count:1});
+});
+
+test('only normalized environmental claims from listing fields survive, without private text',()=>{
+  const claims = detectClaims('Private brand T-shirt, 100% Recycled Cotton, Eco-Friendly',
+    [['Brand','Carbon neutral'],['Material','100% recycled cotton'],['Packaging','Plastic-free']],
+    ['Biodegradable','Carbon neutral','Not GOTS certified','GRS certified','NO ENERGY STAR','Not compostable']);
+  assert.deepEqual(claims.map(c=>c.kind),['recycled-cotton','eco','plastic-free-packaging','biodegradable','neutral','grs']);
+  assert.equal(claims[0].percent,100);
+  assert.equal(claims[0].location,'Title');
+  assert.doesNotMatch(JSON.stringify(claims),/Private|brand|T-shirt/);
+  assert.deepEqual(detectClaims('Recyclable. No recycled content. Non-biodegradable.',[['Account','Eco-friendly']]),[]);
+  assert.equal(detectClaims('Plastic-free packaging',[])[0].kind,'plastic-free-packaging');
+  assert.equal(detectClaims('Packaging made from 50% recycled plastic',[])[0].kind,'recycled-packaging');
+  assert.equal(detectClaims('Product',[['Post-consumer recycled content','40%']])[0].percent,40);
+  assert.deepEqual(assessClaims(claims,{asin:baseAsin,category:'t-shirt'}).map(c=>c.status),
+    ['Listing only','Insufficient evidence','Listing only','Insufficient evidence','Insufficient evidence','Listing only']);
+});
+
+test('identity verification alone, mismatched scope, expired or conflicting evidence cannot verify a claim',()=>{
+  const now = Date.parse('2026-12-25T12:00:00Z');
+  const evidence: ReviewedClaim = {kind:'recycled-polyester',tier:'manufacturer',percent:80,url:'https://manufacturer.example/sku',checkedAt:new Date(now).toISOString()};
+  const check = (title:string,record:ReviewedClaim[]=[],state:Receipt['state']='verified') =>
+    assessClaims(detectClaims(title,[]),{asin:baseAsin,category:'leggings',receipt:{state,energy:null,evidence:record}},now)[0];
+  const item = '80% recycled polyester leggings';
+  const mismatch = detectClaims(item,[],[],{cotton:90,polyester:10});
+  assert.ok(mismatch[0].ambiguous);
+  assert.equal(check(item).status,'Listing only');
+  assert.equal(check(item,[evidence]).status,'Verified');
+  assert.equal(check(item,[evidence]).source?.url,evidence.url);
+  for (const state of ['pending','rejected','conflict'] as const) assert.notEqual(check(item,[evidence],state).status,'Verified');
+  for (const change of [{percent:90},{url:'javascript:void(0)'},{url:'https://www.amazon.com/dp/ZZTEST0001'},
+    {checkedAt:'bogus'},{checkedAt:new Date(now+60000).toISOString()},{checkedAt:new Date(now-90*86400000).toISOString()}]) {
+    assert.equal(check(item,[{...evidence,...change}]).status,'Insufficient evidence');
+  }
+  for (const name of ['80% recycled cotton','Recycled polyester','Recycled polyester lining 80%',
+    '80% recycled polyester, 90% recycled polyester','80% recycled polyester packaging']) {
+    assert.notEqual(check(name,[evidence]).status,'Verified',name);
+  }
+  const packaging: ReviewedClaim = {kind:'plastic-free-packaging',tier:'manufacturer',url:evidence.url,checkedAt:evidence.checkedAt};
+  assert.equal(check('Plastic-free',[packaging]).status,'Listing only');
+  assert.equal(check('Plastic-free packaging',[packaging]).status,'Verified');
+  assert.equal(check('Plastic-free packaging. Packaging is not plastic-free.',[packaging]).status,'Insufficient evidence');
+  assert.deepEqual(detectClaims('0% recycled material',[]),[]);
+  assert.equal(check('Eco friendly',[packaging]).status,'Insufficient evidence');
+});
+
+test('paper catalog and ENERGY STAR evidence are limited to the exact metric, variant and dataset',()=>{
+  const energy = {id:'555',dataset:'gaa3-swy6',updated:'2026-12-24',metrics:[]};
+  const receipt: Receipt = {state:'verified',energy};
+  const green = detectClaims('ENERGY STAR air purifier, carbon-neutral',[]);
+  const result = assessClaims(green,{asin:baseAsin,category:'air-cleaner',receipt});
+  assert.equal(result.find(r=>r.claim.kind==='energy-star')?.status,'Verified');
+  assert.equal(result.find(r=>r.claim.kind==='neutral')?.status,'Insufficient evidence');
+  assert.ok(assessClaims(green,{asin:baseAsin,category:'monitor',receipt}).every(r=>r.status!=='Verified'));
+  const claim = detectClaims('40% post-consumer recycled fiber',[]);
+  const data = {asin:baseAsin,product:{asin:baseAsin},evidence:{status:'verified',metrics:[{
+    metric:'post-consumer-fiber',status:'verified',checkedAt:new Date().toISOString(),value:{min:40,max:40},
+    sources:[{title:'Fiber record',url:'https://manufacturer.example/fiber',tier:'manufacturer'}],
+  }]}} as AnalysisResponse;
+  const check = () => assessClaims(claim,{asin:baseAsin,category:'copy-paper',analysis:data})[0];
+  assert.equal(check().status,'Verified');
+  data.product!.asin=secondAsin;
+  assert.equal(check().status,'Listing only');
+  data.product!.asin=baseAsin;
+  const metric=data.evidence!.metrics[0];
+  metric.sources[0].tier='listing';
+  assert.equal(check().status,'Insufficient evidence');
+  metric.sources[0].tier='certification';
+  metric.value!.min=30;
+  assert.equal(check().status,'Insufficient evidence');
+  metric.value!.min=40;
+  metric.status='withdrawn';
+  assert.equal(check().status,'Insufficient evidence');
 });

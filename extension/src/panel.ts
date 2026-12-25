@@ -1,3 +1,5 @@
+import type { Claim, ClaimContext } from './claims';
+import { claimCss, renderClaims } from './claim-view';
 import type { PageDiscovery } from './side-state';
 import { categories, describeProduct } from './discovery';
 import { canSave, type SaveResult } from './records';
@@ -41,6 +43,7 @@ export interface Panel {
   loading(): void;
   showError(busy?: boolean, disabled?: boolean): void;
   showAnalysis(analysis: AnalysisResponse): void;
+  showClaims(claims: Claim[], context: ClaimContext): void;
   showAir(result: AirDisplay): void;
   showDiscovery(asin: string, found: PageDiscovery, lookup: boolean): void;
   saved(result: SaveResult): void;
@@ -59,7 +62,7 @@ export function mountPanel(actions: PanelActions): Panel {
   const host = document.createElement('div');
   const root = host.attachShadow({ mode: 'closed' });
   const sheet = new CSSStyleSheet();
-  sheet.replaceSync(panelCss + scoreCss);
+  sheet.replaceSync(panelCss + scoreCss + claimCss);
   root.adoptedStyleSheets = [sheet];
 
   const trigger = element('button', 'trigger');
@@ -94,6 +97,7 @@ export function mountPanel(actions: PanelActions): Panel {
   header.append(element('span','mark'),heading,gear,close);
   const content = element('div','content');
   const listing = element('div','listing');
+  const claims = element('div','claims');
   const footer = element('footer','footer');
   const save = element('button','save','Save on this device');
   save.addEventListener('click', actions.onSave);
@@ -122,7 +126,7 @@ export function mountPanel(actions: PanelActions): Panel {
   const privacy = externalLink('Privacy', 'https://ecopick.carbontrackapp.com/#privacy');
   if (privacy) settings.append(privacy);
   footer.append(sideError,side,feedback,save);
-  popover.append(header,settings,listing,content,footer);
+  popover.append(header,settings,listing,content,claims,footer);
   root.append(dock,popover);
   document.body.append(host);
   const floating = floatingCard(host,root,dock,trigger,grip,popover,close,side,sideError,actions.onOpen);
@@ -142,6 +146,9 @@ export function mountPanel(actions: PanelActions): Panel {
     setSideOpen: floating.setSideOpen,
     setConsent(checked) {
       consent.checked = checked;
+    },
+    showClaims(items, context) {
+      renderClaims(claims,items,context);
     },
     showDiscovery(asin, found, lookup) {
       floating.refresh(asin);

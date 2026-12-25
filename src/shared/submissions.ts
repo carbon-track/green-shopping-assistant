@@ -1,3 +1,4 @@
+import type { ReviewedClaim } from './claims';
 import type { Product } from './products';
 
 export const datasets = {
@@ -22,8 +23,10 @@ export interface Submission {
   updated: string;
   note: string;
   energy: EnergyMatch | null;
+  evidence?: ReviewedClaim[];
 }
 export type Receipt = {
   state: 'pending' | 'verified' | 'conflict' | 'rejected';
   energy: EnergyMatch | null;
+  evidence?: ReviewedClaim[];
 };

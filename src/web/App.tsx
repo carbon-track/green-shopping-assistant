@@ -271,7 +271,7 @@ export default function App() {
             <summary>Privacy &amp; usage statistics</summary>
             <p>Website checks send the Amazon product ID. The extension checks the selected product on Amazon.com and may also send paper size, weight, brightness and sheet count.</p>
             <p>EcoPick does not receive the full product link, Amazon account details or order history.</p>
-            <p>Local saves stay in this browser. The side panel checks reviewed products by ID. With permission, EcoPick receives the product ID, category, brand, model, barcode and specs for review. Approved identifiers can be shared. Automatic submissions start off.</p>
+            <p>Local saves and the listing text used to detect claims stay in this browser. The side panel checks reviewed products by ID. With permission, EcoPick receives the product ID, category, brand, model, barcode and specs for review. Approved identifiers and public evidence links can be shared. Automatic submissions start off.</p>
             <p>The website and extension store their usage-statistics preferences locally and separately. Each starts off.</p>
             <label className="consent"><input type="checkbox" checked={optedIn} onChange={(event) => {
               consent.current = event.target.checked;

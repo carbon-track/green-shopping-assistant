@@ -1,10 +1,43 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { categories, describeProduct } from '../shared/products';
 import { datasets, energyUrl, type EnergyCategory, type Submission } from '../shared/submissions';
+import { needsCertificate, needsShare, reviewable, validSource, type ClaimSource } from '../shared/claims';
+import { CLAIM_REVIEW_V1 } from '../worker/domain';
 import './review.css';
 
 type Queue = {items:Submission[]; next:string|null};
 type Status = Submission['status'];
+
+function EvidenceEditor() {
+  const [rows,setRows] = useState<ClaimSource[]>([]);
+  return <details className="source-editor">
+    <summary>Public claim evidence ({rows.length})</summary>
+    <p>Check the exact variant, material, percentage and packaging scope against a public source.
+      Add only links cleared for sharing. Leave empty for identity review alone.</p>
+    {rows.map((row,i) => <fieldset key={i}>
+      <legend>Source {i+1}</legend>
+      <select aria-label="Claim" value={row.kind} onChange={e=>{
+        const kind = e.target.value as ClaimSource['kind'];
+        setRows(rows.map((r,j)=>j===i ? {kind,url:'',tier:needsCertificate(kind)?'certification':'manufacturer'} : r));
+      }}>
+        {Object.entries(reviewable).map(([k,v])=><option key={k} value={k}>{v}</option>)}
+      </select>
+      {needsShare(row.kind) && <input aria-label="Exact percentage" type="number" min="0.01" max="100" step="any"
+        placeholder="Exact %" required value={row.percent ?? ''} onChange={e=>setRows(rows.map((r,j)=>
+          j===i ? {...r,percent:e.target.value ? Number(e.target.value) : undefined} : r))}/>}
+      <select aria-label="Source type" value={row.tier} disabled={needsCertificate(row.kind)}
+        onChange={e=>setRows(rows.map((r,j)=>j===i ? {...r,tier:e.target.value as ClaimSource['tier']} : r))}>
+        <option value="manufacturer">Manufacturer</option><option value="certification">Certification</option>
+      </select>
+      <input type="url" placeholder="https://…" aria-label="Public source URL" required maxLength={500}
+        value={row.url} onChange={e=>setRows(rows.map((r,j)=>j===i ? {...r,url:e.target.value} : r))}/>
+      <button type="button" onClick={()=>setRows(rows.filter((_,j)=>j!==i))}>Remove source</button>
+    </fieldset>)}
+    <input type="hidden" name="evidence" value={JSON.stringify(rows)}/>
+    {rows.length < CLAIM_REVIEW_V1.maxSources && <button type="button"
+      onClick={()=>setRows([...rows,{kind:'recycled',tier:'manufacturer',url:''}])}>Add source</button>}
+  </details>;
+}
 
 export default function Review() {
   const token = useRef('');
@@ -74,11 +107,11 @@ export default function Review() {
           setMessage(result.matchedCodes + ' eligible ENERGY STAR barcodes.');
         })}>Sync ENERGY STAR</button>
       </div>
-      <p>Verification shares product identifiers. It does not publish listing specs or grades.</p>
+      <p>Verification shares identifiers and any public sources you add. Notes stay private.</p>
     </>}
     <p role="status">{busy ? 'Working…' : message}</p>
     {queue && !queue.items.length && <p>No products in this queue.</p>}
-    {queue?.items.map(({product:p,energy,updated,note,revision}) => <article key={p.asin+'-'+revision}>
+    {queue?.items.map(({product:p,energy,updated,note,revision,evidence}) => <article key={p.asin+'-'+revision}>
       <small>{categories[p.category]} · {new Date(updated).toLocaleString()} · Revision {revision}</small>
       <h2>{[p.brand,p.model].filter(Boolean).join(' ') || categories[p.category]}</h2>
       <a href={'https://www.amazon.com/dp/'+p.asin} target="_blank" rel="noreferrer">{p.asin} ↗</a> {p.barcode}
@@ -86,16 +119,26 @@ export default function Review() {
       {energy ? <p><a href={energyUrl(energy)} target="_blank" rel="noreferrer">ENERGY STAR candidate {energy.id} ↗</a>
         {' · '}{energy.updated} · {energy.metrics.join(' · ')}</p> : <p>No current official match.</p>}
       {note && <p>{note}</p>}
+      {evidence?.map(e => <p key={e.kind}>
+        <a href={e.url} target="_blank" rel="noreferrer">{reviewable[e.kind]} {e.percent ? e.percent+'%' : ''} ↗</a>
+        {' · '}{e.tier} · {e.checkedAt.slice(0,10)}
+      </p>)}
       <form onSubmit={e=>{
         e.preventDefault();
-        const reason = String(new FormData(e.currentTarget).get('reason'));
+        const data = new FormData(e.currentTarget);
+        const reason = String(data.get('reason'));
         const decision = ((e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement).value;
         void run(async()=>{
-          await api('submissions',{asin:p.asin,revision,status:decision,note:reason});
+          const sources: ClaimSource[] = JSON.parse(String(data.get('evidence') ?? '[]'));
+          if (decision === 'verified' && (!sources.every(validSource) || new Set(sources.map(s=>s.kind)).size !== sources.length))
+            throw new Error('Use one public HTTPS source per claim. Check the percentage and source type.');
+          await api('submissions',{asin:p.asin,revision,status:decision,note:reason,
+            ...(decision === 'verified' && sources.length ? {evidence:sources} : {})});
           await load();
         });
       }}>
         <input name="reason" required maxLength={500} placeholder="Evidence or reason" aria-label={'Review note for '+p.asin}/>
+        {status === 'pending' && <EvidenceEditor/>}
         {status === 'pending' ? <><button disabled={busy} value="verified">Verify identity</button>
           <button disabled={busy} value="rejected">Reject</button></> : <button disabled={busy} value="pending">Reopen</button>}
       </form>

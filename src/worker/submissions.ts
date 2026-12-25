@@ -1,9 +1,11 @@
+import { validSource, type ReviewedClaim } from '../shared/claims';
+import { CLAIM_REVIEW_V1, currentClaimReview } from './domain';
 import { reconcile, validProduct, type Product } from '../shared/products';
 import type { Receipt, Submission } from '../shared/submissions';
 import { InvalidInput } from './validation';
 import { energyMatch } from './energy';
 
-type Row = Omit<Submission,'product'|'energy'> & {asin:string; payload:string};
+type Row = Omit<Submission,'product'|'energy'> & {asin:string; payload:string; claim_evidence:string};
 
 function parseProduct(raw: unknown): Product {
   if (!validProduct(raw) || Object.keys(raw).some(k => !['asin','brand','model','barcode','category','specs'].includes(k))
@@ -48,7 +50,7 @@ export async function listSubmissions(db: D1Database, params: URLSearchParams) {
     .bind(status,after).all<Row>();
   const items = await Promise.all(results.slice(0,20).map(async (row): Promise<Submission> => {
     const product = JSON.parse(row.payload) as Product;
-    return {product,status:row.status,revision:row.revision,updated:row.updated,note:row.note,energy:await energyMatch(db,product)};
+    return {product,status:row.status,revision:row.revision,updated:row.updated,note:row.note,evidence:JSON.parse(row.claim_evidence),energy:await energyMatch(db,product)};
   }));
   return {items, next:results.length > 20 ? results[19].asin : null};
 }
@@ -58,19 +60,33 @@ export async function decide(db: D1Database, raw: unknown) {
   if (typeof asin !== 'string' || !/^[A-Z0-9]{10}$/.test(asin) || !revision || !Number.isSafeInteger(revision)
     || !status || !['verified','rejected','pending'].includes(status) || typeof note !== 'string' || !note.trim()
     || note.length > 500) throw new InvalidInput('Invalid review decision.');
-  const result = await db.prepare(`UPDATE submission SET status=?,note=?,revision=revision+1,updated=?
-    WHERE asin=? AND revision=? AND status<>?`).bind(status,note.trim(),new Date().toISOString(),asin,revision,status).run();
+  const now = new Date().toISOString();
+  const sources = (raw as {evidence?:unknown}).evidence;
+  const evidence: ReviewedClaim[] = [];
+  if (sources !== undefined) {
+    if (status !== 'verified' || !Array.isArray(sources) || sources.length > CLAIM_REVIEW_V1.maxSources)
+      throw new InvalidInput('Invalid claim sources.');
+    for (const source of sources) {
+      if (!validSource(source) || Object.keys(source).some(k => !['kind','percent','url','tier'].includes(k))
+        || evidence.some(e => e.kind === source.kind)) throw new InvalidInput('Invalid claim source.');
+      evidence.push({...source,checkedAt:now});
+    }
+  }
+  const result = await db.prepare(`UPDATE submission SET status=?,note=?,revision=revision+1,updated=?,claim_evidence=?
+    WHERE asin=? AND revision=? AND status<>?`).bind(status,note.trim(),now,JSON.stringify(evidence),asin,revision,status).run();
   return !!result.meta.changes;
 }
 
-// Only approved identifiers are reusable. Never expose pending/rejected rows, listing claims or reviewer notes.
+// Only approved identifiers and independently reviewed sources are reusable. Never expose pending/rejected rows, listing claims or reviewer notes.
 export async function approvedMatch(db: D1Database, raw: unknown) {
   const asin = (raw as {asin?:unknown} | null)?.asin;
   if (typeof asin !== 'string' || !/^[A-Z0-9]{10}$/.test(asin) || Object.keys(raw as object).length !== 1) {
     throw new InvalidInput('Invalid ASIN.');
   }
-  const row = await db.prepare("SELECT payload FROM submission WHERE asin=? AND status='verified'").bind(asin).first<{payload:string}>();
+  const row = await db.prepare("SELECT payload,claim_evidence FROM submission WHERE asin=? AND status='verified'").bind(asin).first<Pick<Row,'payload'|'claim_evidence'>>();
   if (!row) return {match:null};
   const p = JSON.parse(row.payload) as Product;
-  return {match:{asin,brand:p.brand,model:p.model,barcode:p.barcode,category:p.category,energy:await energyMatch(db,p)}};
+  const evidence = (JSON.parse(row.claim_evidence) as ReviewedClaim[])
+    .filter(e => validSource(e) && currentClaimReview(e.checkedAt,Date.now()));
+  return {match:{asin,...(evidence.length ? {evidence} : {}),brand:p.brand,model:p.model,barcode:p.barcode,category:p.category,energy:await energyMatch(db,p)}};
 }

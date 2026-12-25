@@ -203,11 +203,32 @@ export async function checkDiscovery({context, page, session, worker, expectLabe
   assert.doesNotMatch(await text(),/LED efficacy estimate/);
   assert.equal((await session.send('Accessibility.getFullAXTree')).nodes.some(n => n.role?.value === 'button' && /^EcoPick/.test(n.name?.value)),false);
   if (process.env.ECOPICK_CAPTURE) await side.screenshot({path:process.env.ECOPICK_CAPTURE + '-side.png',fullPage:true});
-  await visit('ZZAIR00001',rows('ZZAIR00001','Room air purifier','Smoke CADR','200 cfm'));
+  const tee = rows('ZZCLAIM001','Eco-friendly T-shirt, 80% recycled polyester','Fabric Type','80% Recycled Polyester, 20% Cotton')
+    .replace('M-ZZCLAIM001','Trail Tee') +
+    '<ul id="feature-bullets"><li>Plastic-free packaging</li><li hidden>GOTS certified</li></ul><aside>Carbon neutral</aside>';
+  await visit('ZZCLAIM001',tee);
+  const claims = side.locator('#claims');
+  await claims.getByText('Verified',{exact:true}).waitFor({timeout:4000});
+  assert.equal(await claims.locator('.claim-line').count(),3);
+  assert.match(await claims.innerText(),/Insufficient evidence/);
+  assert.match(await claims.innerText(),/Listing only/);
+  assert.equal(await claims.locator('a').getAttribute('href'),'https://brand.example/trail-tee');
+  assert.equal(await side.locator('.score').count(),0);
+  if (process.env.ECOPICK_CAPTURE) await side.screenshot({path:process.env.ECOPICK_CAPTURE+'-evidence.png',fullPage:true});
+  if (process.env.ECOPICK_CAPTURE) await claims.screenshot({path:process.env.ECOPICK_CAPTURE+'-detail.png'});
+  await page.locator('#productTitle').evaluate(el=>{el.textContent='T-shirt, 60% recycled polyester';});
+  await claims.getByText(/unclear or inconsistent/).waitFor({timeout:4000});
+  assert.equal(await claims.locator('a').count(),0);
+  await page.locator('#twister button').evaluate(el=>{el.dataset.asin='ZZCLAIM002';});
+  await side.getByText(/Waiting for details/).waitFor({timeout:4000});
+  assert.equal(await claims.innerText(),'');
+  await visit('ZZAIR00001',rows('ZZAIR00001','ENERGY STAR room air purifier','Smoke CADR','200 cfm'));
   await side.getByText('EcoPick · Air cleaning efficiency').waitFor({timeout:4000});
+  await claims.getByText('Verified',{exact:true}).waitFor({timeout:4000});
   assert.match(await side.locator('#analysis').innerText(),/75.*100/);
   await visit('ZZBATH0001',rows('ZZBATH0001','Showerhead','Maximum Flow Rate','1.5 gpm'));
   await side.getByText('Flow reduction estimate').waitFor({timeout:4000});
+  assert.equal(await claims.innerText(),'');
   assert.equal(await side.locator('.score').count(),1);
   await side.getByText('How this score works').click();
   assert.match(await side.locator('#analysis').innerText(),/2\.5 gpm.*[\s\S]*EcoPick 1\.0\.0/);
@@ -289,6 +310,35 @@ export async function checkDiscovery({context, page, session, worker, expectLabe
     if (category !== 'copy-paper') assert.ok(content.includes(String(n)),name + ' — ' + content);
   }
   console.log(samples.length,'product cards, reviewed air efficiency, water scoring, missing data and saved category options passed.');
+  await visit('ZZCLAIM001',tee);
+  await expectLabel(/EcoPick · T-shirt/);
+  await press(/^EcoPick/);
+  await delay(300);
+  const {nodes} = await session.send('Accessibility.getFullAXTree');
+  const dialog = nodes.find(n => n.role?.value === 'dialog' && n.name?.value === 'EcoPick');
+  assert.ok(dialog);
+  const byId = new Map(nodes.map(n=>[n.nodeId,n]));
+  function dialogText(node) {
+    if (node.role?.value === 'StaticText') return node.name.value;
+    return (node.childIds ?? []).map(id=>dialogText(byId.get(id))).join(' ');
+  }
+  const cardText = dialogText(dialog);
+  assert.match(cardText,/Environmental claims.*Insufficient evidence.*80% Recycled polyester.*Listing only/);
+  assert.doesNotMatch(cardText,/GOTS|Carbon neutral|PRIVATE/);
+  if (process.env.ECOPICK_CAPTURE) await page.screenshot({path:process.env.ECOPICK_CAPTURE+'-popup.png',clip:{x:937,y:218,width:343,height:502}});
+  const revisit = await context.newPage();
+  await revisit.goto(new URL('side.html',worker.url()).href);
+  await page.bringToFront();
+  await revisit.locator('#claims').getByText('Verified',{exact:true}).waitFor({timeout:4000});
+  await delay(150);
+  await revisit.close();
+  await expectLabel(/EcoPick · T-shirt/);
+  await press(/^EcoPick/);
+  await delay(300);
+  assert.match(await text(),/\bVerified\b/);
+  if (process.env.ECOPICK_CAPTURE) await page.screenshot({path:process.env.ECOPICK_CAPTURE+'-checked.png',clip:{x:937,y:218,width:343,height:502}});
+  assert.doesNotMatch(JSON.stringify(await queue.evaluate(()=>chrome.storage.local.get(null))),/Trail Tee|ZZCLAIM001|claims|claim_evidence/);
+  console.log('Claim source, scope, conflicting percentage, variant reset, privacy and popup passed.');
   await visit('ZZBOOK0004','<h1 id="productTitle">Notebook cover</h1>');
   await expectLabel(/Amazon product/);
   await page.mouse.move(1252,leafY);
@@ -313,7 +363,7 @@ export async function checkCloud({context,page,worker,calls,visit}) {
   await side.goto(new URL('side.html',worker.url()).href);
   const asin = 'ZZ' + String(Date.now()).slice(-8);
   await page.bringToFront();
-  await visit(asin,`<h1 id="productTitle">Portable Monitor</h1>
+  await visit(asin,`<h1 id="productTitle">Portable Monitor, plastic-free packaging</h1>
     <table id="productDetails_detailBullets_sections1">
     <tr><th>ASIN</th><td>${asin}</td></tr><tr><th>Brand</th><td>Eco Test</td></tr>
     <tr><th>Model Number</th><td>M-123</td></tr><tr><th>Screen Size</th><td>27 Inches</td></tr></table>`);
@@ -336,11 +386,18 @@ export async function checkCloud({context,page,worker,calls,visit}) {
   await admin.locator('input[name=token]').fill('local-review-only-change-me');
   await admin.getByText('Open queue').click();
   const card = admin.locator('article').filter({hasText:asin});
-  await card.locator('input').fill('Fixture only');
+  await card.locator('input[name=reason]').fill('Fixture only');
+  await card.getByText(/Public claim evidence/).click();
+  await card.getByText('Add source').click();
+  await card.getByLabel('Claim',{exact:true}).selectOption('plastic-free-packaging');
+  await card.getByLabel('Public source URL').fill('https://manufacturer.example/product/monitor');
   await card.getByText('Verify identity').click();
   await card.waitFor({state:'detached'});
   await page.bringToFront();
   await side.getByText('Identity verified').waitFor();
+  await side.locator('#claims').getByText('Verified',{exact:true}).waitFor();
+  assert.equal(await side.locator('#claims a').getAttribute('href'),'https://manufacturer.example/product/monitor');
+  assert.doesNotMatch(await side.locator('main').innerText(),/Fixture only/);
   assert.equal(calls.length,1);
   side.once('dialog',d=>d.accept());
   await side.locator('#automatic').check();

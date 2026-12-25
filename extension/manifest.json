@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "EcoPick",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Check household goods, personal care, electronics and appliances on Amazon.com. See environmental indicators and evidence.",
   "minimum_chrome_version": "120",
   "homepage_url": "https://ecopick.carbontrackapp.com/",

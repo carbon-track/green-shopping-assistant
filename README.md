@@ -27,20 +27,13 @@ Share the side panel walkthrough in [English](https://ecopick.carbontrackapp.com
 
 Run `pnpm build:extension`, then load `dist/extension` as an unpacked extension at `chrome://extensions` (Developer mode). Reload existing Amazon.com tabs after installation. Click the toolbar icon on an English Amazon.com product page to open the native Chrome side panel. The leaf appears on Amazon.com product URLs even for unsupported categories. Click it or press Enter to see a compact product preview. Choose **View details in side panel** inside the preview to open the full panel. Hover to reveal a six-dot handle for vertical dragging. The handle also supports the up and down arrow keys. If the panel cannot connect, the preview stays open and lets you retry. Recognition reads the selected ASIN, title and labeled detail rows directly in the browser. It works without a catalog or API key.
 
-| Product | Listing details when present |
-| --- | --- |
-| White US Letter copy paper | Weight, brightness, sheet count |
-| Room air purifier | Area, smoke CADR, watts, annual energy |
-| LED bulb | Lumens, actual watts, rated hours, unit count, calculated lm/W |
-| Computer monitor | Screen diagonal, watts, standby watts, annual energy |
-| Refrigerator | Capacity, annual energy |
-| Clothes washer | Capacity, annual energy, gallons per cycle |
+See the [55 supported categories](docs/supported-categories.md) for individual fields, rating scope and limitations. These include household paper goods, cleaning products, personal care, plumbing fixtures, kitchen appliances and electronics.
 
 Use **Save on this device** for a single listing. Choose **Saved products** in the side panel to search, filter, export the current selection as JSON, remove individual entries or enable automatic local saving. Auto-save starts off, excludes incognito and waits one second for stable details. Enabling it applies to open shopping tabs too. Turning it off retains previous entries.
 
 Saving requires a matching details ASIN plus brand and either exact model or valid barcode, or complete paper specs. The extension stores one pending record per US ASIN in `chrome.storage.local`. It fills gaps, ignores repeats and leaves conflicting records unchanged. To correct a conflict, inspect the variant and remove the old entry before saving again. No page HTML, raw title, full URL, price or account fields are saved. The queue is local to this extension installation and separate from D1 and usage counts.
 
-Listing values are unverified. LED bulbs with both lumens and actual watts get a local [efficacy estimate](algorithm_log.md) with an A–E grade and a score out of 100. The estimate is excluded from catalog ratings, saved product data and submissions. Only copy paper uses the rating API, which is currently disabled in the production configuration. The preview build also supports the local ENERGY STAR check below. A missing or ambiguous field stays unknown. The side panel can check a reviewed identity by ASIN. The separate submission flow below requires opt-in.
+Listing values are unverified. Local [indicator estimates](algorithm_log.md) cover LED efficacy, post-consumer content in four tissue products and trash bags, and rated flow reduction in showerheads and bathroom sink faucets. Estimates stay out of catalog ratings, saved records and submissions. The standard side panel can also rate air cleaning efficiency for a reviewed identity with current ENERGY STAR PM2.5 CADR and IEF data. Only copy paper uses the rating API, which is currently disabled in the production configuration. The preview build also supports the local ENERGY STAR check below. A missing or ambiguous field stays unknown. The side panel can check a reviewed identity by ASIN. The separate submission flow below requires opt-in.
 
 For the isolated browser check, make Playwright and Chromium available as described in the [test setup](docs/acceptance/2026-12-12-extension-air.md#复测), then run `node tests/extension-check/chromium.mjs --discovery`. This uses the standard build with simulated HTML and intercepted network calls. See [results](docs/acceptance/2026-12-19-discovery.md).
 

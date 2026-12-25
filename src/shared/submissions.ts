@@ -9,6 +9,7 @@ export type EnergyMatch = {
   dataset: string;
   updated: string;
   metrics: string[];
+  air?: { pm25: number; ief: number };
 };
 export function energyUrl(m: EnergyMatch) {
   return 'https://data.energystar.gov/resource/' + encodeURIComponent(m.dataset) + '.json?pd_id=' + encodeURIComponent(m.id);

@@ -1,7 +1,7 @@
 import './side.css';
 import { categories, canSave, describeProduct, type Product } from '../../src/shared/products';
 import { disclosure, displayReceipt, energyDetails, lookup, upload } from './cloud';
-import { listingSummary, ratingError, scoreCss } from './score';
+import { listingSummary, ratingError, reviewedAirScore, scoreCss } from './score';
 import { USAGE_CONSENT_KEY } from './usage';
 import { buildAnalysis } from './panel';
 import type { PageState } from './side-state';
@@ -76,6 +76,11 @@ async function check(product: Product) {
     if (epoch !== id) return;
     if (receipt) {
       displayReceipt(cloud,receipt);
+      const airScore = reviewedAirScore(product,receipt);
+      if (airScore) {
+        analysis.querySelector('.unrated')?.remove();
+        analysis.prepend(airScore);
+      }
       submit.hidden = true;
       return;
     }

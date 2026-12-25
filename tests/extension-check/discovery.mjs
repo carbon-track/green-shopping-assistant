@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 
 // Isolated Chrome profile and synthetic HTML only. API calls intercepted by chromium.mjs.
@@ -202,6 +203,17 @@ export async function checkDiscovery({context, page, session, worker, expectLabe
   assert.doesNotMatch(await text(),/LED efficacy estimate/);
   assert.equal((await session.send('Accessibility.getFullAXTree')).nodes.some(n => n.role?.value === 'button' && /^EcoPick/.test(n.name?.value)),false);
   if (process.env.ECOPICK_CAPTURE) await side.screenshot({path:process.env.ECOPICK_CAPTURE + '-side.png',fullPage:true});
+  await visit('ZZAIR00001',rows('ZZAIR00001','Room air purifier','Smoke CADR','200 cfm'));
+  await side.getByText('EcoPick · Air cleaning efficiency').waitFor({timeout:4000});
+  assert.match(await side.locator('#analysis').innerText(),/75.*100/);
+  await visit('ZZBATH0001',rows('ZZBATH0001','Showerhead','Maximum Flow Rate','1.5 gpm'));
+  await side.getByText('Flow reduction estimate').waitFor({timeout:4000});
+  assert.equal(await side.locator('.score').count(),1);
+  await side.getByText('How this score works').click();
+  assert.match(await side.locator('#analysis').innerText(),/2\.5 gpm.*[\s\S]*EcoPick 1\.0\.0/);
+  await visit('ZZBATH0002',rows('ZZBATH0002','Showerhead','Flow Rate','Unknown'));
+  await side.getByText(/Need a single comparable/).waitFor({timeout:4000});
+  assert.equal(await side.locator('.score').count(),0);
   const before = calls.length;
   await visit('ZZBOOK0001','<h1 id="productTitle">Notebook cover</h1>','/gp/product/');
   await side.getByText(/category is not supported/).waitFor({timeout:4000});
@@ -261,6 +273,22 @@ export async function checkDiscovery({context, page, session, worker, expectLabe
   assert.match(await text(),/36–46.*100.*Possible grades C–B/);
   console.log('Leaf-only trigger, click, focus, drag, Escape, variant, LED estimate, paper range and side panel passed.');
   if (process.env.ECOPICK_CAPTURE) await page.screenshot({path:process.env.ECOPICK_CAPTURE + '-paper.png',clip:{x:930,y:leafY - 70,width:350,height:486}});
+  const samples = JSON.parse(await readFile(new URL('../category-cases.json',import.meta.url),'utf8'));
+  const names = await queue.locator('select option').evaluateAll(options => Object.fromEntries(options.map(o=>[o.value,o.textContent])));
+  for (const [i,[category,name,field,value,key,n]] of samples.entries()) {
+    const asin = 'ZZCASE' + String(i).padStart(4,'0');
+    assert.ok(names[category],category);
+    await visit(asin,rows(asin,name,field,value));
+    assert.equal(await expectLabel(/^EcoPick · /),'EcoPick · ' + names[category],name);
+    await press(/^EcoPick/);
+    await delay(90);
+    const content = await text();
+    assert.ok(content.includes(asin),name);
+    if (key === 'pcr') assert.match(content,/Post-consumer share estimate.*100.*Unverified/);
+    if (key === 'flow') assert.match(content,/Flow reduction estimate.*100.*Unverified/);
+    if (category !== 'copy-paper') assert.ok(content.includes(String(n)),name + ' — ' + content);
+  }
+  console.log(samples.length,'product cards, reviewed air efficiency, water scoring, missing data and saved category options passed.');
   await visit('ZZBOOK0004','<h1 id="productTitle">Notebook cover</h1>');
   await expectLabel(/Amazon product/);
   await page.mouse.move(1252,leafY);
@@ -274,7 +302,7 @@ export async function checkDiscovery({context, page, session, worker, expectLabe
   const contexts = await worker.evaluate(async()=> (await chrome.runtime.getContexts({})).map(c=>c.contextType));
   console.log('Extension contexts after native open',contexts);
   assert.ok(contexts.includes('SIDE_PANEL'));
-  console.log('6 categories, manual and automatic save, variant delay, conflict, offline paper, filters, export, removal, privacy passed.');
+  console.log('Manual and automatic save, variant delay, conflict, offline paper, filters, export, removal, privacy passed.');
 }
 
 // --cloud only. Use an isolated local Wrangler instance with the documented test-only review key.
@@ -317,13 +345,18 @@ export async function checkCloud({context,page,worker,calls,visit}) {
   side.once('dialog',d=>d.accept());
   await side.locator('#automatic').check();
   const second = 'ZY' + asin.slice(2);
+  await page.locator('h1').evaluate(el=>{el.textContent='Kitchen trash bags';});
   await page.locator('table').evaluate((el,id) => {
     el.querySelector('td').textContent = id;
+    el.querySelector('tr:last-child').innerHTML='<th>Post-Consumer Recycled Plastic</th><td>60%</td>';
     history.pushState({},'', '/dp/' + id);
   },second);
   await side.getByText(/Submitted · Pending review/).waitFor();
   assert.equal(calls.length,2);
   assert.equal(calls[1].asin,second);
+  assert.equal(calls[1].category,'trash-bag');
+  assert.deepEqual(calls[1].specs,{pcr:60});
+  assert.match(await side.locator('#analysis').innerText(),/Post-consumer share estimate/);
   await side.locator('#automatic').uncheck();
   await page.locator('h1').evaluate(el=>{el.textContent='Unrelated item';});
   await side.getByText(/category is not supported/).waitFor();

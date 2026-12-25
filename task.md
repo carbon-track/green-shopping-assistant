@@ -152,3 +152,9 @@
 
 - 在 `extension/src/floating.ts` 将默认位置调至视口高度的 32%，距顶部最多 252 px。拖动后在当前页面保留手动位置，继续避让购买按钮。扩展版本升至 0.1.4。
 - 更新 `tests/extension-check/discovery.mjs` 的窗口缩放和拖动检查。通过 `pnpm typecheck`、`pnpm test`（41 项）、`pnpm build`（独立网页输出目录）、`pnpm build:extension:preview` 和[隔离 Chrome 复测](docs/acceptance/2026-12-25-floating.md)。未在真实 Honey 和线上 Amazon 环境验收，未部署或发布。
+
+## 2026-12-25 · 功能 · 将 Amazon 商品识别扩展至 55 类并增加单项环境评级
+
+- 在 `src/shared/products.ts`、`extension/src/categories.ts` 和 `discovery.ts` 增加日用纸品、清洁个护、家电与消费电子等类别及规格校验。扩展升至 0.2.0，同步审核接口、使用指南和[品类清单](docs/supported-categories.md)。
+- 在 `src/worker/domain.ts`、`energy.ts` 和扩展评分组件区分材料占比、流量降幅试算与审核型号的净化器能效评级。版本、公式和依据见[算法记录](algorithm_log.md)。增加品类清单一致性、边界和浏览器回归。
+- `pnpm typecheck`、`pnpm test`（49 项）、`pnpm build`（独立网站目录）、`pnpm build:extension:preview`、隔离 Chrome 与本地 Wrangler dev 和 D1 验证通过，详见[验收记录](docs/acceptance/2026-12-25-categories.md)。未部署或发布。

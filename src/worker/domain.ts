@@ -17,6 +17,7 @@ import {
   type Surface,
 } from '../shared/contracts';
 import { parseAmazonProductUrl } from '../shared/amazon';
+import type { Product } from '../shared/products';
 
 export interface ScoringProfile {
   id: string;
@@ -107,6 +108,52 @@ export const PAPER_PROFILE_V1: ScoringProfile = {
   packagingWeight: 0.1,
   thresholds: { A: 90, B: 45, C: 27, D: 11 },
 };
+
+// These are independent single-indicator scores, never inputs to a catalog Rating.
+// Versions, rationale and examples are kept in algorithm_log.md.
+export const INDICATORS_V1 = {
+  version: '1.0.0',
+  bands: { A:80, B:60, C:40, D:20 },
+  pcr: {
+    name:'Post-consumer share estimate',
+    source:'https://www.ftc.gov/business-guidance/resources/environmental-claims-summary-green-guides',
+  },
+  showerhead: { baseline:2.5, source:'https://www.epa.gov/watersense/showerheads' },
+  'bath-faucet': { baseline:2.2, source:'https://www.epa.gov/system/files/documents/2023-08/ws-homes-TRM-3-BathroomSinkFaucetsTechSheet.pdf' },
+  air: { source:'https://www.energystar.gov/products/air_purifiers_cleaners/key_product_criteria' },
+} as const;
+
+function indicator(points: number) {
+  // Stabilize exact decimal boundaries such as 2.0 / 2.5 before assigning a band.
+  const raw = Number(Math.min(100, Math.max(0, points)).toFixed(10));
+  const grade: Grade = (['A','B','C','D'] as const).find(g => raw >= INDICATORS_V1.bands[g]) ?? 'E';
+  return { score: Math.round(raw), grade };
+}
+
+export function listingIndicator({category, specs}: Product) {
+  const {pcr, flow} = specs;
+  if (['toilet-paper','facial-tissue','paper-towel','paper-napkin','trash-bag'].includes(category)) {
+    if (!Number.isFinite(pcr) || pcr < 0 || pcr > 100) return {missing:'Need the product’s post-consumer percentage.'};
+    return { ...indicator(pcr), ...INDICATORS_V1.pcr, metric:'pcr', value:pcr + '% post-consumer',
+      basis:'The score equals the listed post-consumer percentage of the product. Packaging and unspecified recycled material are excluded.' };
+  }
+  if (category === 'showerhead' || category === 'bath-faucet') {
+    const {baseline,source} = INDICATORS_V1[category];
+    if (!Number.isFinite(flow) || flow < 0.5 || flow > 5) return {missing:'Need a single comparable flow rate in gpm.'};
+    return { ...indicator(200 * (1 - flow / baseline)), name:'Flow reduction estimate', source,
+      metric:'flow', value:flow + ' gpm vs ' + baseline + ' gpm',
+      basis:'US reference flow: ' + baseline + ' gpm. Each percentage point below it earns 2 points, capped at 100. At or above it earns 0. Assumes comparable pressure. Actual use and spray performance can vary.' };
+  }
+  return null;
+}
+
+// Only for a reviewed identity matched against the current US v3.0 source.
+export function airEfficiency(pm25: number, ief: number) {
+  if (!Number.isFinite(pm25) || pm25 < 30 || pm25 > 600 || !Number.isFinite(ief)) return null;
+  const minimum = pm25 < 100 ? 4.4 : pm25 < 150 ? 5.4 : 5.6;
+  if (ief < minimum) return null;
+  return { ...indicator(50 * ief / minimum), minimum };
+}
 
 // Local listing estimate only. Never issue a catalog Rating from unverified specs.
 export const LED_EFFICACY_PREVIEW = {

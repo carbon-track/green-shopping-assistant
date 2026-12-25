@@ -3,6 +3,21 @@ import { gtin } from '../../review/model';
 export const categories = {
   'copy-paper': 'Copy paper', 'air-cleaner': 'Air purifier', 'led-bulb': 'LED bulb',
   monitor: 'Monitor', refrigerator: 'Refrigerator', washer: 'Washing machine',
+  'toilet-paper': 'Toilet paper', 'paper-towel': 'Paper towels', 'facial-tissue': 'Facial tissues',
+  'paper-napkin': 'Paper napkins', 'trash-bag': 'Trash bags', 'food-bag': 'Food storage bags',
+  'laundry-detergent': 'Laundry detergent', 'dish-soap': 'Dish soap', 'dishwasher-detergent': 'Dishwasher detergent',
+  'surface-cleaner': 'Multi-surface cleaner', 'glass-cleaner': 'Glass cleaner', 'toilet-cleaner': 'Toilet cleaner',
+  'fabric-softener': 'Fabric softener', 'cleaning-wipes': 'Cleaning wipes',
+  shampoo: 'Shampoo', conditioner: 'Hair conditioner', 'body-wash': 'Body wash', 'hand-soap': 'Hand soap',
+  toothpaste: 'Toothpaste', toothbrush: 'Toothbrush', 'baby-wipes': 'Baby wipes', diapers: 'Diapers',
+  showerhead: 'Showerhead', 'bath-faucet': 'Bathroom sink faucet', 'water-bottle': 'Water bottle',
+  dishwasher: 'Dishwasher', dehumidifier: 'Dehumidifier', 'window-ac': 'Window air conditioner',
+  dryer: 'Clothes dryer', freezer: 'Freezer', tv: 'Television', 'ceiling-fan': 'Ceiling fan',
+  vacuum: 'Vacuum cleaner', kettle: 'Electric kettle', 'coffee-maker': 'Coffee maker',
+  'air-fryer': 'Air fryer', microwave: 'Microwave oven', blender: 'Blender',
+  mouse: 'Computer mouse', keyboard: 'Computer keyboard', laptop: 'Laptop', tablet: 'Tablet',
+  smartphone: 'Smartphone', headphones: 'Headphones', speaker: 'Speaker', 'power-bank': 'Power bank',
+  'usb-charger': 'USB wall charger', printer: 'Printer', battery: 'Household batteries',
 };
 export type Category = keyof typeof categories;
 export type Product = {
@@ -33,13 +48,59 @@ export const metrics = {
   area: { label:'Coverage', unit:'ft²', field:/^(?:floor area|room size|coverage area)$/, units:/^(?:sq\.?\s*ft\.?|square feet|ft²|ft2)$/i, max:20000 },
   cadr: { label:'Smoke CADR', unit:'cfm', field:/^(?:smoke cadr|smoke clean air delivery rate)$/, units:/^(?:cfm|cubic feet per minute)$/i, max:5000 },
   count: { label:'Units', unit:'', field:/^unit count$/, units:/^count$/i, max:1000 },
+  sheets: { label:'Sheets', unit:'', field:/^(?:sheet count|number of sheets|total sheets)$/, units:/^(?:sheets?|count)?$/i, max:100000 },
+  rolls: { label:'Rolls', unit:'', field:/^(?:number of rolls|roll count)$/, units:/^(?:rolls?|count)?$/i, max:1000 },
+  ply: { label:'Ply', unit:'', field:/^(?:ply rating|number of plies|ply)$/, units:/^(?:-?\s*ply)?$/i, max:10 },
+  pcr: { label:'Post-consumer content', unit:'%', field:/^(?:product )?post[- ]consumer (?:recycled |recovered )?(?:fiber|fibre|content|material|plastic)(?: content)?(?: percentage)?$/, units:/^%$/, max:100 },
+  gallons: { label:'Bag capacity', unit:'gal', field:/^(?:bag )?capacity$/, units:/^gal(?:lons?)?$/i, max:200 },
+  loads: { label:'Loads', unit:'', field:/^(?:number of (?:loads|washes)|load count|wash count)$/, units:/^(?:loads?|washes|count)?$/i, max:1000 },
+  volume: { label:'Volume', unit:'mL', field:/^(?:item volume|liquid volume|volume|unit count|capacity|bottle volume)$/, units:/^(?:ml|millilit(?:er|re)s?)$/i, max:50000 },
+  grams: { label:'Net weight', unit:'g', field:/^(?:net weight|unit count)$/, units:/^g(?:rams?)?$/i, max:50000 },
+  flow: { label:'Flow rate', unit:'gpm', field:/^(?:(?:maximum|max\.?|rated|water) )?flow rate$/, units:/^(?:gpm|gal(?:lons?)?\s*(?:\/|per)\s*(?:min|minute))$/i, max:20 },
+  settings: { label:'Place settings', unit:'', field:/^(?:capacity|place settings|number of place settings)$/, units:/^place settings?$/i, max:30 },
+  pints: { label:'Moisture removal', unit:'pt/day', field:/^(?:dehumidification capacity|moisture removal|capacity)$/, units:/^p(?:in)?ts?\s*(?:\/|per)\s*(?:day|24\s*(?:h|hours?))$/i, max:1000 },
+  ief: { label:'Integrated energy factor', unit:'L/kWh', field:/^(?:integrated energy factor(?: \(ief\))?|ief)$/, units:/^l\s*\/\s*kwh$/i, max:20 },
+  cooling: { label:'Cooling capacity', unit:'BTU/h', field:/^(?:cooling (?:power|capacity)|cooling capacity rating)$/, units:/^btu(?:s)?(?:\s*(?:\/|per)\s*(?:h|hr|hour))?$/i, max:60000 },
+  ceer: { label:'CEER', unit:'BTU/Wh', field:/^(?:combined energy efficiency ratio(?: \(ceer\))?|ceer)$/, units:/^(?:btu\/wh)?$/i, max:50 },
+  airflow: { label:'Airflow', unit:'cfm', field:/^air ?flow(?: capacity| rate)?$/, units:/^(?:cfm|cubic feet per minute)$/i, max:60000 },
+  mah: { label:'Battery capacity', unit:'mAh', field:/^(?:battery capacity|battery cell capacity)$/, units:/^(?:mah|milliamp(?:ere)? hours?)$/i, max:200000 },
+  wh: { label:'Battery energy', unit:'Wh', field:/^(?:battery capacity|battery energy|lithium battery energy content)$/, units:/^(?:wh|watt[- ]?hours?)$/i, max:3000 },
+  hours: { label:'Listed battery life', unit:'h', field:/^(?:battery life|average battery life(?: \(in hours\))?|playtime)$/, units:/^(?:h|hrs?|hours?)$/i, max:50000 },
 } satisfies Record<string, Metric>;
 
-export const fields: Record<Category, (keyof typeof metrics)[]> = {
+export type MetricKey = keyof typeof metrics;
+const tissue: MetricKey[] = ['pcr','sheets','ply','rolls','count'];
+const packaged: MetricKey[] = ['volume','grams','count'];
+const wash: MetricKey[] = ['loads',...packaged];
+const electronic: MetricKey[] = ['hours','wh','mah','watts'];
+const screen: MetricKey[] = ['inches',...electronic];
+export const fields: Record<Category, MetricKey[]> = {
   'copy-paper': [], 'air-cleaner':['area','cadr','watts','annual'],
   'led-bulb':['lumens','watts','life','count'], monitor:['inches','watts','standby','annual'],
   refrigerator:['capacity','annual'], washer:['capacity','annual','water'],
+  'toilet-paper':tissue, 'paper-towel':tissue, 'facial-tissue':tissue, 'paper-napkin':tissue,
+  'trash-bag':['pcr','gallons','count'], 'food-bag':['count'],
+  'laundry-detergent':wash, 'dish-soap':packaged, 'dishwasher-detergent':wash,
+  'surface-cleaner':packaged, 'glass-cleaner':packaged, 'toilet-cleaner':packaged,
+  'fabric-softener':wash, 'cleaning-wipes':['count'],
+  shampoo:packaged, conditioner:packaged, 'body-wash':packaged, 'hand-soap':packaged,
+  toothpaste:packaged, toothbrush:['count','hours'], 'baby-wipes':['count'], diapers:['count'],
+  showerhead:['flow'], 'bath-faucet':['flow'], 'water-bottle':['volume','count'],
+  dishwasher:['annual','water','settings'], dehumidifier:['ief','pints','watts','area'],
+  'window-ac':['ceer','cooling','annual','watts'], dryer:['capacity','annual','watts'],
+  freezer:['capacity','annual'], tv:['inches','watts','standby','annual'], 'ceiling-fan':['airflow','watts'],
+  vacuum:['watts','hours','wh'], kettle:['volume','watts'], 'coffee-maker':['volume','watts'],
+  'air-fryer':['watts'], microwave:['capacity','watts'], blender:['volume','watts'],
+  mouse:electronic, keyboard:electronic, laptop:screen, tablet:screen, smartphone:screen, headphones:electronic,
+  speaker:electronic, 'power-bank':['wh','mah','watts'], 'usb-charger':['watts'], printer:['watts','standby','annual'],
+  battery:['mah','wh','count'],
 };
+
+const integral = new Set<MetricKey>(['sheets','rolls','ply','settings','loads','count']);
+export function validMetric(key: MetricKey, value: number) {
+  return Number.isFinite(value) && (key === 'pcr' ? value >= 0 : value > 0)
+    && value <= metrics[key].max && (!integral.has(key) || Number.isSafeInteger(value));
+}
 
 export function validSpecs(category: Category, specs: Record<string, number>): boolean {
   if (category === 'copy-paper') {
@@ -49,7 +110,7 @@ export function validSpecs(category: Category, specs: Record<string, number>): b
       && Number.isSafeInteger(specs.sheetCount) && specs.sheetCount > 0 && specs.sheetCount % 500 === 0;
   }
   return Object.entries(specs).every(([k,v]) => fields[category].some(key =>
-    key === k && Number.isFinite(v) && v > 0 && v <= metrics[key].max));
+    key === k && validMetric(key,v)));
 }
 
 export function describeProduct(product: Product): string[] {
@@ -60,7 +121,7 @@ export function describeProduct(product: Product): string[] {
   }
   for (const key of fields[category]) {
     const metric = metrics[key];
-    if (specs[key]) parts.push((metric.label + ' ' + specs[key] + ' ' + metric.unit).trim());
+    if (specs[key] !== undefined) parts.push((metric.label + ' ' + specs[key] + ' ' + metric.unit).trim());
   }
   if (category === 'led-bulb' && specs.lumens && specs.watts) {
     parts.push('Calculated efficacy ' + Number((specs.lumens / specs.watts).toFixed(1)) + ' lm/W');

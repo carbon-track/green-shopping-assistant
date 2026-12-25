@@ -5,7 +5,7 @@ import { datasets, type EnergyCategory, type EnergyMatch } from '../shared/submi
 // Only these fixed messages may be shown to authenticated reviewers.
 export class EnergySourceError extends Error {}
 
-type Entry = { brand: string; model: string; id: string; metrics: string[] };
+type Entry = Pick<EnergyMatch,'id'|'metrics'|'air'> & { brand: string; model: string };
 type Bucket = Record<string, Entry>;
 type Raw = Record<string, string>;
 const normalize = (s: string) => s.trim().replace(/\s+/g, ' ').toLowerCase();
@@ -51,7 +51,13 @@ export function buildIndex(rows: Raw[], category: EnergyCategory) {
       if (models.has(key)) duplicates.add(key);
       models.add(key);
     }
-    const entry = eligible ? {brand,model,id:row.pd_id,metrics:metrics(row,category)} : null;
+    const entry: Entry | null = eligible ? {brand,model,id:row.pd_id,metrics:metrics(row,category)} : null;
+    const pm25 = row.pm25_cadr;
+    const ief = row.integrated_energy_factor_cfm_w;
+    if (entry && category === 'air-cleaner' && [pm25,ief].every(value =>
+      typeof value === 'string' && /^\d+(\.\d+)?$/.test(value) && Number.isFinite(Number(value)) && Number(value) > 0)) {
+      entry.air = {pm25:Number(pm25),ief:Number(ief)};
+    }
     for (const code of new Set((row.upc ?? '').split(';').map(s => gtin(s.trim())))) {
       if (code) codes.set(code, codes.has(code) ? null : entry);
     }
@@ -120,5 +126,5 @@ export async function energyMatch(db: D1Database, p: Product): Promise<EnergyMat
   const item = (JSON.parse(row.payload) as Bucket)[code];
   if (!item || item.brand !== normalize(p.brand) || item.model !== normalize(p.model)) return null;
   return {id:item.id, dataset:datasets[p.category as EnergyCategory], updated:new Date(row.updated*1000).toISOString().slice(0,10),
-    metrics:item.metrics};
+    metrics:item.metrics, ...(item.air && p.category === 'air-cleaner' ? {air:item.air} : {})};
 }

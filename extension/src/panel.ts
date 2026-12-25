@@ -158,7 +158,7 @@ export function mountPanel(actions: PanelActions): Panel {
       badge(category);
       if ('issue' in found) {
         badge('Check identity');
-        listing.append(status(found.issue));
+        listing.append(element('h3','product-name',category),status(found.issue));
         return;
       }
       const p = found.product;

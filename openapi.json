@@ -160,7 +160,7 @@
         "type": "object", "required": ["asin","category","brand","model","barcode"],
         "properties": {
           "asin": { "$ref": "#/components/schemas/Asin" },
-          "category": { "type": "string", "enum": ["copy-paper","air-cleaner","led-bulb","monitor","refrigerator","washer"] },
+          "category": { "type": "string", "enum": ["copy-paper","air-cleaner","led-bulb","monitor","refrigerator","washer","toilet-paper","paper-towel","facial-tissue","paper-napkin","trash-bag","food-bag","laundry-detergent","dish-soap","dishwasher-detergent","surface-cleaner","glass-cleaner","toilet-cleaner","fabric-softener","cleaning-wipes","shampoo","conditioner","body-wash","hand-soap","toothpaste","toothbrush","baby-wipes","diapers","showerhead","bath-faucet","water-bottle","dishwasher","dehumidifier","window-ac","dryer","freezer","tv","ceiling-fan","vacuum","kettle","coffee-maker","air-fryer","microwave","blender","mouse","keyboard","laptop","tablet","smartphone","headphones","speaker","power-bank","usb-charger","printer","battery"] },
           "brand": { "type": "string", "maxLength": 120 }, "model": { "type": "string", "maxLength": 120 },
           "barcode": { "type": "string", "description": "Single check-digit-valid GTIN or empty" }
         }
@@ -168,11 +168,12 @@
       "Observation": {
         "allOf": [{ "$ref": "#/components/schemas/Identity" }],
         "type": "object", "required": ["specs"], "unevaluatedProperties": false,
-        "properties": { "specs": { "type": "object", "description": "Category-specific positive numbers in the units defined by src/shared/products.ts", "propertyNames": { "enum": ["weightLb","brightness","sheetCount","area","cadr","watts","annual","lumens","life","count","inches","standby","capacity","water"] }, "additionalProperties": { "type": "number", "exclusiveMinimum": 0 } } }
+        "properties": { "specs": { "type": "object", "description": "Category-specific metrics in src/shared/products.ts. Only pcr (post-consumer %) permits zero.", "propertyNames": { "enum": ["weightLb","brightness","sheetCount","watts","lumens","life","inches","standby","annual","capacity","water","area","cadr","count","sheets","rolls","ply","pcr","gallons","loads","volume","grams","flow","settings","pints","ief","cooling","ceer","airflow","mah","wh","hours"] }, "properties": { "pcr": { "type": "number", "minimum": 0, "maximum": 100 } }, "additionalProperties": { "type": "number", "exclusiveMinimum": 0 } } }
       },
       "Energy": {
         "type": ["object","null"], "required": ["id","dataset","updated","metrics"],
-        "properties": { "id": { "type": "string" }, "dataset": { "type": "string" }, "updated": { "type": "string", "format": "date" }, "metrics": { "type": "array", "items": { "type": "string" } } }
+        "properties": { "id": { "type": "string" }, "dataset": { "type": "string" }, "updated": { "type": "string", "format": "date" }, "metrics": { "type": "array", "items": { "type": "string" } },
+          "air": { "type": "object", "required": ["pm25","ief"], "properties": { "pm25": { "type": "number", "description": "PM2.5 CADR, cfm" }, "ief": { "type": "number", "description": "Integrated energy factor, cfm/W" } } } }
       },
       "Receipt": {
         "type": "object", "required": ["state","energy"],

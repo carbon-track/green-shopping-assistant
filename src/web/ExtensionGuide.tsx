@@ -24,7 +24,7 @@ export default function ExtensionGuide() {
         <div>
           <p className="guide-date">{t('Chrome extension · December 25, 2026', 'Chrome 扩展 · 2026 年 12 月 25 日')}</p>
           <h1>{title}</h1>
-          <p>{t('The new side panel recognizes copy paper, air purifiers, LED bulbs, monitors, refrigerators and washing machines.', '新版侧边栏可识别复印纸、空气净化器、LED 灯泡、显示器、冰箱和洗衣机。')}</p>
+          <p>{t('EcoPick recognizes 55 categories, including household essentials, personal care, appliances and electronics.', '可识别 55 个品类，涵盖家居日用、个人护理、家电和消费电子。')}</p>
         </div>
         <figure>
           <figcaption>{t('Example · Monitor', '示例 · 显示器')}</figcaption>
@@ -39,7 +39,7 @@ export default function ExtensionGuide() {
       <section className="guide-result">
         <h2>{t('What happens after submission?', '提交后会发生什么？')}</h2>
         <p>{t('“Pending review” means EcoPick received the details. After review, shoppers can reuse verified product identifiers. The panel checks by ASIN and shows a matching ENERGY STAR record when one is available.', '「Pending review」表示云端已收到资料。身份核验通过后，其他用户可以按 ASIN 查到已核验的商品身份。有匹配的 ENERGY STAR 资料时，侧栏会显示候选记录。')}</p>
-        <p>{t('Only white US Letter copy paper is eligible for a formal rating. LED bulb scores estimate light output per watt using unverified listing details. A missing score does not mean a low score.', '正式评级仅适用于美规 Letter 白色复印纸。LED 灯泡的光效分由商品页未核实的流明和功率试算。没有评级不代表得分低。')}</p>
+        <p>{t('Catalog ratings cover US Letter copy paper. Listing estimates cover LED efficacy, post-consumer content and water flow. Reviewed air purifiers can get an efficiency score from matched ENERGY STAR data. Missing data carries no penalty.', '目录评级仅适用于美规 Letter 白色复印纸。光效、消费后再生材料占比和流量降幅可用商品页信息试算。经审核的空气净化器匹配到 ENERGY STAR 数据后可评能效。缺少数据不扣分。')}</p>
         <a href="/#privacy">{t('Privacy and data sharing', '隐私与数据分享')} ↗</a>
       </section>
     </main>

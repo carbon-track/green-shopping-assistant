@@ -1,19 +1,20 @@
+import { identify } from './categories';
 import { gtin } from '../../review/model';
 import { parsePaperHints } from './amazon-page';
 
-import { fields, metrics, type Metric, type Product, type Category } from '../../src/shared/products';
+import { fields, metrics, validMetric, type MetricKey, type Product, type Category } from '../../src/shared/products';
 export { categories, describeProduct, type Category, type Product } from '../../src/shared/products';
 export type Row = [string, string];
 export type Discovery = { category: Category; issue: string } | { category: Category; product: Product };
 
-const clean = (s: string) => s.replace(/[\u200e\u200f\u202a-\u202e]/g, '').replace(/\s+/g,' ').trim();
+const clean = (s: string) => s.replace(/[\u200e\u200f\u202a-\u202e]/g, '').replace(/[\u2010\u2011]/g,'-').replace(/\s+/g,' ').trim();
 
 export function readRows(root: Document): Row[] {
   const rows: Row[] = [];
   for (const row of root.querySelectorAll([
     '#productOverview_feature_div tr', '#productDetails_techSpec_section_1 tr', '#productDetails_techSpec_section_2 tr',
     '#productDetails_detailBullets_sections1 tr', '#detailBullets_feature_div li',
-    '#prodDetails tr', '#productDetails_feature_div tr', '#productFactsDesktop_feature_div tr',
+    '#prodDetails tr', '#productDetails_feature_div tr', '#productFactsDesktop_feature_div tr', '#productDetails_detailBullets_sections2 tr',
     '#productDetails_expanderTables_depthLeftSections tr', '#productDetails_expanderTables_depthRightSections tr',
   ].join(', '))) {
     const label = row.querySelector('th, td, .a-text-bold');
@@ -25,44 +26,40 @@ export function readRows(root: Document): Row[] {
   return rows;
 }
 
-function identify(title: string, type: string): Category | null {
-  const text = title + ' ' + type;
-  // Accessories often mention the host product before its own name.
-  if (/\b(?:replacement (?:parts?|filters?)|filter replacements?|filters? (?:for|compatible)|water filters?|air purifier filters?|screen protectors?|monitor (?:arms?|mounts?|stands?|risers?)|power cords?|adapters?|repair kits?|hoses?|gaskets?|shelves|shelf|organizers?|sockets?|converters?|detergent|cleaning tablets?|bundles?)\b/i.test(text)) return null;
-  if (/\b(?:covers?|mounts?|stands?|filters?|parts?|accessories|kits?|remote controls?) (?:for|compatible with)\b/i.test(text)
-    || /\b(?:washing machine|fridge|refrigerator|air purifier) (?:covers?|parts?|accessories|cleaners?)\b/i.test(text)) return null;
-  const matches: Category[] = [];
-  if (/\b(?:copy|multi[- ]?purpose|printer|printing) paper\b/i.test(text)) matches.push('copy-paper');
-  if (/\bair (?:purifiers?|cleaners?)\b/i.test(text) && !/\bfilters?\b/i.test(type)) matches.push('air-cleaner');
-  if (/\bled\b/i.test(text) && /\bbulbs?\b/i.test(text)) matches.push('led-bulb');
-  const display = /\b(?:computer|gaming|desktop|portable|lcd|oled|ips|uhd|fhd|curved|[0-9]+[- ]?(?:hz|inch)|[48]k)\b|\d["″]/i;
-  if (/\bmonitors?\b/i.test(text) && !/\b(?:baby|blood|heart|health|audio|security|patient|glucose|power monitor|air quality)\b/i.test(text)
-    && (display.test(text) || /^monitors?$/i.test(type) || /^monitor$/i.test(title))) matches.push('monitor');
-  if (/\b(?:refrigerators?|fridges?)\b/i.test(text)) matches.push('refrigerator');
-  if (/\b(?:washing machines?|clothes washers?|(?:front|top)[- ]load(?:ing)? washers?|(?:portable|compact|automatic) washers?)\b/i.test(text)
-    && !/\b(?:dryer|pressure|dishwasher)\b/i.test(text)) matches.push('washer');
-  return matches.length === 1 ? matches[0] : null;
+// Normalize only explicit physical units. Unit Count may describe pieces, volume or weight.
+function convert(key: MetricKey, n: number, unit: string, label: string): number | undefined {
+  if (metrics[key].units.test(unit)) return n;
+  if (key === 'volume') {
+    if (/^(?:l|lit(?:er|re)s?)$/i.test(unit)) return n * 1000;
+    if (/^(?:fl\.?\s*oz\.?|fluid ounces?)$/i.test(unit)) return n * 29.5735295625;
+  }
+  if (key === 'grams') {
+    if (/^(?:kg|kilograms?)$/i.test(unit)) return n * 1000;
+    if (/^(?:oz\.?|ounces?)$/i.test(unit)) return n * 28.349523125;
+  }
+  if (key === 'annual' && label.startsWith('annual ') && /^(?:kwh|kilowatt[- ]?hours?)$/i.test(unit)) return n;
+  if (key === 'water' && label.endsWith('per cycle') && /^gal(?:lons?)?$/i.test(unit)) return n;
+  if (key === 'settings' && label.endsWith('place settings') && !unit) return n;
 }
 
-function measure(rows: Row[], metric: Metric): number | undefined {
+function measure(rows: Row[], key: MetricKey, category: Category): number | undefined {
   const values = new Set<number>();
   for (const [label, text] of rows) {
-    if (!metric.field.test(label)) continue;
+    if (!metrics[key].field.test(label)) continue;
+    if (key === 'pcr' && (category === 'trash-bag' ? /fib(?:er|re)/.test(label) : /plastic/.test(label))) return;
     const match = text.match(/^((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)\s*(.*)$/);
     if (!match) return;
-    const unit = match[2].trim();
-    if (!metric.units.test(unit)
-      && !(label.startsWith('annual ') && /^(?:kwh|kilowatt[- ]?hours?)$/i.test(unit))
-      && !(label.endsWith('per cycle') && /^gal(?:lons?)?$/i.test(unit))) return;
-    const value = Number(match[1].replaceAll(',',''));
-    if (value <= 0 || value > metric.max) return;
-    values.add(value);
+    const n = convert(key, Number(match[1].replaceAll(',','')), match[2].trim(), label);
+    if (n === undefined && ['unit count','battery capacity'].includes(label)) continue;
+    if (n === undefined || !validMetric(key,n)) return;
+    values.add(key === 'volume' || key === 'grams' ? Number(n.toFixed(2)) : n);
   }
-  return values.size === 1 ? [...values][0] : undefined;
+  const [value] = values;
+  return values.size === 1 && validMetric(key,value) ? value : undefined;
 }
 
 export function discover(title: string, rows: Row[], asin: string, hover = false): Discovery | null {
-  const data: Row[] = rows.map(([k,v]) => [k.toLowerCase(), v.trim()]);
+  const data: Row[] = rows.map(([k,v]) => [clean(k).toLowerCase(), clean(v)]);
   const values = (label: RegExp) => data.filter(([k,v]) => label.test(k) && v).map(([,v]) => v);
   const category = identify(clean(title), values(/^(?:item type name|paper type)$/).join(' '));
   if (!category) return null;
@@ -86,6 +83,17 @@ export function discover(title: string, rows: Row[], asin: string, hover = false
     return issue('Check a single air purifier.');
   }
   const specs: Record<string, number> = {};
+  // Only an entire material field can serve as a second source for a PCR percentage.
+  // Keep it alongside the labeled rows so disagreements suppress the estimate.
+  if (fields[category].includes('pcr')) {
+    for (const value of values(/^(?:material|material type|material composition)$/)) {
+      const match = value.match(/^(\d+(?:\.\d+)?)\s*% post[- ]consumer (?:recycled )?(paper|fiber|fibre|plastic)$/i);
+      if (match) {
+        const kind = match[2].toLowerCase() === 'plastic' ? 'plastic' : 'fiber';
+        data.push(['post-consumer ' + kind,match[1] + '%']);
+      } else if (/post[- ]consumer/i.test(value)) data.push(['post-consumer content','unknown']);
+    }
+  }
   if (category === 'copy-paper') {
     const hints = parsePaperHints(title, new Map(data));
     if (hints?.category !== 'copy-paper') return issue('Check for white US Letter copy paper.');
@@ -95,7 +103,7 @@ export function discover(title: string, rows: Row[], asin: string, hover = false
     }
   }
   for (const key of fields[category]) {
-    const n = measure(data, metrics[key]);
+    const n = measure(data, key, category);
     if (n !== undefined) specs[key] = n;
   }
   // Some pages label the replacement wattage as actual power in another row.

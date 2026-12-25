@@ -1,6 +1,7 @@
 import type { Grade, Rating } from '../../src/shared/contracts';
 import { fields, metrics, type Product } from '../../src/shared/products';
-import { estimateLedEfficacy, LED_EFFICACY_PREVIEW as profile } from '../../src/worker/domain';
+import { airEfficiency, estimateLedEfficacy, INDICATORS_V1, LED_EFFICACY_PREVIEW as profile, listingIndicator } from '../../src/worker/domain';
+import { datasets, type Receipt } from '../../src/shared/submissions';
 
 export function ledEstimate(p: Product) {
   return p.category === 'led-bulb' ? estimateLedEfficacy(p.specs.lumens, p.specs.watts) : null;
@@ -35,16 +36,50 @@ export function paperScore(rating: Rating, score: string) {
     range + 'Rule ' + rating.profileVersion + (rating.provisional ? ' · Provisional' : ''));
 }
 
+function indicatorDetails(basis: string, source: string) {
+  const details = document.createElement('details');
+  const title = document.createElement('summary');
+  title.textContent = 'How this score works';
+  const info = document.createElement('p');
+  const bands = Object.entries(INDICATORS_V1.bands).map(([grade,min]) => grade + ' ≥ ' + min).join(' · ');
+  info.textContent = 'EcoPick ' + INDICATORS_V1.version + ' · ' + basis + ' ' + bands
+    + ' · E below 20, before rounding. Single indicator only. No certification or overall environmental rating.';
+  const link = document.createElement('a');
+  link.href = source;
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  link.textContent = 'Reference for this indicator ↗';
+  details.append(title,info,link);
+  return details;
+}
+
+export function reviewedAirScore(p: Product, receipt: Receipt) {
+  const energy = receipt.energy;
+  if (p.category !== 'air-cleaner' || receipt.state !== 'verified'
+    || energy?.dataset !== datasets['air-cleaner'] || !energy.air) return null;
+  const {pm25,ief} = energy.air;
+  const result = airEfficiency(pm25,ief);
+  if (!result) return null;
+  const wrap = document.createElement('div');
+  wrap.append(scoreBlock(result.grade, String(result.score), 'EcoPick · Air cleaning efficiency',
+    'IEF ' + ief + ' cfm/W · ENERGY STAR data · ' + energy.updated),
+    indicatorDetails('PM2.5 CADR ' + pm25 + ' cfm. The reference IEF for this size is ' + result.minimum
+      + ' cfm/W. Score = 50 × IEF ÷ reference, capped at 100.', INDICATORS_V1.air.source));
+  return wrap;
+}
+
 // Keep the most useful measured value prominent when no category rule exists.
 export function listingSummary(product: Product, full = false) {
   const {category,specs} = product;
   const result = ledEstimate(product);
+  const estimate = listingIndicator(product);
   const wrap = document.createElement('div');
   const facts: string[] = [];
   const available = fields[category].filter(key => specs[key] !== undefined);
-  const main = category === 'led-bulb' ? undefined
+  const main = category === 'led-bulb' || estimate ? undefined
     : available.find(key => key === 'annual') ?? available.find(key => key === 'watts') ?? available[0];
   for (const key of available) {
+    if (estimate && 'metric' in estimate && key === estimate.metric) continue;
     const {label,unit} = metrics[key];
     const value = (specs[key] + ' ' + unit).trim();
     if (key === main) {
@@ -56,10 +91,17 @@ export function listingSummary(product: Product, full = false) {
       wrap.append(hero);
     } else facts.push(label + ' ' + value);
   }
+  if (estimate && 'grade' in estimate) {
+    wrap.append(scoreBlock(estimate.grade, String(estimate.score), estimate.name, estimate.value + ' · Unverified'));
+    if (full) wrap.append(indicatorDetails(estimate.basis,estimate.source));
+    return {wrap,facts};
+  }
   if (!result) {
     const note = document.createElement('p');
     note.className = 'unrated';
-    note.textContent = category === 'led-bulb'
+    note.textContent = estimate?.missing ? 'No estimate · ' + estimate.missing
+      : category === 'air-cleaner' ? 'Rating requires a reviewed match with PM2.5 CADR and IEF.'
+      : category === 'led-bulb'
       ? 'No estimate · Need lumens and actual watts.'
       : 'Not rated · No scoring rule for this category yet.';
     wrap.append(note);

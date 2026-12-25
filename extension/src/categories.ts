@@ -1,0 +1,109 @@
+import type { Category } from '../../src/shared/products';
+
+// Look for the product being sold, not every device in its compatibility list.
+const rules: Record<Category,RegExp> = {
+  'copy-paper': /\b(?:copy|multi[- ]?purpose|printer|printing) paper\b/,
+  'air-cleaner': /\bair (?:purifiers?|cleaners?)\b/,
+  'led-bulb': /\bled\b.*\bbulbs?\b|\bbulbs?\b.*\bled\b/,
+  monitor: /\bmonitors?\b/,
+  refrigerator: /\b(?:refrigerators?|fridges?)\b/,
+  washer: /\b(?:washing machines?|clothes washers?|(?:front|top)[- ]load(?:ing)? washers?|(?:portable|compact|automatic) washers?)\b/,
+  'toilet-paper': /\b(?:toilet (?:paper|tissue)|bath(?:room)? tissue)\b/,
+  'paper-towel': /\b(?:paper towels?|kitchen rolls?)\b/,
+  'facial-tissue': /\b(?:facial|pocket) tissues?\b/,
+  'paper-napkin': /\b(?:paper napkins?|(?:dinner|cocktail|lunch(?:eon)?|beverage) paper napkins?)\b/,
+  'trash-bag': /\b(?:(?:trash|garbage|refuse|rubbish) bags?|(?:trash )?can liners?)\b/,
+  'food-bag': /\b(?:(?:food storage|sandwich|snack|freezer|zip[- ]?top) bags?)\b/,
+  'laundry-detergent': /\b(?:laundry (?:detergents?|pods?|pac[k]?s?|strips?|sheets?|soap|powder|liquid)|detergent (?:for laundry|sheets?))\b/,
+  'dish-soap': /\b(?:dish (?:soaps?|liquids?|washing liquids?)|dishwashing (?:soaps?|liquids?)|hand dishwashing detergent)\b/,
+  'dishwasher-detergent': /\b(?:dishwasher (?:detergents?|tablets?|pods?|pac[k]?s?|tabs?|powder|gel)|automatic dishwashing detergent)\b/,
+  'surface-cleaner': /\b(?:all[- ]purpose|multi[- ](?:surface|purpose)) (?:spray )?cleaners?\b/,
+  'glass-cleaner': /\b(?:glass|window) cleaners?\b/,
+  'toilet-cleaner': /\btoilet (?:bowl )?cleaners?\b/,
+  'fabric-softener': /\bfabric (?:softeners?|conditioners?)\b/,
+  'cleaning-wipes': /\b(?:cleaning|disinfecting|multi[- ]surface) wipes?\b/,
+  shampoo: /\bshampoos?\b/,
+  conditioner: /\b(?:hair|leave[- ]in|moisturizing|hydrating|repair) conditioners?\b|^conditioner\b/,
+  'body-wash': /\b(?:body wash(?:es)?|shower gels?)\b/,
+  'hand-soap': /\bhand (?:soaps?|wash(?:es)?)\b(?! only)/,
+  toothpaste: /\btooth ?pastes?\b/,
+  toothbrush: /\btooth ?brush(?:es)?\b/,
+  'baby-wipes': /\bbaby wipes?\b/,
+  diapers: /\bdiapers?\b/,
+  showerhead: /\bshower ?heads?\b/,
+  'bath-faucet': /\b(?:bathroom(?: sink)?|lavatory|vanity(?: sink)?) faucets?\b/,
+  'water-bottle': /\b(?:water bottles?|insulated bottles?)\b/,
+  dishwasher: /\bdishwashers?\b(?![- ](?:safe|friendly|detergent|tablets?|pods?|pac[k]?s?|tabs?|powder|gel|cleaner|rinse|salt))/,
+  dehumidifier: /\bdehumidifiers?\b/,
+  'window-ac': /\bwindow(?:[- ](?:mounted|type|unit|mount))? (?:room )?(?:air conditioners?|ac(?: units?)?)\b/,
+  dryer: /\b(?:(?:clothes|laundry|electric|gas|tumble|ventless|heat pump) dryers?|dryer machine)\b/,
+  freezer: /\bfreezers?\b(?![- ](?:bags?|safe|friendly|paper|packs?))/,
+  tv: /\b(?:televisions?|(?:smart|oled|qled|uhd|led|4k|roku|fire|lcd|hdr|hd) tvs?)\b|^tvs?$/,
+  'ceiling-fan': /\bceiling fans?\b/,
+  vacuum: /\b(?:vacuum cleaners?|(?:robot(?:ic)?|stick|handheld|upright|cordless|canister) vacuums?)\b/,
+  kettle: /\b(?:electric (?:gooseneck |tea |water )?kettles?|kettles? electric)\b/,
+  'coffee-maker': /\b(?:coffee (?:makers?|machines?|brewers?)|espresso machines?)\b/,
+  'air-fryer': /\bair fryers?\b/,
+  microwave: /\bmicrowaves?\b(?![- ](?:safe|friendly|covers?|popcorn))/,
+  blender: /\bblenders?\b/,
+  mouse: /\b(?:computer|wireless|gaming|bluetooth|optical|ergonomic|wired|silent|usb|vertical|travel|trackball) (?:mice|mouse)\b|^(?:mouse|mice)$/,
+  keyboard: /\b(?:(?:wireless|mechanical|computer|bluetooth|gaming|wired|usb|ergonomic|compact) keyboards?|keyboards? for (?:mac|pc))\b|^keyboards?$/,
+  laptop: /\b(?:laptops?|chromebooks?|notebook computers?|macbook (?:air|pro))\b/,
+  tablet: /\b(?:tablets?|ipad(?: pro| air| mini)?)\b/,
+  smartphone: /\b(?:smart ?phones?|cell phones?|iphone \d{1,2})\b/,
+  headphones: /\b(?:headphones?|earbuds?|earphones?|headsets?)\b/,
+  speaker: /\b(?:portable|wireless|bluetooth|smart|computer|bookshelf|outdoor) speakers?\b|^speakers?$/,
+  'power-bank': /\b(?:power ?banks?|portable chargers?)\b/,
+  'usb-charger': /\b(?:usb(?:[- ]?[ac])? (?:fast |wall |power )?(?:chargers?|power adapters?)|wall chargers?|charging blocks?)\b/,
+  printer: /\b(?:inkjet|laser|thermal|color|monochrome|wireless|photo|multifunction|all[- ]in[- ]one) printers?\b|^printers?$/,
+  battery: /\b(?:aaa?|9v|c cell|d cell|cr20(?:25|32)) (?:alkaline |rechargeable |lithium )?batter(?:y|ies)\b/,
+};
+
+const accessories = [
+  /\b(?:laptop|tablet|camera|diaper) bags?\b|\b(?:laptop|phone|watch|battery) chargers? for\b/,
+  /\b(?:ink|case|cover|strap|stand|mount|protector|replacement|filter|keyboard skin|cooling pad|screen|cartridge|sleeve|dock|hub|cable|adapter|remote|stylus|rack|ear tips?) for\b/,
+  /\b(?:for|fits) (?:a |an )?(?:shower ?head|bathroom faucet|microwave|air fryer|refrigerator|washer|dryer|vacuum|printer|tv|monitor|faucet|coffee maker|blender)\b/,
+  /\b(?:floor|carpet|rug|car|drywall) shampoo(?:er)?\b|\b(?:tv|monitor|laptop|phone|tablet|ipad|iphone|macbook)\b.{0,26}\b(?:cases?|covers?|sleeves?|screen protectors?|wall mounts?)\b(?! included)/,
+
+  /\b(?:replacement (?:parts?|filters?|heads?|batteries|bags?)|filter replacements?|water filters?|air purifier filters?|screen protectors?|power cords?|repair kits?|hoses?|gaskets?|shelves|shelf|organizers?|sockets?|converters?|bundles?|cleaning tablets?)\b/,
+  /\b(?:covers?|mounts?|stands?|filters?|parts?|accessories|kits?|remote controls?|cases?|cables?|bags?|holders?|adapters?|skins?|sleeves?|liners?|heads?|refills?|brushes?|batteries|pads?|dispensers?|racks?|straps?|pumps?|lids?|caps?|protector|replacement|replacement parts?) (?:for|compatible)\b/,
+  /\b(?:mouse ?pads?|wrist rests?|printer (?:ink|toner|cartridges?)|(?:ink|toner) cartridges?|keycaps?|ear ?pads?|dryer sheets?|dryer balls?|diaper (?:bags?|pails?|rash)|trash bag dispensers?|soap dispensers?|faucet aerators?|flow restrictors?|shower ?head filters?|vacuum bags?|tablet pens?|pencil stylus|charging cables?|charging cases?|keyboard and mouse|mouse and keyboard|shampoo (?:and|&) conditioner|(?:dog|cat|pet) shampoo)\b/,
+  /\b(?:paper|tissues?|towels?|napkins?|tooth ?brush|tooth ?paste|wipes?|shampoo|bottles?|bags?|detergent) (?:holders?|dispensers?|racks?|stands?|covers?|cases?|boxes?|pumps?|caps?|lids?|brushes?|heads?|straps?|sleeves?|carriers?|squeezers?)\b/,
+  /\b(?:purifier|washer|washing machine|fridge|refrigerator|dishwasher|dryer|freezer|dehumidifier|fan|vacuum|monitor|television|tv|tablet|laptop|ipad|iphone|phone|computer|keyboard|mouse|headphones?|earbuds?|speaker|printer|microwave|blender|coffee maker|air fryer|shower ?head|faucet|charger|battery|bulb) (?:wall )?(?:arms?|mounts?|stands?|risers?|filters?|covers?|parts?|accessories|cleaners?|pads?|cases?|sleeves?|skins?|protectors?|holders?|remote(?: controls?)?|brackets?|screws?|racks?|adapters?|cords?|cables?|cord kits?|chargers?|docks?|hubs?|liners?|belts?|doors?|vents?|switches|blades?|baskets?|trays?|bulbs?|valves?|lights?|extension|replacement|repair)\b/,
+];
+
+export function identify(title: string, type: string): Category | null {
+  const lower = title.toLowerCase();
+  const itemType = type.trim().toLowerCase();
+  const full = (lower + ' ' + itemType).trim();
+  if (accessories.some(pattern => pattern.test(lower) || pattern.test(itemType))) return null;
+  // Keep compatible hosts out of the title match. A typed row can corroborate or contradict it.
+  const name = lower.split(/\b(?:compatible with|designed for)\b/)[0].split(/\s+for\s+(?:use with |your )?(?:(?:apple|windows|mac|pc|android|usb[- ]?c) )?(?:laptops?|macbook|ipad|iphone|tablets?|smartphones?|phones?|pcs?|desktops?|computers?|mac|windows|android|washing machines?|dishwashers?)\b/)[0];
+  const candidates = [name.trim(), itemType];
+  const matches = (Object.keys(rules) as Category[]).filter(key => {
+    if (key === 'battery' && /\b(?:batter(?:y|ies) (?:included|required|not included)|requires? (?:\d+ )?aaa?)\b/.test(lower)) return false;
+    if (key === 'tablet' && !/\b(?:android|fire|ipad|kindle|galaxy|touchscreen|gb|wi-fi|wifi|drawing tablet|tablet computer)\b|\d+\s*gb/.test(full)) return false;
+    return candidates.some(s => rules[key].test(s));
+  });
+  if (matches.length !== 1) return null;
+  const key = matches[0];
+  if (/\b(?:compatible with|designed for)\b/.test(lower) &&
+    !['mouse','keyboard','headphones','speaker','usb-charger','power-bank','printer','monitor'].includes(key)) return null;
+  if (key === 'smartphone' && /\b(?:chargers?|adapters?|for iphone|for smartphones?|accessories|cables?|wallets?)\b/.test(full)) return null;
+  if (key === 'laptop' && /\b(?:chargers?|adapters?|accessories|docking station|for macbook|for laptops?)\b/.test(full)) return null;
+  if (key === 'conditioner' && /\b(?:fabric|air|leather|wood|water|soil|pet|dog|car) conditioner/.test(full)) return null;
+  if (key === 'tablet' && /\b(?:vitamin|supplement|cleaner|dishwasher|detergent|laundry)\b/.test(full)) return null;
+  if (key === 'toilet-paper' && /\b(?:wet|wipes?|spray|foam)\b/.test(full)) return null;
+  if (key === 'paper-towel' && /\b(?:cloth|washable|reusable)\b/.test(full)) return null;
+  if (key === 'trash-bag' && /\b(?:holders?|racks?|storage boxes?)\b/.test(full)) return null;
+  if (key === 'mouse' && /\b(?:traps?|repellent|poison|rodent)\b/.test(full)) return null;
+  if (key === 'monitor' && (/\b(?:baby|blood|heart|health|audio|security|patient|glucose|power monitor|air quality)\b/.test(full)
+    || !(/\b(?:computer|gaming|desktop|portable|lcd|oled|ips|uhd|fhd|curved|[0-9]+[- ]?(?:hz|inch)|[48]k)\b|\d["″]/.test(full)
+      || candidates.some(s => /^monitors?$/.test(s))))) return null;
+  if (key === 'washer' && /\b(?:dryer|pressure|dishwasher|detergent)\b/.test(full)) return null;
+  if (key === 'air-cleaner' && /\b(?:filters?|accessories|parts?)\b/i.test(type)) return null;
+  if (key === 'dryer' && /\b(?:hair|nail|shoe|hand|pet) dryer/.test(full)) return null;
+  if (key === 'bath-faucet' && /\b(?:kitchen|tub|shower|commercial|public|metering|sensor)\b/.test(full)) return null;
+  if (key === 'showerhead' && /\b(?:dual|combo|multiple|two heads?|shower system)\b/.test(full)) return null;
+  return key;
+}

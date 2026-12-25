@@ -351,3 +351,40 @@ test('ENERGY STAR lookup requires a fresh complete and unique US identity across
   database.sqlite.exec('UPDATE energy_bucket SET fetched=0');
   assert.equal((await receipt()).energy,null);
 });
+
+test('every category passes the Worker allowlist, without admitting scores or cross-category fields', async () => {
+  const {fetch} = environment(reviewEnv);
+  const samples = JSON.parse(readFileSync(fileURLToPath(import.meta.resolve('./category-cases.json')),'utf8'));
+  for (const [index,[category,,,,key,value]] of samples.entries()) {
+    const specs = category === 'copy-paper' ? {sheetCount:500,brightness:92,weightLb:20} : {[key]:value};
+    const item = {...observation,asin:'ZZCASE'+String(index).padStart(4,'0'),category,specs};
+    assert.equal((await fetch(post('submissions',item))).status,200,category);
+    assert.equal((await fetch(post('submissions',{...item,specs:{...specs,score:99}}))).status,400);
+  }
+  for (const [category,specs] of [['shampoo',{pcr:50}],['trash-bag',{pcr:101}],['paper-towel',{pcr:-1}],
+    ['toothpaste',{flow:1.2}],['dishwasher',{settings:1.5}],['showerhead',{flow:0}],['air-cleaner',{ief:8.4}]]) {
+    assert.equal((await fetch(post('submissions',{...observation,category,specs}))).status,400);
+  }
+  assert.equal((await fetch(post('submissions',{...observation,category:'trash-bag',specs:{pcr:0}}))).status,200);
+});
+
+test('reviewed purifier efficiency inputs come only from a unique current official record',async()=>{
+  const {env,fetch,database} = environment(reviewEnv);
+  const row = {pd_id:'4079328',brand_name:observation.brand,model_number:observation.model,upc:observation.barcode,
+    markets:'United States',smoke_free_clean_air_delivery:'283',pm25_cadr:'280',integrated_energy_factor_cfm_w:'8.4'};
+  const source:typeof globalThis.fetch = async url => Response.json(String(url).includes('/api/views/')
+    ? {id:'gaa3-swy6',rowsUpdatedAt:1700000000} : String(url).includes('count(*)') ? [{total:'1'}] : [row]);
+  const lookup = async () => (await (await fetch(post('matches',{asin:observation.asin}))).json() as any).match;
+  await syncEnergy(env.DB,'air-cleaner',source);
+  await fetch(post('submissions',observation));
+  assert.equal(await lookup(),null);
+  const decision = {asin:observation.asin,status:'verified',revision:1,note:'Checked identity'};
+  assert.ok((await fetch(post('admin/submissions',decision,reviewer))).ok);
+  assert.deepEqual((await lookup()).energy.air,{pm25:280,ief:8.4});
+  database.sqlite.exec('UPDATE energy_bucket SET fetched=0');
+  assert.equal((await lookup()).energy,null);
+  for (const bad of ['', '8.4 cfm/W', 'N/A', '-3']) {
+    const index = buildIndex([{...row,integrated_energy_factor_cfm_w:bad}],'air-cleaner');
+    assert.equal(index['00689122023021'].air,undefined);
+  }
+});

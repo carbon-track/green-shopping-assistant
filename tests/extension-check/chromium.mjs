@@ -64,6 +64,10 @@ async function run() {
     }
     if ((discovery || cloud) && url.startsWith('chrome-extension://')) return route.continue();
     if (discovery && url === 'https://ecopick.carbontrackapp.com/api/v1/matches') {
+      if (req.postDataJSON().asin === 'ZZAIR00001') return route.fulfill({json:{match:{
+        asin:'ZZAIR00001',category:'air-cleaner',brand:'Example',model:'M-ZZAIR00001',barcode:'689122023021',
+        energy:{id:'12345',dataset:'gaa3-swy6',updated:'2026-12-25',metrics:['193 kWh/year'],air:{pm25:283,ief:8.4}},
+      }}});
       return route.fulfill({json:{match:null}});
     }
     if (discovery && req.serviceWorker()) {

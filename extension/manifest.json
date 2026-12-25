@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "EcoPick",
-  "version": "0.1.4",
-  "description": "Check paper, air purifiers, LED bulbs, monitors, refrigerators and washers on Amazon.com. Submit products for review.",
+  "version": "0.2.0",
+  "description": "Check household goods, personal care, electronics and appliances on Amazon.com. See environmental indicators and evidence.",
   "minimum_chrome_version": "120",
   "homepage_url": "https://ecopick.carbontrackapp.com/",
   "icons": {

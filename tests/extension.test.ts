@@ -1,4 +1,7 @@
-import { ledEstimate } from '../extension/src/score';
+import { readFileSync } from 'node:fs';
+import { categories, metrics } from '../src/shared/products';
+import { listingIndicator, airEfficiency } from '../src/worker/domain';
+import { ledEstimate, reviewedAirScore } from '../extension/src/score';
 import { describeProduct, discover, type Product, type Row } from '../extension/src/discovery';
 import { canSave, reconcile, validProduct } from '../extension/src/records';
 
@@ -131,7 +134,7 @@ function listing(title: string, rows: Row[] = []): Product {
   return found.product;
 }
 
-test('all six categories retain only typed listing facts, with units and no grade', () => {
+test('the original six categories retain only typed listing facts, with units and no grade', () => {
   const lamp = listing('Dimmable A19 LED Light Bulbs, 60W equivalent', [
     ['Wattage','8 Watts'], ['Brightness','800 Lumens'], ['Average Life','15,000 Hours'],
     ['Account','Not product data'], ['Price','$9.99'],
@@ -219,4 +222,116 @@ test('LED preview uses actual power, scores separately and grades before roundin
   assert.equal(ledEstimate(lamp('9 W','0')),null);
   assert.equal(ledEstimate(listing('LED bulb',[['Wattage','9 W'],['Brightness','800 lm'],['Brightness','1100 lm']])),null);
   assert.equal(ledEstimate({...lamp('9 W','800'),category:'monitor'}),null);
+});
+
+test('every documented category is recognized, measurable, saveable and covered by the submission schema', () => {
+  const samples = JSON.parse(readFileSync(new URL('category-cases.json',import.meta.url),'utf8'));
+  const api = JSON.parse(readFileSync(new URL('../openapi.json',import.meta.url),'utf8')).components.schemas;
+  const ids = Object.keys(categories);
+  const doc = readFileSync(new URL('../docs/supported-categories.md',import.meta.url),'utf8');
+  const documented = [...doc.matchAll(/^\| [^|]+ \| `([a-z-]+)` \|/gm)].map(m => m[1]);
+  assert.deepEqual(documented.sort(),[...ids].sort());
+  assert.ok(doc.includes('**' + ids.length + ' 类**'));
+  assert.deepEqual(samples.map(([key]:string[]) => key),ids);
+  assert.deepEqual(api.Identity.properties.category.enum,ids);
+  assert.deepEqual(api.Observation.properties.specs.propertyNames.enum,['weightLb','brightness','sheetCount',...Object.keys(metrics)]);
+  for (const [id,title,label,value,key,n] of samples) {
+    const found = discover(title,[['asin',baseAsin],['brand','Example'],['model','123'],[label,value],['Account','Private']],baseAsin);
+    assert.ok(found && 'product' in found,title);
+    assert.equal(found.category,id,title);
+    assert.equal(found.product.specs[key],n,title);
+    assert.ok(validProduct(found.product),title);
+    assert.doesNotMatch(JSON.stringify(found.product),/Private|grade|score/);
+    assert.ok(describeProduct(found.product).length,title);
+    assert.ok('issue' in discover(title,deviceRows,secondAsin)!,title);
+  }
+});
+
+test('daily goods and electronics reject parts, misleading units, mixed products and ambiguous details', () => {
+  for (const title of ['USB cable for iPhone 15','Bathroom faucet aerator','Shower head hose','Showerhead combo',
+    'Replacement filter for dehumidifier','Trash bag dispenser','Computer mouse pad','Gaming keyboard and mouse',
+    'Case for laptop','iPhone 15 Pro Max case','MacBook Air 13 inch sleeve','Tablet stand','Laptop charger for Dell',
+    'Headphone ear pads','Toothbrush replacement heads','Shampoo and conditioner','Baby wipes dispenser',
+    'Toilet paper holder','Paper towel rack','Dishwasher cleaner tablets','Water bottle lid','Air fryer liners',
+    'Screen protector for iPad','Samsung TV wall mount','Printer ink cartridge','Dog shampoo','Mouse trap','AA battery charger']) {
+    assert.equal(discover(title,deviceRows,baseAsin),null,title);
+  }
+  assert.equal(listing('Logitech POP ICON', [['Item Type Name','Computer Mouse']]).category,'mouse');
+  assert.equal(listing('Dishwasher detergent pods').category,'dishwasher-detergent');
+  assert.equal(listing('Wireless mouse for Laptop').category,'mouse');
+  assert.equal(listing('Kitchen trash bags',[['Capacity','13 gallons']]).specs.gallons,13);
+  assert.equal(listing('Dehumidifier',[['Capacity','30 Pints per Day']]).specs.pints,30);
+  assert.equal(listing('Dehumidifier',[['Capacity','30 Pints']]).specs.pints,undefined);
+  assert.equal(listing('Window AC',[['CEER','12.5']]).specs.ceer,12.5);
+  assert.equal(listing('Shampoo',[['Net weight','12 fl oz']]).specs.grams,undefined);
+  assert.equal(listing('Power bank',[['Battery capacity','1,000 mAh max']]).specs.mah,undefined);
+  assert.equal(listing('Trash bags',[['Post-consumer recycled fiber','85%']]).specs.pcr,undefined);
+  assert.equal(listing('Paper towels',[['Post-consumer recycled plastic','85%']]).specs.pcr,undefined);
+  assert.equal(listing('Shampoo',[['Unit Count','12.5 Count']]).specs.count,undefined);
+  assert.equal(listing('Shampoo',[['Volume','16 ounces']]).specs.volume,undefined);
+});
+
+test('post-consumer scoring excludes packaging, vague claims and unresolved conflicts', () => {
+  const paper = (rows:Row[]) => listing('100% recycled toilet paper',rows);
+  for (const rows of [[],[['Recycled Content','80%']], [['Packaging post-consumer content','90%']],
+    [['Post-consumer content','up to 80%']], [['Post-consumer content','101%']],
+    [['Post-consumer content','80%'],['Post-consumer recycled fiber','60%']]] as Row[][]) {
+    assert.ok(listingIndicator(paper(rows))?.missing);
+  }
+  for (const [n,g] of [[0,'E'],[19.9,'E'],[20,'D'],[40,'C'],[60,'B'],[80,'A'],[100,'A']] as const) {
+    const product = paper([['Post-consumer recycled content',n+'%']]);
+    const result = listingIndicator(product);
+    assert.ok(result && 'grade' in result);
+    assert.equal(result.grade,g);
+    assert.equal(result.score,Math.round(n));
+    assert.ok(describeProduct(product).includes('Post-consumer content '+n+' %'));
+    assert.equal(listingIndicator({...product,category:'shampoo'}),null);
+  }
+});
+
+test('fixture scoring uses distinct baseline flows and never guesses from conflicting or absent units', () => {
+  for (const [name,flow,score,grade] of [['Showerhead',2.5,0,'E'],['Showerhead',2,40,'C'],
+    ['Showerhead',1.5,80,'A'],['Bathroom sink faucet',1.5,64,'B'],['Bathroom sink faucet',1,100,'A']] as const) {
+    const result = listingIndicator(listing(name,[['Flow Rate',flow+' gpm']]));
+    assert.ok(result && 'grade' in result);
+    assert.equal(result.score,score);
+    assert.equal(result.grade,grade);
+  }
+  for (const rows of [[],[['Flow Rate','1.5']], [['Flow Rate','0.02 gpm']], [['Flow Rate','1.5–2 gpm']],
+    [['Flow Rate','1.5 gpm'],['Max Flow Rate','2 gpm']]] as Row[][]) {
+    assert.ok(listingIndicator(listing('Showerhead',rows))?.missing);
+  }
+});
+
+test('air efficiency respects the PM2.5 bins and requires a reviewed source in the side panel', () => {
+  for (const [cad,minimum] of [[30,4.4],[99.9,4.4],[100,5.4],[149.9,5.4],[150,5.6],[600,5.6]]) {
+    assert.deepEqual(airEfficiency(cad,minimum),{minimum,grade:'C',score:50});
+    assert.equal(airEfficiency(cad,minimum-0.01),null);
+    assert.equal(airEfficiency(cad,minimum*2)?.score,100);
+  }
+  assert.equal(airEfficiency(29,10),null);
+  assert.equal(airEfficiency(601,10),null);
+  assert.equal(airEfficiency(200,NaN),null);
+  assert.equal(airEfficiency(283,8.4)?.grade,'B');
+  const energy = {id:'1',dataset:'gaa3-swy6',updated:'2026-12-25',metrics:[],air:{pm25:283,ief:8.4}};
+  const air = listing('Room air purifier');
+  for (const state of ['pending','conflict','rejected'] as const) {
+    assert.equal(reviewedAirScore(air,{state,energy}),null);
+  }
+  assert.equal(reviewedAirScore(air,{state:'verified',energy:{...energy,dataset:'other'}}),null);
+  assert.equal(reviewedAirScore(air,{state:'verified',energy:null}),null);
+  assert.equal(reviewedAirScore(listing('Monitor'),{state:'verified',energy}),null);
+});
+
+test('material composition requires the complete product claim and corroborates explicit PCR rows', () => {
+  const material: Row = ['Material','75% Post‑Consumer Recycled Paper'];
+  assert.equal(listing('Paper towels',[material]).specs.pcr,75);
+  assert.equal(listing('Trash bags',[['Material Type','25% post-consumer recycled plastic']]).specs.pcr,25);
+  assert.equal(listing('Trash bags',[material]).specs.pcr,undefined);
+  assert.equal(listing('Paper towels',[material,['Post-consumer content','60%']]).specs.pcr,undefined);
+  for (const value of ['100% recycled paper','up to 90% post-consumer fiber','75% post-consumer fiber packaging']) {
+    assert.equal(listing('Facial tissues',[['Material',value]]).specs.pcr,undefined);
+  }
+  assert.equal(listing('Bluetooth mouse compatible with laptops and tablets').category,'mouse');
+  assert.equal(discover('Protective case compatible with iPad',deviceRows,baseAsin),null);
 });

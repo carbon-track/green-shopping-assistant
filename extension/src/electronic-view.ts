@@ -63,14 +63,14 @@ export function electronicSummary(product:Product,view:ElectronicView,full:boole
   const {reference,indicators} = view;
   const primary = indicators[0];
   if (primary) box.append(...result(primary,product,full,view.referenceIndicator && reference ? reference.scope+' match · Unverified' : 'Unverified'));
-  for (const ref of [reference,full ? view.supporting : undefined]) {
+  for (const ref of [reference,full ? view.supporting : undefined,full ? view.teardown : undefined]) {
     if (!ref) continue;
     const source = document.createElement('div');
     source.className = 'device-source';
     const info = document.createElement('p');
     info.textContent = ref.detail;
     const date = document.createElement('small');
-    date.textContent = 'Checked '+rule.checked;
+    date.textContent = 'Checked '+(ref.checked??rule.checked);
     if (ref.repairScore!==undefined) {
       if (full) source.append(repairScale(ref.repairScore));
       else {

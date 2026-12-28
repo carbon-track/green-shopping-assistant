@@ -31,6 +31,8 @@ When the selected ASIN matches the details, the extension can display the listin
 
 Across 20 electronics categories, the extension can estimate individual battery upkeep, cycle life, standby power or no-load power when the listing or a matching reference provides enough information. The side panel separates those estimates from manufacturer disclosures and third-party repair scores. See the [local checks and limitations](docs/acceptance/2026-12-25-electronics.md).
 
+In 0.4.0, the electronics radar shows the evidence available for carbon, repair, lifespan, materials and energy. Select a factor to see its source or what is missing. Coverage is the sum of the supported factor weights. Only complete profiles show a weighted estimate. See the [profile checks](docs/acceptance/2026-12-28-device-profile.md) for supported configurations and limits.
+
 See the [92 supported categories](docs/supported-categories.md) for individual fields, rating scope and limitations. These include household paper goods, cleaning products, personal care, plumbing fixtures, kitchen appliances, electronics, textiles, water equipment and pet supplies.
 
 **Pending verification** marks a possible EPA record for the selected variant. From extension 0.3.1, an on-device index checks WaterSense by category, brand and model and Safer Choice by category and barcode. A listing does not have to mention the program. The preview and panel show the record, date and EPA link. Check the exact variant, formula and pack. A match alone cannot verify an ASIN or change the score. This lookup works without saving, submitting or contacting EPA. The panel's existing ASIN lookup for reviewed sources remains separate.

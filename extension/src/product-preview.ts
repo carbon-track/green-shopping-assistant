@@ -96,7 +96,7 @@ export function listingPreview(raw:string, product?:Product, photo?:Pick<Preview
     && /^(?:apple )?airpods pro 3\b/i.test(title)
     && !/\b(?:refurbished|renewed|replacement|bundle|used|pre-owned|multipack|pack of|pro [124]|max)\b/i.test(title);
   const electronic = product && electronics(product,title,rows,report);
-  return report ? {title:'Apple AirPods Pro 3',...photo,report:'airpods-pro-3',electronic} : {title:title.slice(0,220),...photo,electronic};
+  return electronic?.airPodsReport ? {title:'Apple AirPods Pro 3',...photo,report:'airpods-pro-3',electronic} : {title:title.slice(0,220),...photo,electronic};
 }
 
 export function productHeader(preview:Preview,asin:string,p?:Product) {

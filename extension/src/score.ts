@@ -1,3 +1,5 @@
+import { deviceProfile } from '../../src/shared/device-profile';
+import { profileView, points } from './profile-view';
 import { scoreBlock, scoreDetails } from './score-block';
 import { electronicSummary, electronicsCss } from './electronic-view';
 import { appleReport, type Preview } from './product-preview';
@@ -55,8 +57,25 @@ export function listingSummary(product: Product, full = false,preview?:Preview) 
       const {label,unit} = metrics[key];
       facts.push(label+' '+specs[key]+' '+unit);
     }
-    wrap.append(electronicSummary(product,view,full));
-    return {wrap,facts,hasResult:!view.conflict && !!(view.indicators.length || view.reference || preview.report)};
+    const profile = deviceProfile(category,view);
+    const overall = profile?.overall;
+    if (overall) {
+      const {grade:low,upperGrade:high} = overall;
+      const note = low===high ? 'Grade '+low : 'Lower bound · Grades '+low+'–'+high;
+      wrap.append(scoreBlock(low,points(overall),'Five-factor estimate',note,low!==high));
+    }
+    const hasResult = !view.conflict && !!(view.indicators.length || view.reference || preview.report);
+    const showProfile = full && hasResult && profile;
+    if (showProfile && profile.count>=2) wrap.append(profileView(profile));
+    if (overall && full) {
+      const more = document.createElement('details');
+      const title = document.createElement('summary');
+      title.textContent = 'Device data & sources';
+      more.append(title,electronicSummary(product,view,true));
+      wrap.append(more);
+    } else if (!overall) wrap.append(electronicSummary(product,view,full));
+    if (showProfile && profile.count<2) wrap.append(profileView(profile));
+    return {wrap,facts,hasResult,coverage:hasResult ? profile?.coverage : undefined};
   }
   const fibers = available.filter(k=>k==='cotton' || k==='polyester').sort((a,b)=>specs[b]-specs[a]);
   if (fibers.length) {
@@ -118,6 +137,8 @@ export function ratingError(busy?: boolean, disabled?: boolean) {
 }
 
 export const scoreCss = electronicsCss + `
+.device-profile + .electronics {margin-top:9px}
+
 .score { --tone:#12623e; display:flex; align-items:center; gap:14px; border-radius:14px;
   color:#143d2d; padding:14px; background:#eef6ed; }
 .score[data-grade="B"] { --tone:#467332 }

@@ -287,6 +287,9 @@ export async function checkDiscovery({context, page, session, worker, expectLabe
   if (process.env.ECOPICK_CAPTURE) await side.screenshot({path:process.env.ECOPICK_CAPTURE + '-side.png',fullPage:true,animations:'disabled'});
   await visit('ZZPODS0001',airpods);
   const photo = side.locator('#item img');
+  const coverage = side.locator('.coverage-head b');
+  const phone16 = rows('ZZPHONE016','Apple iPhone 16','Storage Capacity','128 GB')
+    .replace('Example','Apple').replace('M-ZZPHONE016','A3081');
   await side.getByText('Apple AirPods Pro 3',{exact:true}).waitFor({timeout:4000});
   await side.waitForFunction(()=>document.querySelector('#item img')?.naturalWidth===128,null,{timeout:4000});
   assert.equal(await photo.getAttribute('src'),productImage);
@@ -296,6 +299,15 @@ export async function checkDiscovery({context, page, session, worker, expectLabe
   assert.equal(await side.locator('.score').count(),0);
   assert.equal(await side.locator('.repair-scale figcaption b').innerText(),'0/10');
   assert.equal(await side.locator('.repair-scale div i').count(),10);
+  assert.equal(await coverage.innerText(),'65%');
+  assert.equal(await side.locator('.radar circle').count(),3);
+  assert.equal(await side.locator('.radar .confirmed-range').count(),0);
+  await side.locator('.axis-button[data-factor=repair]').click();
+  assert.match(await side.locator('.factor-info').innerText(),/0.10/);
+  await side.locator('.axis-button[data-factor=life]').focus();
+  await side.keyboard.press('Enter');
+  assert.match(await side.locator('.factor-info').innerText(),/Missing evidence/);
+  await side.locator('.axis-button[data-factor=carbon]').click();
   assert.match(await side.locator('.manufacturer-report a').getAttribute('href'),/^https:\/\/www\.apple\.com\/environment\//);
   await side.getByText('No reviewed identity yet.').waitFor({timeout:4000});
   if (process.env.ECOPICK_CAPTURE) await side.screenshot({path:process.env.ECOPICK_CAPTURE+'-pods-side.png',fullPage:true,animations:'disabled'});
@@ -308,7 +320,7 @@ export async function checkDiscovery({context, page, session, worker, expectLabe
   await side.setViewportSize({width:280,height:640});
   assert.ok(await side.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await side.setViewportSize({width:340,height:760});
-  await side.getByRole('button',{name:'Materials'}).click();
+  await side.getByRole('button',{name:'Materials',exact:true}).click();
   assert.equal(await side.locator('.manufacturer-report strong:visible').innerText(),'40%');
   await appearance.selectOption('balanced');
   await side.locator('#settings').evaluate(el=>el.open=false);
@@ -387,6 +399,7 @@ export async function checkDiscovery({context, page, session, worker, expectLabe
   assert.deepEqual(await bars.locator('b').allTextContents(),['100','75','50','10']);
   assert.match(await bars.locator('[aria-current]').innerText(),/No charging/);
   assert.deepEqual(await bars.locator('i').evaluateAll(els=>els.map(el=>el.style.width)),['100%','75%','50%','10%']);
+  assert.equal(await coverage.innerText(),'0%');
   await captureSide('upkeep');
   await side.setViewportSize({width:280,height:760});
   assert.ok(await bars.evaluate(el=>el.scrollWidth<=el.clientWidth));
@@ -395,6 +408,7 @@ export async function checkDiscovery({context, page, session, worker, expectLabe
   await captureSide('wired-side');
   await page.locator('#productTitle').evaluate(el=>el.textContent='Apple EarPods Headphones with USB-C Plug');
   await side.getByText(/Check this variant/).waitFor({timeout:4000});
+  assert.equal(await coverage.count(),0);
   assert.equal(await side.locator('.score,.device-source,.device-chart').count(),0);
   await page.locator('#model').evaluate(el=>el.textContent='MYQY3AM/A');
   await side.getByText(/USB-C wired/).waitFor({timeout:4000});
@@ -412,10 +426,39 @@ export async function checkDiscovery({context, page, session, worker, expectLabe
   await visit('ZZPHONE002',rows('ZZPHONE002','Apple iPhone 17','Storage Capacity','256 GB')
     .replace('Example','Apple').replace('M-ZZPHONE002','A3258'));
   await side.getByText(/55 kg CO₂e/).waitFor({timeout:4000});
+  assert.equal(await coverage.innerText(),'75%');
   await captureSide('iphone');
   await page.locator('tr:nth-child(4) td').evaluate(node=>node.textContent='512 GB');
   await side.getByText(/55 kg CO₂e/).waitFor({state:'detached',timeout:4000});
   assert.equal(await side.locator('.device-source').count(),1);
+  assert.equal(await coverage.innerText(),'20%');
+  await visit('ZZPHONE016',phone16);
+  await side.getByText('Five-factor estimate').waitFor({timeout:4000});
+  assert.equal(await coverage.innerText(),'100%');
+  assert.match(await side.locator('.score').first().innerText(),/63–80/);
+  assert.equal(await side.locator('.confirmed-range,.possible').count(),2);
+  await side.locator('.axis-button[data-factor=energy]').click();
+  assert.match(await side.locator('.factor-info').innerText(),/at least 60%/);
+  await appearance.selectOption('pico',{force:true});
+  await captureSide('complete');
+  if (process.env.ECOPICK_CAPTURE) await side.locator('#analysis').screenshot({
+    path:process.env.ECOPICK_CAPTURE+'-radar.png',animations:'disabled',
+  });
+  await side.locator('.profile-method summary').click();
+  assert.match(await side.locator('.profile-method').innerText(),/Carbon 25%.*Energy 15%/);
+  await side.locator('.profile-method summary').click();
+  await side.getByText('Device data & sources').click();
+  assert.match(await side.locator('.repair-scale').innerText(),/7.10/);
+  await side.getByText('Device data & sources').click();
+  await side.setViewportSize({width:280,height:690});
+  assert.ok(await side.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await captureSide('complete-narrow');
+  await side.setViewportSize({width:340,height:760});
+  await appearance.selectOption('balanced',{force:true});
+  await page.locator('tr:nth-child(4) td').evaluate(node=>node.textContent='64 GB');
+  await side.getByText('Five-factor estimate').waitFor({state:'detached',timeout:4000});
+  assert.equal(await coverage.innerText(),'20%');
+  assert.equal(await side.locator('.confirmed-range,.possible').count(),0);
   await visit('ZZPOWER001',rows('ZZPOWER001','4K Smart TV','Standby Power','500 mW'));
   await side.getByText(/2.92 kWh\/year/).waitFor({timeout:4000});
   await appearance.selectOption('pico',{force:true});
@@ -614,6 +657,15 @@ export async function checkDiscovery({context, page, session, worker, expectLabe
   assert.match(await text(),/Powerbeats Pro 2/);
   assert.doesNotMatch(await text(),/category is not supported/);
   await capturePopup('beats-popup');
+  await visit('ZZPHONE016',phone16);
+  await expectLabel(/EcoPick · Smartphone/);
+  await expectNotice(true);
+  await press(/^EcoPick/);
+  await delay(420);
+  assert.match(await text(),/63–80/);
+  assert.match(await text(),/100% coverage/);
+  await capturePopup('total');
+  assert.doesNotMatch(JSON.stringify(await queue.evaluate(()=>chrome.storage.local.get(null))),/ZZPHONE016|A3081|footprintKg|chargingReductionMin/);
   const beforePods = calls.length;
   await visit('B0D9ML2N4G',wired);
   await expectLabel(/EcoPick · Headphones/);
@@ -636,6 +688,7 @@ export async function checkDiscovery({context, page, session, worker, expectLabe
   }
   assert.equal(calls.length,beforePods);
   assert.doesNotMatch(JSON.stringify(await queue.evaluate(()=>chrome.storage.local.get(null))),/ZZPODS|TEST-Earbuds|AirPods Pro 3/);
+  assert.match(reportText,/65% coverage/);
   await capturePopup('pods');
   async function chooseStyle(key) {
     await press(/^Settings$/);

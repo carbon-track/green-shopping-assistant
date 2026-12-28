@@ -100,7 +100,8 @@ export function mountPanel(actions: PanelActions): Panel {
   gear.setAttribute('aria-label','Settings');
   gear.setAttribute('aria-expanded','false');
   gear.setAttribute('aria-controls','ecopick-settings');
-  header.append(element('span','mark'),heading,gear,close);
+  const coverage = element('span','profile-glance');
+  header.append(element('span','mark'),heading,coverage,gear,close);
   const content = element('div','content');
   const identity = element('div','listing');
   const listing = element('div','listing');
@@ -198,6 +199,7 @@ export function mountPanel(actions: PanelActions): Panel {
       floating.refresh(asin);
       selected = 'product' in found && !preview?.electronic?.conflict ? asin : '';
       hasEvidence = false;
+      coverage.textContent = '';
       update(false);
       pico.show('issue' in found ? 'search' : 'wave');
       listing.replaceChildren();
@@ -219,7 +221,11 @@ export function mountPanel(actions: PanelActions): Panel {
       const p = found.product;
       const fallback = [p.brand, p.model].filter(Boolean).join(' ');
       const summary = lookup ? null : listingSummary(p,false,preview);
-      if (summary) update(summary.hasResult,summary.wrap);
+      if (summary) {
+        if (summary.coverage!==undefined) coverage.textContent = summary.coverage
+          ? summary.coverage+'% coverage' : 'Single indicator';
+        update(summary.hasResult,summary.wrap);
+      }
       if (!preview) listing.append(element('h3','product-name',fallback || category));
       const facts = summary?.facts ?? describeProduct(p);
       if (facts.length) listing.append(element('p','facts',facts.join(' · ')));

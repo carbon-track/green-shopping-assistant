@@ -228,3 +228,9 @@
 - 在 `extension/src/product-preview.ts`、`content.ts` 和 `side.ts` 支持选中图库、延迟加载和同图缩略图回退。小窗与侧栏同步更新，切换 ASIN 时排除上一款的同图缩放版本。扩展升至 0.3.10。
 - 在 `extension/src/categories.ts` 区分心率监测、显示器和独立耳钩，补充 Powerbeats Pro 2 用例及商品图规格。评分规则和扩展权限不变。
 - 通过 `pnpm typecheck`、`pnpm test`（74 项）、`pnpm build`（独立网站输出目录）、预览扩展构建、ZIP 校验及[隔离 Chrome 92 类回归](docs/acceptance/2026-12-28-product-images.md)。Amazon 公开请求返回 503，用户随后确认商品图已显示。未发布。
+
+## 2026-12-28 · 功能 · 电子产品五维评分、证据覆盖率与雷达图
+
+- 扩展 0.4.0 在 `src/worker/domain.ts` 新增五维规则 1.0.0，通过 `src/shared/device-profile.ts` 汇总可用证据和区间。扩充美版 iPhone 16 系列配置匹配，保留原单项，更新[算法记录](algorithm_log.md)和产品规格。
+- 小窗标明覆盖率或单项状态。侧栏 `extension/src/profile-view.ts` 支持用鼠标和键盘选择维度查看权重、依据、来源和缺项。五项齐备才汇总，切换规格时撤下不适用的结果。
+- 通过 `pnpm typecheck`、`pnpm test`（78 项）、独立目录 `pnpm build`、预览扩展构建和 ZIP 校验。见 [33 个配置与隔离 Chrome 回放](docs/acceptance/2026-12-28-device-profile.md)。Worker 共享逻辑仅做本地测试，未改 D1，未在真实 Amazon 验证，未部署或发布。

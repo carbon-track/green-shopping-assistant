@@ -1,5 +1,5 @@
 import type { Category, Product } from './products';
-import { ELECTRONICS_V1 as rule, electronicIndicator, type ElectronicInput } from '../worker/domain';
+import { MANUFACTURER_REPORTS_V1, ELECTRONICS_V1 as rule, electronicIndicator, type ElectronicInput } from '../worker/domain';
 
 // Ephemeral display data. Do not add these inferences to Product, exports or submissions.
 export const electronicTips = {
@@ -28,13 +28,23 @@ export const electronicTips = {
 type ElectronicsCategory = keyof typeof electronicTips;
 type Access = keyof typeof rule.access;
 type Row = [string,string];
-export type Reference = {name:string;url:string;detail:string;scope:'Model'|'Family';repairScore?:number};
+export type Reference = {
+  name:string; url:string; detail:string; scope:'Model'|'Family';
+  repairScore?:number;
+  checked?:string;
+  supportYears?:number;
+  footprintKg?:number;
+  recycled?:{percent:number;lowerBound:boolean};
+  chargingReductionMin?:number;
+};
 export type ElectronicView = {
   tip:string;
   missing?:string;
   reference?:Reference;
   referenceIndicator?:boolean;
   supporting?:Reference;
+  teardown?:Reference;
+  airPodsReport?:Reference;
   indicators:ElectronicInput[];
   facts:string[];
   conflict?:boolean;
@@ -55,14 +65,19 @@ const repair = 'https://www.ifixit.com/';
 function teardown(name:string,path:string,score:number):Reference {
   return {...source('iFixit · '+name,repair+path,'Repairability · '+score+'/10 in iFixit’s teardown.'),repairScore:score};
 }
-const phoneReports = {
-  A3081:{name:'16',capacity:128,carbon:56},
-  A3082:{name:'16 Plus',capacity:128,carbon:60},
-  A3258:{name:'17',capacity:256,carbon:55},
-} as const;
+// US launch configurations. The report tables give distinct footprints by capacity.
+const base16 = {pdf:'iPhone_16_and_iPhone_16_Plus_PER_Sept2024',recycled:30,energy:60};
+const pro16 = {pdf:'iPhone_16_Pro_and_iPhone_16_Pro_Max_PER_Sept2024',recycled:25,energy:54};
+const phoneReports:Record<string,{name:string;pdf:string;recycled:number;energy:number;kg:Record<number,number>}> = {
+  A3081:{...base16,name:'16',kg:{128:56,256:61,512:74}},
+  A3082:{...base16,name:'16 Plus',kg:{128:60,256:64,512:77}},
+  A3083:{...pro16,name:'16 Pro',kg:{128:66,256:72,512:84,1024:95}},
+  A3084:{...pro16,name:'16 Pro Max',kg:{256:74,512:86,1024:97}},
+  A3258:{name:'17',pdf:'iPhone_17_PER_Sept2025',recycled:30,energy:55,kg:{256:55}},
+};
 const excluded = /\b(?:refurbished|renewed|used|remanufactured|open[- ]box|pre[- ]owned|bundles?|multipack|replacement|compatible with|replica|aftermarket|pack of \d+|\d+[- ]pack)\b/i;
 
-type Lookup = {reference?:Reference;supporting?:Reference;input?:ElectronicInput; conflict?:boolean};
+type Lookup = Pick<ElectronicView,'airPodsReport'|'reference'|'supporting'|'teardown'|'conflict'> & {input?:ElectronicInput};
 function modelReference(p:Product, title:string, report:boolean, data:Row[]):Lookup {
   const brand = p.brand.toLowerCase();
   const model = p.model.toUpperCase();
@@ -95,7 +110,12 @@ function modelReference(p:Product, title:string, report:boolean, data:Row[]):Loo
           'Basic audio works with the supplied cable and power off. Noise cancellation and Bluetooth need power.')};
     }
     if (brand==='apple' && report && model==='MFHP4LL/A') {
-      return {reference:teardown('AirPods Pro 3','News/113507/airpods-pro-3-teardown-still-a-tragedy',0)};
+      const pods = MANUFACTURER_REPORTS_V1.airpods;
+      return {
+        reference:teardown('AirPods Pro 3','News/113507/airpods-pro-3-teardown-still-a-tragedy',0),
+        airPodsReport:{...source('Apple · AirPods Pro 3',pods.url,'US launch model'),
+          footprintKg:pods.carbon,recycled:{percent:pods.recycled,lowerBound:false},checked:'2026-12-28'},
+      };
     }
     if (brand==='apple' && /^(?:apple )?airpods 4\b/i.test(title) && model==='MXP63LL/A'
       && !/\b(?:anc|noise cancel\w*|pro|max)\b/i.test(title)) {
@@ -118,20 +138,36 @@ function modelReference(p:Product, title:string, report:boolean, data:Row[]):Loo
         (/iphone\s*\d/i.test(model) && model.match(/IPHONE\s*(\d+)/)?.[1]!==iphone[1])) return {conflict:true};
       const result = cycles(Number(iphone[1])>=15?1000:500,'Apple · iPhone',apple+'106348','Original battery design target under ideal conditions.');
       if (Object.hasOwn(phoneReports,model)) {
-        const report = phoneReports[model as keyof typeof phoneReports];
-        const version = title.match(/\biphone (1[67]e?(?: (?:pro max|pro|plus))?)\b/i)?.[1];
-        if (version?.toLowerCase()!==report.name.toLowerCase()) return {conflict:true};
-        const storage = [...title.matchAll(/\b(\d+)\s*(gb|tb)\b/gi)].map(m=>Number(m[1])*(m[2].toLowerCase()==='tb'?1024:1));
+        const report = phoneReports[model];
+        const version = title.match(/^(?:apple )?iphone (1[67]e?(?: (?:pro max|pro|plus))?)\b/i);
+        if (!version || version[1].toLowerCase()!==report.name.toLowerCase()
+          || /^\s*\+|\b(?:pro|max|plus|mini)\b/i.test(title.slice(version[0].length))) return {conflict:true};
+        const size = (n:string,unit:string)=>Number(n)*(unit.toLowerCase()==='tb'?1024:1);
+        const storage = [...title.matchAll(/\b(\d+)\s*(gb|tb)\b/gi)].map(m=>size(m[1],m[2]));
         for (const [k,v] of data) {
-          if (/^(?:memory storage capacity|storage capacity|internal storage)$/.test(k))
-            storage.push(Number(v.match(/^(\d+)\s*GB$/i)?.[1]));
+          if (/^(?:memory storage capacity|storage capacity|internal storage)$/.test(k)) {
+            const parsed = v.match(/^(\d+)\s*(gb|tb)$/i);
+            storage.push(parsed ? size(parsed[1],parsed[2]) : NaN);
+          }
         }
-        if (storage.length && storage.every(n=>n===report.capacity)) {
+        const capacity = storage[0];
+        const kg = report.kg[capacity];
+        if (kg && storage.every(n=>n===capacity)) {
           const latest = model==='A3258';
-          const pdf = latest?'iPhone_17_PER_Sept2025':'iPhone_16_and_iPhone_16_Plus_PER_Sept2024';
-          result.supporting = source('Apple · Environmental report','https://www.apple.com/environment/pdf/products/iphone/'+pdf+'.pdf',
-            'US iPhone '+report.name+' · '+report.capacity+' GB at launch. '+report.carbon+' kg CO₂e over its life cycle. '+
-            (latest?'30% recycled content. Fiber-based packaging.':'Over 30% recycled content.'));
+          const unit = capacity===1024 ? '1 TB' : capacity+' GB';
+          result.supporting = source('Apple · Environmental report','https://www.apple.com/environment/pdf/products/iphone/'+report.pdf+'.pdf',
+            'US iPhone '+report.name+' · '+unit+' at launch. '+kg+' kg CO₂e over its life cycle. '+
+            (latest?'30% recycled content. Fiber-based packaging.':'Over '+report.recycled+'% recycled content.'));
+          result.supporting.footprintKg = kg;
+          result.supporting.checked = '2026-12-28';
+          result.supporting.recycled = {percent:report.recycled,lowerBound:!latest};
+          result.supporting.chargingReductionMin = report.energy;
+          if (!latest) {
+            const path = model==='A3081' ? 'News/100352/we-hot-wired-the-iphone-16'
+              : 'News/100693/more-modular-than-ever-before-iphone-16-pro-and-pro-max-teardown';
+            result.teardown = teardown('iPhone '+report.name,path,7);
+            result.teardown.checked = '2026-12-28';
+          }
         }
       }
       return result;
@@ -144,6 +180,7 @@ function modelReference(p:Product, title:string, report:boolean, data:Row[]):Loo
         'https://support.google.com/pixelphone/answer/15738128?hl=en','Approximate design life with recommended charging.');
       if (/^(?:8|9|10)/.test(pixel[1])) result.supporting = source('Google · Updates',
         'https://support.google.com/pixelphone/answer/4457705?hl=en','7 years of OS and security updates from first US store availability.','Family');
+      if (result.supporting) result.supporting.supportYears = 7;
       return result;
     }
     const galaxy = title.match(/^(?:samsung )?galaxy s(24|25)\b/i);
@@ -156,6 +193,7 @@ function modelReference(p:Product, title:string, report:boolean, data:Row[]):Loo
         : 'enter-new-era-of-mobile-ai-samsung-galaxy-s24-series';
       const reference = source('Samsung · Galaxy S'+family,'https://news.samsung.com/us/'+announcement+'/',
         '7 generations of OS upgrades and 7 years of security updates from launch.','Family');
+      reference.supportYears = 7;
       const result:Lookup = {reference};
       if (family==='25' && /^SM-S931U1?$/.test(model)) result.supporting = source('Samsung · Life cycle',
         'https://pages.samsung.com/us/epeat/PCF_Galaxy_S25.pdf#page=4',
@@ -220,7 +258,9 @@ export function electronics(p:Product,title:string,rows:Row[],report=false):Elec
     missing:'Check this variant. Its model or specifications are unclear or inconsistent.'});
   if (match.conflict) return fail();
   if (match.reference) view.reference = match.reference;
+  if (match.airPodsReport) view.airPodsReport = match.airPodsReport;
   if (match.supporting) view.supporting = match.supporting;
+  if (match.teardown) view.teardown = match.teardown;
   if (match.input) { view.referenceIndicator = true; view.indicators.push(match.input); }
   const values = (label:RegExp)=>data.filter(([k])=>label.test(k)).map(([,v])=>v.toLowerCase());
   const isPeripheral = ['headphones','keyboard','mouse','speaker','smartwatch','e-reader','camera'].includes(category);

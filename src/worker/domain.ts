@@ -170,6 +170,38 @@ export function electronicIndicator(input:ElectronicInput) {
   return indicator(100 * reference / (reference + n));
 }
 
+// Local estimates only. Evidence weights describe the factors with usable data,
+// not the likelihood that a listing is genuine. See algorithm_log.md.
+export const DEVICE_PROFILE_V1 = {
+  version:'1.0.0',
+  checked:'2026-12-28',
+  weights:{carbon:25,repair:25,life:20,materials:15,energy:15},
+  // Fixed launch configurations, including packaging and in-box accessories.
+  referenceKg:{smartphone:56,headphones:13},
+  updateYears:7,
+} as const;
+export type DeviceFactor = keyof typeof DEVICE_PROFILE_V1.weights;
+export type FactorRange = {min:number;max:number};
+
+export function deviceEstimate(values:Partial<Record<DeviceFactor,FactorRange>>) {
+  let coverage = 0, count = 0, low = 0, high = 0;
+  for (const [key,weight] of Object.entries(DEVICE_PROFILE_V1.weights)) {
+    const range = values[key as DeviceFactor];
+    if (!range || !Number.isFinite(range.min) || !Number.isFinite(range.max)
+      || range.min<0 || range.max>100 || range.min>range.max) continue;
+    coverage += weight;
+    count++;
+    low += weight * range.min;
+    high += weight * range.max;
+  }
+  // Never spread the weight of a missing factor across the other factors.
+  const overall = coverage===100
+    ? {min:Math.floor(low/100),max:Math.ceil(high/100),
+        grade:indicator(low/100).grade,upperGrade:indicator(high/100).grade}
+    : undefined;
+  return {coverage,count,overall};
+}
+
 export const INDICATORS_V1 = {
   version: '1.0.0',
   bands: { A:80, B:60, C:40, D:20 },

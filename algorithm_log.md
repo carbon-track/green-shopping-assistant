@@ -148,3 +148,28 @@ Spec 初稿的试算参数：纤维 80%，包装 20%；A、B、C、D 最低分�
 - 所选 ASIN 与详情一致才分析。型号资料要求品牌、标题与相应型号条件相符。已识别的配件、翻新或套装不套用新品资料。系列设计目标单独标注，不能证明在售配置。结构化读数必须有明确条件和单位，排除区间、冲突和超界数据。缺失不扣分。小窗展示首个可用单项，侧栏展开各项。所有结果均不改变已审核目录、声明核验和推荐。
 - [Apple 美国料号表](https://www.apple.com/education/pricelists/pdfs/Apple_US_Education_Institution_Price_List.pdf#page=13)与 [EarPods 接口说明](https://support.apple.com/en-us/108042)配合核对。MWU53AM/A 仅对应 3.5 mm，标题切到 USB-C 时撤下该结果。[Sony WH-1000XM5 使用说明](https://helpguide.sony.net/mdr/wh1000xm5/v1/en/contents/TP1000534744.html)支持关机有线播放，试算只覆盖这种用法。蓝牙和降噪仍需供电。[Logitech POP Mouse](https://support.logi.com/hc/en-150/articles/4404835601431-Specification-POP-Mouse) 等型号按电池规格匹配。
 - [iPhone 16 / 16 Plus](https://www.apple.com/environment/pdf/products/iphone/iPhone_16_and_iPhone_16_Plus_PER_Sept2024.pdf#page=10) 和 [iPhone 17](https://www.apple.com/environment/pdf/products/iphone/iPhone_17_PER_Sept2025.pdf) 的环境数据另核对[美国型号](https://support.apple.com/en-us/108044)和存储容量。[Galaxy S25](https://pages.samsung.com/us/epeat/PCF_Galaxy_S25.pdf#page=4) 的碳数据限定美国目的地情景。[iFixit AirPods Pro 3](https://www.ifixit.com/News/113507/airpods-pro-3-teardown-still-a-tragedy) 等拆解分保留来源和 10 分量表。碳足迹、材料比例、更新期限和第三方维修分均不转换为 EcoPick 分数。
+
+## 2026-12-28 · 电子产品五维试算 1.0.0
+
+扩展 0.4.0 新增 [DEVICE_PROFILE_V1](src/worker/domain.ts)。[型号匹配](src/shared/electronics.ts)与[五维计算](src/shared/device-profile.ts)仅用于本地购物参考。独立保留电子产品单项试算 1.0.0 和第三方原始分。新增规则允许对明确范围的厂商量化披露和独立维修评分构建比较维度，不变更原目录评级、审核、推荐或认证。权重、比例换算和参照点均由 EcoPick 选定，未经生命周期权重校准，不同产品类别、测试方法和生命周期边界之间不宜比较。
+
+### 输入与可比范围
+
+| 维度 | 权重 | 计分和限制 |
+| --- | ---: | --- |
+| 碳足迹 | 25% | 有同口径美国上市配置报告时，生命周期排放为 X kg CO₂e，分数为 100 × R / (R + X)。固定参照 R 分别为 iPhone 16 128 GB 的 56 kg 和 AirPods Pro 3 的 13 kg，均含盒装配件与包装，参照点为 50 分，不代表市场平均。其他口径如特定工厂的地区运输情景仅供查看 |
+| 维修性 | 25% | 对指定产品的 iFixit 拆解分乘 10。保留原分、来源和暂定状态。有线免充电、可换电池等不能说明整机维修性 |
+| 寿命 | 20% | 优先按单项规则取 80% 容量循环寿命分，缺失时可用有来源的安全支持年数 Y，从上市时计，min(100, 100 × Y / 7)。七年参照来自 [Google 的支持承诺](https://support.google.com/pixelphone/answer/4457705?hl=en)。两类指标不叠加，均不能说明当前电池健康或剩余可用年数 |
+| 材料 | 15% | 设备整机再生材料质量百分比直接作为 0–100 分。排除单一零部件、包装及未核验营销文案 |
+| 能耗 | 15% | 手机采用厂商报告中相对美国 DOE 电池充电器标准的节能百分比，仅反映充电测试。其他适用品类沿用现有普通待机或空载单项分，模式间不作横比 |
+
+- 首先要求当前选择和详情 ASIN 一致。现有单项的结构化商品页参数标为待核实。另按品牌、标题、美国型号和唯一容量匹配 iPhone，不跨型号套用。翻新、配件或容量冲突不获取新品环境数据。电池设计目标可属于同系列。跨维度有相关性，例如充电能耗同时影响生命周期排放，本模型不计算减排量。
+- 覆盖率为有可计分依据维度的权重之和。明确的 0 分参与覆盖，缺失、非有限或超界值不参与。覆盖率不衡量在售规格的真实性或证据质量。全部五项齐备才汇总，缺项不补零、不重新分配权重。只披露下限 m 时采用保守闭包 [m,100]，包括“超过 m”的情况。
+- 五维分上下界分别为 Σ(权重 × 维度下界) 和 Σ(权重 × 维度上界)，以百分数为权重。总分下界向下、上界向上取整展示。分档使用未取整的上下界与现有单项分界 A ≥ 80、B ≥ 60、C ≥ 40、D ≥ 20、E < 20。跨档显示下限等级和可能范围。该区间只描述披露值的范围，未量化测量、模型或匹配误差。
+
+### 型号依据及算例
+
+- [Apple 美国型号](https://support.apple.com/en-us/108044)与 [iPhone 16 / 16 Plus 环境报告](https://www.apple.com/environment/pdf/products/iphone/iPhone_16_and_iPhone_16_Plus_PER_Sept2024.pdf#page=10)对应 A3081 / A3082。128、256、512 GB 排放分别为 56、61、74 和 60、64、77 kg CO₂e。整机再生材料超过 30%，充电测试至少低 60%。[iPhone 16 Pro / Pro Max 报告](https://www.apple.com/environment/pdf/products/iphone/iPhone_16_Pro_and_iPhone_16_Pro_Max_PER_Sept2024.pdf#page=10)对应 A3083 / A3084。Pro 的 128、256、512 GB、1 TB 分别 66、72、84、95 kg，Pro Max 从 256 GB 起分别 74、86、97 kg。再生材料超过 25%，充电测试至少低 54%。[iFixit 标准版](https://www.ifixit.com/News/100352/we-hot-wired-the-iphone-16)和[全系拆解说明](https://www.ifixit.com/News/100693/more-modular-than-ever-before-iphone-16-pro-and-pro-max-teardown)给出拆解时的 7/10。[原厂电池设计目标](https://support.apple.com/en-us/106348)适用于该系列。
+- A3081 128 GB 按表格顺序为 50、70、100、[30,100]、[60,100]。下界为 12.5 + 17.5 + 20 + 4.5 + 9 = 63.5，上界 80，显示 63–80、B 至 A，覆盖 100%。A3082 128 GB 的上界约 79.57，显示上界也为 80，实际等级止于 B。
+- [iPhone 17](https://www.apple.com/environment/pdf/products/iphone/iPhone_17_PER_Sept2025.pdf)仅对 A3258 256 GB 采用 55 kg、30% 再生材料及充电测试至少低 55%，加上电池设计寿命共 75%。没有借用 Pro 版维修分。
+- [AirPods Pro 3](https://www.apple.com/environment/pdf/products/airpods/Apple_AirPods_Pro_3_PER_Sept2025.pdf)美国型号 MFHP4LL/A 的碳足迹、[维修性](https://www.ifixit.com/News/113507/airpods-pro-3-teardown-still-a-tragedy)、材料三项分别为 50、0、40，覆盖 65%。单有充电器达标说明不生成节能百分比。EarPods 有线播放的 100 分仅属电池维护单项，本规则没有整机维修分，五维覆盖为 0%。两者均无综合分。

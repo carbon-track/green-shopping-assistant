@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { electronicIndicator } from '../src/worker/domain';
+import { deviceProfile } from '../src/shared/device-profile';
+import { deviceEstimate, electronicIndicator } from '../src/worker/domain';
 import { electronicTips } from '../src/shared/electronics';
 import { discover, type Row } from '../extension/src/discovery';
 import { listingPreview } from '../extension/src/product-preview';
@@ -156,5 +157,104 @@ test('published Logitech battery access is not extended to a different variant',
     assert.equal(inspect(title,'Logitech',model).score?.score,75);
     assert.equal(inspect(title,'Logitech',model,[['User replaceable battery','No']]).view.conflict,true);
     assert.ok(!inspect(title,'Logitech','Other').score);
+  }
+});
+
+function profileOf(...args:Parameters<typeof inspect>) {
+  const {product,view} = inspect(...args);
+  return deviceProfile(product.category,view);
+}
+
+test('weighted coverage includes measured zero but never substitutes missing evidence',()=>{
+  const pods = profileOf('Apple AirPods Pro 3','Apple','MFHP4LL/A')!;
+  assert.deepEqual([pods.coverage,pods.count,pods.overall],[65,3,undefined]);
+  assert.equal(pods.values.repair?.min,0);
+  assert.equal(pods.values.life,undefined);
+  assert.equal(pods.values.energy,undefined);
+  assert.equal(pods.values.carbon?.min,50);
+  assert.equal(pods.values.materials?.min,40);
+  const wired = profileOf('Apple EarPods 3.5mm','Apple','MWU53AM/A')!;
+  assert.deepEqual([wired.count,wired.coverage,wired.overall],[0,0,undefined]);
+  assert.equal(profileOf('Apple EarPods USB-C','Apple','MWU53AM/A'),undefined);
+  for (const [min,max] of [[0,101],[NaN,0],[32,31],[-1,10],[0,Infinity]]) {
+    assert.equal(deviceEstimate({repair:{min,max}}).coverage,0);
+  }
+  const pixel = profileOf('Google Pixel 8 Pro','Google','Pixel 8 Pro')!;
+  assert.equal(pixel.values.life?.min,80);
+  assert.equal(pixel.coverage,20);
+  const galaxy = profileOf('Samsung Galaxy S24','Samsung','SM-S921U')!;
+  assert.equal(galaxy.values.materials,undefined); // box paper only
+  assert.equal(galaxy.values.life?.min,100);
+  const tv = profileOf('OLED TV','Example','TV1',[['Standby power','500 mW']])!;
+  assert.equal(tv.values.energy?.min,50);
+  assert.equal(tv.coverage,15);
+});
+
+test('iPhone intervals preserve minimum disclosures and grade prior to outward rounding',()=>{
+  const base = profileOf('Apple iPhone 16 128 GB','Apple','A3081')!;
+  assert.deepEqual(base.overall,{min:63,max:80,grade:'B',upperGrade:'A'});
+  assert.equal(base.values.energy?.min,60);
+  assert.equal(base.values.repair?.min,70);
+  assert.equal(base.values.materials?.max,100);
+  assert.equal(base.values.materials?.min,30);
+  const plus = profileOf('Apple iPhone 16 Plus 128 GB','Apple','A3082')!;
+  assert.equal(plus.overall?.max,80);
+  assert.equal(plus.overall?.upperGrade,'B');
+  const pro = profileOf('Apple iPhone 16 Pro Max','Apple','A3084',[['Storage Capacity','1 TB']])!;
+  assert.equal(pro.values.energy?.min,54);
+  assert.equal(pro.values.materials?.min,25);
+  assert.equal(pro.values.carbon?.min,100*56/(56+97));
+  const next = profileOf('Apple iPhone 17 256GB','Apple','A3258')!;
+  assert.deepEqual([next.values.materials?.max,next.values.energy?.min,next.count,next.coverage,next.overall],[30,55,4,75,undefined]);
+});
+
+test('no composite estimate when storage, condition, generation or model disagree',()=>{
+  for (const [title,model,extras] of [
+    ['Apple iPhone 16 128GB','A3081',[['Storage Capacity','256 GB']]],
+    ['Apple iPhone 16 128GB','A3081',[['Item Condition','Used']]],
+    ['Apple iPhone 16 Pro 128GB','A3081',[]],
+    ['Apple iPhone 16 Pro Max 128GB','A3084',[]],
+    ['Apple iPhone 16 128GB Renewed','A3081',[]],
+    ['Apple iPhone 16 128GB','A3286',[]],
+    ['Apple iPhone 16 128GB','A3081',[['Cycle life at 80% capacity','800']]],
+  ] as [string,string,Row[]][]) {
+    assert.equal(profileOf(title,'Apple',model,extras)?.overall,undefined);
+  }
+  const used = inspect('Apple AirPods Pro 3','Apple','MFHP4LL/A',[['Condition','Refurbished']]);
+  assert.equal(used.preview.report,undefined);
+  assert.equal(deviceProfile(used.product.category,used.view)?.coverage,0);
+});
+
+test('scoped replay of 33 electronic configurations, including all 13 iPhone 16 configurations',()=>{
+  const cases:[string,string,string,number][] = [
+    ['Apple AirPods Pro 3','Apple','MFHP4LL/A',65],['Apple AirPods 4','Apple','MXP63LL/A',25],
+    ['Samsung Galaxy Buds Pro','Samsung','SM-R190',25],['Apple EarPods 3.5mm','Apple','MWU53AM/A',0],
+    ['Apple EarPods USB-C','Apple','MYQY3AM/A',0],['Apple EarPods Lightning','Apple','MWTY3AM/A',0],
+    ['Sony WH-1000XM4','Sony','WH-1000XM4',0],['Sony WH-1000XM5','Sony','WH-1000XM5',0],
+    ['Sony WH-1000XM6','Sony','WH-1000XM6',0],['Logitech POP Mouse','Logitech','MR0092',0],
+    ['Logitech POP Icon Keys','Logitech','Y-R0101',0],['Apple iPhone 17 256 GB','Apple','A3258',75],
+    ['Google Pixel 9 Pro','Google','Pixel 9 Pro',20],['Google Pixel 8a','Google','Pixel 8a',20],
+    ['Google Pixel 7','Google','Pixel 7',20],['Samsung Galaxy S25','Samsung','SM-S931U',20],
+    ['Samsung Galaxy S24','Samsung','SM-S921U',20],['Apple Watch Series 10','Apple','Series 10',20],
+    ['Apple iPad Air','Apple','iPad Air',20],['Apple MacBook Air M2','Apple','MacBook Air M2',20],
+  ];
+  for (const [version,model,footprints] of [
+    ['16','A3081',[56,61,74]],['16 Plus','A3082',[60,64,77]],
+    ['16 Pro','A3083',[66,72,84,95]],['16 Pro Max','A3084',[null,74,86,97]],
+  ] as const) {
+    footprints.forEach((kg,index)=>{
+      if (!kg) return;
+      const title = 'Apple iPhone '+version+' '+['128GB','256GB','512GB','1TB'][index];
+      cases.push([title,'Apple',model,100]);
+      assert.equal(inspect(title,'Apple',model).view.supporting?.footprintKg,kg);
+    });
+  }
+  assert.equal(cases.length,33);
+  for (const [title,brand,model,expected] of cases) {
+    const {view,product} = inspect(title,brand,model);
+    const profile = deviceProfile(product.category,view);
+    assert.equal(profile?.coverage,expected,title);
+    assert.equal(!!profile?.overall,expected===100,title);
+    assert.doesNotMatch(JSON.stringify(product),/footprintKg|coverage|teardown|\.pdf|repairScore/);
   }
 });

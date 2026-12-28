@@ -57,6 +57,10 @@ export const panelCss = `
   }
   .header { position:sticky; top:0; z-index:2; display:flex; align-items:center; gap:6px;
     margin:0 -15px; padding:8px 10px 8px 18px; color:#0b402c; background:#f2faef; border-bottom:1px solid #e4efdf; }
+  .profile-glance {font:650 12px/1.2 var(--rounded,system-ui);color:#155739;background:#e0f0df;
+    padding:5px 9px;border-radius:16px;text-align:center}
+  .profile-glance:empty {display:none}
+  @media(max-width:325px) { .header .profile-glance {font-size:11px;padding:3px 4px} }
   .header .mark { background:currentColor; width:19px; height:19px; }
   .header .mark::after { background:#f2faef; }
   h2 { flex:1; font-size:21px; font-weight:800; letter-spacing:-.75px; }

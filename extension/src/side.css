@@ -121,3 +121,35 @@ body[data-appearance=pico] {background:#fbfef8;--gutter:16px}
 .grade-scale dd {font-size:13px;margin:0;font-variant-numeric:tabular-nums}
 .grade-scale [aria-current] {background:#145739;color:white;font-weight:700}
 .rule-source {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;color:#52685a;font-size:13px}
+
+/* Electronics evidence. Keep the five labels usable at narrow panel widths. */
+.device-profile {padding:8px 0 0;min-width:0;font-variant-numeric:tabular-nums;color:#173e2c}
+.coverage-head {display:flex;justify-content:space-between;align-items:center;gap:4px;font:700 16px var(--rounded,system-ui)}
+.coverage-head b {font-size:20px;color:#136345}
+.factor-meter {display:flex;gap:4px;margin:9px 0 5px}
+.factor-meter span {height:7px;border-radius:12px;background:#e1eae4}
+.factor-meter .covered {background:#1a7650}
+.factor-count {color:#526859;font-size:13px;margin:0 0 6px}
+.radar {position:relative;aspect-ratio:300/226;width:100%;max-width:360px;margin:15px auto 9px}
+.radar svg {width:100%;height:100%;display:block;overflow:visible}
+.grid-ring {fill:#f4f9f6;stroke:#ccded3}
+.grid-ring:not(:first-child) {fill:none}
+.axis {stroke:#b6cec1}
+.axis.missing {stroke-dasharray:3 4}
+.radar .possible {fill:#a2dfab52;stroke:#4d986c;stroke-width:1.6;stroke-dasharray:4 3}
+.radar .confirmed-range {fill:#39ad7461;stroke:#16734e;stroke-width:2}
+.radar .measured,.radar .bound {stroke:#1c8159;stroke-width:5;stroke-linecap:round}
+.radar .bound {stroke-dasharray:2 7;stroke-width:3}
+.radar circle {fill:#106346;stroke:white;stroke-width:2}
+.radar .axis-button {position:absolute;transform:translate(-50%,-50%);border-radius:11px;padding:4px 0;
+  border:none;width:26%;font-size:clamp(11px,3.65vw,13px);background:transparent;line-height:1.16;color:#415c4e}
+.axis-button b {display:block;font-size:1.16em;font-weight:760;color:#143d2b}
+.radar circle.selected {stroke:#106346;fill:#e4fa94;stroke-width:2.5}
+.radar .axis-button:hover {background:#f1f6ef}
+.radar .axis-button[aria-pressed=true] {color:#0e5036;background:#e3f4e5}
+.factor-info {background:#f1f7f2;border-radius:14px;padding:12px;font-size:13px;line-height:1.4}
+.factor-info p {margin:4px 0;color:#375445}
+.factor-info small {display:block;font-size:12px}
+#analysis .device-profile details {border:0;padding:0}
+#analysis .device-profile details summary {font-size:14px}
+#analysis .profile-method p {font-size:13px}

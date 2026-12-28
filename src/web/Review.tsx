@@ -104,7 +104,7 @@ export default function Review() {
   }
 
   return <main className="cloud-review">
-    <a href="/">EcoPick</a>
+    <a className="brand" href="/"><span className="brand-mark" aria-hidden="true"/>EcoPick</a>
     <h1>Product review</h1>
     {!queue ? <form onSubmit={signIn}>
       <input type="password" name="token" autoComplete="off" required placeholder="Review key" aria-label="Review key"/>

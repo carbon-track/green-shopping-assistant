@@ -6,7 +6,7 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 const preview = process.argv.includes('--preview');
 const output = new URL(preview ? '../dist/extension-preview/' : '../dist/extension/', import.meta.url);
 // Keep the art local to the shadow root without exposing extension URLs to the page.
-const loader = { '.webp': 'dataurl' };
+const loader = { '.webp': 'dataurl', '.png': 'dataurl' };
 
 await mkdir(output, { recursive: true });
 await build({
@@ -34,6 +34,7 @@ if (preview) {
   await cp(manifest, new URL('manifest.json', output));
 }
 await cp(new URL('./icons/', import.meta.url), new URL('icons/', output), { recursive: true });
+await cp(new URL('../public/leaf.png',import.meta.url), new URL('icons/leaf.png',output));
 
 if (preview) {
   // Standalone replay in the local review site. The extension package never includes the shim.

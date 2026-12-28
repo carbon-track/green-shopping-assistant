@@ -53,6 +53,10 @@ In [local review](http://127.0.0.1:8791/review), use **Sync product reports** fo
 
 The separate report index is adapted from [Boavizta environmental footprint data](https://github.com/Boavizta/environmental-footprint-data) under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/), with individual contents under [DbCL 1.0](https://opendatacommons.org/licenses/dbcl/1-0/). The index transformation in [reports.ts](src/worker/reports.ts) selects manufacturer sources for five categories. Match candidates by exact brand, model and category. Check the underlying report for configuration and market before separately accepting a reference. Identity approval alone publishes no report. No new data enters a score. See [local checks](docs/acceptance/2026-12-28-reports.md).
 
+### EcoPick leaf artwork
+
+Edit the silhouette and palette in [brand.ts](src/shared/brand.ts). Run `pnpm icons` to regenerate the transparent web mark, extension icons, favicon and touch icon, then rebuild the website and extensions. Run `pnpm icons --check` to detect stale assets. Both browser targets copy the 224 px mark into their own package. The injected button uses its alpha channel to show the same leaf on different backgrounds.
+
 ### Discover products in Chrome
 
 Share the side panel walkthrough in [English](https://ecopick.carbontrackapp.com/extension) or [简体中文](https://ecopick.carbontrackapp.com/extension?lang=zh). It shows how local saving and optional cloud submission work on a monitor listing. See the [production checks](docs/acceptance/2026-12-19-production.md) for release scope.

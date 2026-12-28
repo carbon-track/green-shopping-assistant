@@ -1,18 +1,40 @@
 {
   "manifest_version": 3,
   "name": "EcoPick",
-  "version": "0.5.0.3",
-  "version_name": "0.5.0-alpha.3",
+  "version": "0.5.0.4",
+  "version_name": "0.5.0-alpha.4",
   "description": "Check household goods, personal care, electronics and appliances on Amazon.com. See environmental indicators and evidence.",
   "minimum_chrome_version": "120",
   "homepage_url": "https://ecopick.carbontrackapp.com/",
   "icons": {
     "16": "icons/16.png",
+    "19": "icons/19.png",
+    "20": "icons/20.png",
+    "24": "icons/24.png",
+    "28": "icons/28.png",
     "32": "icons/32.png",
+    "38": "icons/38.png",
+    "40": "icons/40.png",
     "48": "icons/48.png",
+    "64": "icons/64.png",
+    "96": "icons/96.png",
     "128": "icons/128.png"
   },
-  "action": { "default_title": "Check this product with EcoPick" },
+  "action": {
+    "default_title": "Check this product with EcoPick",
+    "default_icon": {
+      "16": "icons/16.png",
+      "19": "icons/19.png",
+      "20": "icons/20.png",
+      "24": "icons/24.png",
+      "28": "icons/28.png",
+      "32": "icons/32.png",
+      "38": "icons/38.png",
+      "40": "icons/40.png",
+      "48": "icons/48.png",
+      "64": "icons/64.png"
+    }
+  },
   "options_page": "records.html",
   "side_panel": { "default_path": "side.html" },
   "permissions": ["storage", "sidePanel"],

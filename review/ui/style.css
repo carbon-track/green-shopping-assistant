@@ -10,7 +10,7 @@ button:disabled { cursor:default; opacity:.5; }
 .top { background:#133d32; color:#e1ece6; font-weight:500; }
 .top .line { height:62px; }
 .brand { color:white; font-size:22px; font-weight:700; letter-spacing:-1px; }
-.brand svg { color:#b4e99d; width:26px; height:26px; }
+.brand-mark { width:28px; height:28px; background:#cef498; mask:url('../../public/leaf.png') center / contain no-repeat; }
 .divider { margin-inline:10px; background:#ffffff38; width:1px; height:21px; }
 .local { margin-left:auto; color:#daf1db; font-size:13px; }
 .heading { padding:24px 0 20px; justify-content:space-between; }

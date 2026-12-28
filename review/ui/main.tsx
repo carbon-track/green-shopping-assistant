@@ -6,7 +6,6 @@ import './style.css';
 import Air from './Air';
 
 const icons = {
-  leaf: 'M5 19C1 7 12 6 20 3c1 9-1 19-13 16M3 22l12-12',
   search: 'M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0M16 16l6 6',
   plus: 'M12 5v14M5 12h14',
   right: 'M9 6l6 6-6 6',
@@ -203,7 +202,7 @@ function App() {
   }
   return <>
     <div className="top"><div className="wrap line">
-      <div className="brand"><Icon name="leaf" />EcoPick</div><span className="divider" />
+      <div className="brand"><span className="brand-mark" aria-hidden="true" />EcoPick</div><span className="divider" />
       <nav aria-label="Catalog">
         <button aria-pressed={!air} onClick={() => { location.hash = 'paper'; }}>Paper review</button>
         <button aria-pressed={air} onClick={() => { location.hash = 'air'; }}>Air cleaners</button>

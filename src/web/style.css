@@ -30,8 +30,8 @@ h1, h2, h3, h4, p, figure { margin: 0; }
 .header-inner { min-height: 76px; display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
 .brand, .footer-brand { display: inline-flex; align-items: center; gap: 0.55rem; font-size: 1.65rem; font-weight: 750; letter-spacing: -0.07em; text-decoration: none; }
 .brand-mark {
-  width: 1.22rem; height: 1.22rem; display: inline-block; flex: none;
-  background: url('/favicon.svg') center / contain no-repeat;
+  width: 28px; height: 28px; display: inline-block; flex: none;
+  background: url('/leaf.png') center / contain no-repeat;
 }
 nav a { font-size: 0.91rem; font-weight: 650; text-decoration: none; padding-block: 0.65rem; }
 nav a:hover { text-decoration: underline; }
@@ -191,7 +191,7 @@ nav a:hover { text-decoration: underline; }
 .site-footer { border-top: 1px solid var(--line); font-size: 0.87rem; }
 .footer-inner { display: grid; grid-template-columns: 0.45fr 1fr auto; gap: 1rem; align-items: baseline; padding-block: 1.45rem; }
 .footer-brand { font-size: 1.2rem; }
-.footer-brand .brand-mark { scale: 0.8; }
+.footer-brand .brand-mark { width: 24px; height: 24px; }
 .site-footer summary { font-weight: 620; }
 .site-footer details p { max-width: 28rem; color: var(--muted); line-height: 1.5; margin-block: 0.7rem; }
 .consent { display: inline-flex; align-items: center; gap: 0.55rem; }

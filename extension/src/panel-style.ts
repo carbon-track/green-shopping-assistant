@@ -1,3 +1,6 @@
+import { forest, sprout } from '../../src/shared/brand';
+import leafMask from '../../public/leaf.png';
+
 export const panelCss = `
   :host {
     all: initial;
@@ -6,7 +9,7 @@ export const panelCss = `
     color: #1c3026;
     font: 400 14px/1.45 system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
     color-scheme: light;
-    --green: #145739;
+    --green: ${forest};
     --line: #dce7df;
   }
 
@@ -35,13 +38,10 @@ export const panelCss = `
     background:radial-gradient(circle,#d8f7c4 1.45px,transparent 1.7px) 0 0/7px 7px; }
   .dock:is(:hover,:focus-within) .grip,.grip:active { width:23px; }
   @media (hover:none) { .grip { width:26px; } }
-  .trigger .mark { width:24px; height:24px; border-radius:20px 2px 20px 2px; }
-  .trigger .mark::after { width:20px; }
+  .trigger .mark { width:28px; height:28px; background:${sprout}; }
+  .trigger[data-unread] .mark { position:relative; right:1px; top:1px; }
   .side-error { width:100%; color:#79461d; }
-  .mark { display:inline-block; position:relative; width:19px; height:19px; background:#cef498;
-    border-radius:16px 2px 16px 2px; transform:rotate(-6deg); }
-  .mark::after { content:''; position:absolute; bottom:1px; left:0; width:16px; height:2px;
-    background:var(--green); transform-origin:left; transform:rotate(-45deg); }
+  .mark { display:block; flex:none; pointer-events:none; mask:url("${leafMask}") center / contain no-repeat; }
   .dialog { position:fixed; inset:auto 10px auto auto; margin:0; width:min(352px,100vw - 20px);
     padding:0 15px 12px; color:#113f2c; background:#fbfef8; border:1px solid var(--line);
     border-radius:24px; box-shadow:0 10px 38px #102e262b,0 2px 6px #102e260c;
@@ -50,7 +50,7 @@ export const panelCss = `
     .grip { transition:width .14s ease-out; }
     .dock { animation:arrive .22s ease-out; }
     .trigger .mark { transition:transform .2s ease-out; }
-    .trigger:hover .mark { transform:rotate(6deg) scale(1.08); }
+    .trigger:hover .mark { transform:rotate(10deg) scale(1.07); }
     .dialog:popover-open { animation:unfold .22s ease-out; }
     @keyframes unfold { from { opacity:0; transform:scale(.96) } }
     @keyframes arrive { from { opacity:0; transform:translateX(20px) } }
@@ -61,8 +61,7 @@ export const panelCss = `
     padding:5px 9px;border-radius:16px;text-align:center}
   .profile-glance:empty {display:none}
   @media(max-width:325px) { .header .profile-glance {font-size:11px;padding:3px 4px} }
-  .header .mark { background:currentColor; width:19px; height:19px; }
-  .header .mark::after { background:#f2faef; }
+  .header .mark { background:var(--green); width:22px; height:22px; }
   h2 { flex:1; font-size:21px; font-weight:800; letter-spacing:-.75px; }
   .close,.gear { display:grid; place-items:center; width:34px; height:34px; border:0; border-radius:50%;
     color:inherit; background:none; }

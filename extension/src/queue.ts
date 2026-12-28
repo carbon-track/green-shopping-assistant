@@ -1,7 +1,12 @@
 import './queue.css';
+import { controlsCss } from './controls';
 import { disclosure, displayReceipt, upload } from './cloud';
 import { categories, describeProduct } from './discovery';
 import { AUTO_SAVE, PREFIX, validProduct, type Pending } from './records';
+
+const controls = new CSSStyleSheet();
+controls.replaceSync(controlsCss);
+document.adoptedStyleSheets = [...document.adoptedStyleSheets,controls];
 
 const auto = document.querySelector<HTMLInputElement>('#auto')!;
 const filter = document.querySelector<HTMLSelectElement>('#category')!;

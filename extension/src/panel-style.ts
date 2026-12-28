@@ -12,8 +12,6 @@ export const panelCss = `
 
   *, *::before, *::after { box-sizing: border-box; }
   button, a, summary { font: inherit; }
-  a { color: #235b41; text-underline-offset: 3px; }
-  a:hover { text-decoration-thickness: 2px; }
   button { cursor: pointer; }
   h2, h3, h4, p { margin: 0; }
   h2, h3, h4, strong { font-weight: 650; }
@@ -44,9 +42,9 @@ export const panelCss = `
     border-radius:16px 2px 16px 2px; transform:rotate(-6deg); }
   .mark::after { content:''; position:absolute; bottom:1px; left:0; width:16px; height:2px;
     background:var(--green); transform-origin:left; transform:rotate(-45deg); }
-  .dialog { position:fixed; inset:auto 10px auto auto; margin:0; width:min(324px,100vw - 20px);
-    padding:0 15px 12px; color:inherit; background:white; border:1px solid var(--line);
-    border-radius:13px; box-shadow:0 10px 38px #102e262b,0 2px 6px #102e260c;
+  .dialog { position:fixed; inset:auto 10px auto auto; margin:0; width:min(352px,100vw - 20px);
+    padding:0 15px 12px; color:#113f2c; background:#fbfef8; border:1px solid var(--line);
+    border-radius:24px; box-shadow:0 10px 38px #102e262b,0 2px 6px #102e260c;
     overflow:auto; overscroll-behavior:contain; overflow-wrap:anywhere; }
   @media (prefers-reduced-motion:no-preference) {
     .grip { transition:width .14s ease-out; }
@@ -57,14 +55,14 @@ export const panelCss = `
     @keyframes unfold { from { opacity:0; transform:scale(.96) } }
     @keyframes arrive { from { opacity:0; transform:translateX(20px) } }
   }
-  .header { position:sticky; top:0; z-index:1; display:flex; align-items:center; gap:5px;
-    margin:0 -15px; padding:8px 9px 8px 15px; background:white; border-bottom:1px solid var(--line); }
-  .header .mark { background:var(--green); width:16px; height:16px; }
-  .header .mark::after { background:white; width:13px; }
-  h2 { flex:1; color:#174832; font-size:18px; letter-spacing:-.45px; }
-  .close,.gear { display:grid; place-items:center; width:30px; height:30px; border:0; border-radius:8px;
-    color:#476353; background:none; font:400 23px/1 system-ui; }
-  .gear { font-size:18px; }
+  .header { position:sticky; top:0; z-index:2; display:flex; align-items:center; gap:6px;
+    margin:0 -15px; padding:8px 10px 8px 18px; color:#0b402c; background:#f2faef; border-bottom:1px solid #e4efdf; }
+  .header .mark { background:currentColor; width:19px; height:19px; }
+  .header .mark::after { background:#f2faef; }
+  h2 { flex:1; font-size:21px; font-weight:800; letter-spacing:-.75px; }
+  .close,.gear { display:grid; place-items:center; width:34px; height:34px; border:0; border-radius:50%;
+    color:inherit; background:none; }
+  button svg {width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round}
   .close:hover,.gear:hover,.gear[aria-expanded=true] { background:#e6f2e7; color:var(--green); }
   .content,.listing,.breakdown[open] { display:grid; gap:8px; }
   .listing { gap:3px; margin-top:12px; }
@@ -75,28 +73,28 @@ export const panelCss = `
   .product-name { font-size:15px; }
   .specs,.message,.comparison,.facts { color:#4a6255; font-size:13px; }
   .price { display:grid; gap:2px; }
-  .footer { display:flex; align-items:center; flex-wrap:wrap; gap:10px; margin-top:14px; font-size:13px; }
-  .side { flex:1; color:white; background:var(--green); border:0; border-radius:10px;
-    padding:11px 5px; font-weight:650; font-size:13px; }
-  .side::before { content:''; display:inline-block; width:16px; height:13px; margin-right:8px;
-    border:1.5px solid currentColor; border-radius:3px; vertical-align:-1px; box-shadow:inset -4px 0 currentColor; }
+  .footer { display:flex; align-items:center; flex-wrap:wrap; gap:10px; margin:14px -15px 0; padding:0 15px; font-size:13px;
+    position:sticky;bottom:0;z-index:1;background:#fbfef8;box-shadow:0 0 0 8px #fbfef8,0 12px #fbfef8; }
+  .dialog {scroll-padding:58px 0 70px}
+  .dialog:has(.footer .message:not(:empty)) .footer {position:static}
+  @media(max-height:480px) { .footer {position:static} }
+  .side,.save {display:flex;align-items:center;justify-content:center;gap:9px;border-radius:999px;min-height:44px}
+  .side {flex:1;color:white;background:var(--green);border:0;padding:9px 8px;font-weight:700;font-size:16px}
   .side:hover { background:#103e2c; }
-  .save { padding:10px 13px; background:white; color:var(--green); border:1px solid #bbd4c4; border-radius:10px; font-weight:600; }
+  .save {width:44px;background:transparent;color:var(--green);border:1.5px solid currentColor}
   .save:hover { background:#edf6eb }
+  .save:hover svg {fill:#d7efc0}
   .footer .message { flex-basis:100% }
   @media (max-height:760px) {
+    .header {padding-block:5px}
     .dialog .scenery:has(.hills) {max-height:70px}
     .dialog .scenery img {max-width:58px;max-height:58px}
     .dialog .scenery .pico {width:74px}
     .dialog .listing,.dialog .content,.dialog .footer {margin-top:9px}
   }
-  summary { color:var(--green); cursor:pointer; font-weight:600; }
-  .settings { padding:0 0 10px; border-bottom:1px solid var(--line); font-size:13px; }
-  .preference { display:flex; align-items:center; gap:7px; margin:10px 0; }
-  .preference input { margin:0; width:15px; height:15px; accent-color:#235b41; }
-  .breakdown > summary { padding:4px 0; }
-  .evidence { padding: 7px 0; }
-  .evidence summary { cursor: pointer; color: #235b41; }
+  .settings { display:grid;gap:6px;padding:12px 0;border-bottom:1px solid var(--line);font-size:14px }
+  .settings a {justify-self:start}
+  .breakdown,.evidence {border-top:1px solid var(--line)}
   .metrics { margin: 7px 0 0; padding-left: 18px; }
   .metrics li + li { margin-top: 8px; }
   .metrics a { display: block; font-size: 13px; overflow-wrap: anywhere; }
@@ -107,6 +105,6 @@ export const panelCss = `
   .candidate { display: grid; gap: 5px; padding-bottom: 10px; }
   .candidate + .candidate { border-top: 1px solid #e0e7de; padding-top: 10px; }
   .high-premium { color: #7b451f; font-weight: 600; }
-  .retry { justify-self: start; padding: 5px 12px; color: #fff; background: #235b41; border: 0; border-radius: 4px; }
+  .retry { justify-self: start; padding: 9px 17px; color: #fff; background: #235b41; border: 0; border-radius: 999px; }
   .retry:hover { background: #174832; }
 `;

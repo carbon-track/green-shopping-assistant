@@ -28,6 +28,10 @@ const usage = document.querySelector<HTMLInputElement>('#usage')!;
 const settings = document.querySelector<HTMLDetailsElement>('#settings')!;
 settings.hidden = false;
 const pico = picoView(document.body,settings);
+settings.append(usage.closest('label')!,settings.querySelector('a')!);
+settings.ontoggle = () => {
+  if (settings.open) settings.scrollIntoView({block:'nearest'});
+};
 if (__AIR_PREVIEW__) usage.closest('label')!.hidden = true;
 else {
   chrome.storage.onChanged.addListener((changes, area) => {

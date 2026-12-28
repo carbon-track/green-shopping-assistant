@@ -117,7 +117,7 @@ export function appleReport(full:boolean) {
   link.href = report.url;
   link.target = '_blank';
   link.rel = 'noopener noreferrer';
-  link.textContent = 'Apple environmental report ↗';
+  link.textContent = 'Apple environmental report';
   const source = document.createElement('span');
   source.className = 'report-source';
   source.append(link,' · '+report.date);

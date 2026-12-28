@@ -6,8 +6,8 @@ header { font-size:20px; font-weight:650; }
 h1 { font-size:34px; letter-spacing:-1px; margin:32px 0 12px; }
 p { color:#50695d; margin:6px 0; }
 a { color:#19553a; font-weight:650; text-underline-offset:3px; }
-input, button, select { background:white; color:inherit; border:1px solid #c7d7cd; font:inherit; border-radius:6px; padding:8px 12px; }
-input[type=checkbox] { width:18px; height:18px; margin:0; accent-color:#19553a; }
+input, button, select { background:white; color:inherit; border:1px solid #c7d7cd; font:inherit; border-radius:20px; padding:8px 12px; }
+.option { width:fit-content; }
 .tools { flex-wrap:wrap; margin:28px 0 12px; }
 #search { flex:1; min-width:220px; }
 button { cursor:pointer; }

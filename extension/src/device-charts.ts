@@ -67,6 +67,9 @@ export function energyExample(input:ElectronicInput) {
   hours.setAttribute('aria-label',mode+' hours per day');
   const caption = node('figcaption');
   const output = node('output');
+  const duration = node('span');
+  const total = node('strong');
+  output.append(mode+' per day ',duration,' ',total);
   caption.append(output);
   const watts = Number(input.value);
   const annual = (h:number)=>Number((watts*h*365/1000).toPrecision(3));
@@ -88,8 +91,10 @@ export function energyExample(input:ElectronicInput) {
     const y = watts ? x : '0%';
     plot.style.setProperty('--x',x);
     plot.style.setProperty('--y',y);
+    hours.style.setProperty('--progress',x);
     hours.setAttribute('aria-valuetext',h+' hours per day');
-    output.value = mode+' · '+h+' h/day ≈ '+annual(h)+' kWh/year';
+    duration.textContent = h+' h';
+    total.textContent = annual(h)+' kWh/year';
   }
   hours.oninput = refresh;
   refresh();

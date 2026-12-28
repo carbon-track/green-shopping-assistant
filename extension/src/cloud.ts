@@ -46,7 +46,7 @@ export function energyDetails(energy: EnergyMatch) {
   const box = document.createElement('div');
   const link = document.createElement('a');
   link.href = energyUrl(energy);
-  link.textContent = 'ENERGY STAR candidate ' + energy.id + ' ↗';
+  link.textContent = 'ENERGY STAR candidate ' + energy.id;
   link.target = '_blank';
   link.rel = 'noopener noreferrer';
   box.append(link,document.createElement('br'),[energy.metrics.join(' · '), 'Updated ' + energy.updated].filter(Boolean).join(' · '));

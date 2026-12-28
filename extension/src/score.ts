@@ -1,7 +1,7 @@
-import { scoreBlock } from './score-block';
+import { scoreBlock, scoreDetails } from './score-block';
 import { electronicSummary, electronicsCss } from './electronic-view';
 import { appleReport, type Preview } from './product-preview';
-import type { Rating } from '../../src/shared/contracts';
+import type { Grade, Rating } from '../../src/shared/contracts';
 import { fields, metrics, type Product } from '../../src/shared/products';
 import { airEfficiency, estimateLedEfficacy, INDICATORS_V1, LED_EFFICACY_PREVIEW as profile, listingIndicator } from '../../src/worker/domain';
 import { datasets, type Receipt } from '../../src/shared/submissions';
@@ -16,21 +16,11 @@ export function paperScore(rating: Rating, score: string) {
     range + 'Rule ' + rating.profileVersion + (rating.provisional ? ' · Provisional' : ''),rating.provisional || rating.upperGrade !== rating.grade);
 }
 
-function indicatorDetails(basis: string, source: string) {
-  const details = document.createElement('details');
-  const title = document.createElement('summary');
-  title.textContent = 'How this score works';
-  const info = document.createElement('p');
-  const bands = Object.entries(INDICATORS_V1.bands).map(([grade,min]) => grade + ' ≥ ' + min).join(' · ');
-  info.textContent = 'EcoPick ' + INDICATORS_V1.version + ' · ' + basis + ' ' + bands
-    + ' · E below 20, before rounding. Single indicator only. No certification or overall environmental rating.';
-  const link = document.createElement('a');
-  link.href = source;
-  link.target = '_blank';
-  link.rel = 'noopener noreferrer';
-  link.textContent = 'Reference for this indicator ↗';
-  details.append(title,info,link);
-  return details;
+function indicatorDetails(grade:Grade,basis:string,source:string) {
+  return scoreDetails({
+    grade,bands:INDICATORS_V1.bands,source,version:INDICATORS_V1.version,
+    basis:basis+' This grade covers a single indicator. It does not certify the product or rate its overall environmental impact.',
+  });
 }
 
 export function reviewedAirScore(p: Product, receipt: Receipt) {
@@ -43,7 +33,7 @@ export function reviewedAirScore(p: Product, receipt: Receipt) {
   const wrap = document.createElement('div');
   wrap.append(scoreBlock(result.grade, String(result.score), 'EcoPick · Air cleaning efficiency',
     'IEF ' + ief + ' cfm/W · ENERGY STAR data · ' + energy.updated),
-    indicatorDetails('PM2.5 CADR ' + pm25 + ' cfm. The reference IEF for this size is ' + result.minimum
+    indicatorDetails(result.grade,'PM2.5 CADR ' + pm25 + ' cfm. The reference IEF for this size is ' + result.minimum
       + ' cfm/W. Score = 50 × IEF ÷ reference, capped at 100.', INDICATORS_V1.air.source));
   return wrap;
 }
@@ -95,7 +85,7 @@ export function listingSummary(product: Product, full = false,preview?:Preview) 
   }
   if (estimate && 'grade' in estimate) {
     wrap.append(scoreBlock(estimate.grade, String(estimate.score), estimate.name, estimate.value + ' · Unverified'));
-    if (full) wrap.append(indicatorDetails(estimate.basis,estimate.source));
+    if (full) wrap.append(indicatorDetails(estimate.grade,estimate.basis,estimate.source));
     return {wrap,facts,hasResult:true};
   }
   if (!result) {
@@ -112,22 +102,12 @@ export function listingSummary(product: Product, full = false,preview?:Preview) 
   wrap.append(scoreBlock(result.grade, String(result.score),profile.name,
     Number(result.efficacy.toFixed(1)) + ' lm/W · Unverified'));
   if (full) {
-    const details = document.createElement('details');
-    const title = document.createElement('summary');
-    title.textContent = 'How this estimate works';
-    const info = document.createElement('p');
     const {lumens,watts} = product.specs;
-    const bands = Object.entries(profile.thresholds).map(([grade,min]) => grade + ' ≥ ' + min).join(' · ');
-    info.textContent = 'Rule ' + profile.version + ' · ' + lumens + ' lm ÷ ' + watts + ' W. The score is the rounded percentage of '
-      + profile.reference + ' lm/W, capped at 100. Grades use unrounded lm/W. ' + bands
-      + ' · E below ' + profile.thresholds.D + '. Based on listing values only. No certification or overall environmental rating.';
-    const link = document.createElement('a');
-    link.href = profile.source;
-    link.target = '_blank';
-    link.rel = 'noopener noreferrer';
-    link.textContent = 'Reference thresholds · Annex II ↗';
-    details.append(title,info,link);
-    wrap.append(details);
+    wrap.append(scoreDetails({
+      grade:result.grade,bands:profile.thresholds,source:profile.source,version:profile.version,efficacy:true,
+      basis:lumens+' lm ÷ '+watts+' W. The score is the rounded percentage of '+profile.reference
+        +' lm/W, capped at 100. Based on listing values only. No certification or overall environmental rating.',
+    }));
   }
   return {wrap,facts,hasResult:true};
 }

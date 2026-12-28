@@ -5,8 +5,8 @@ export default function ExtensionGuide() {
   const zh = new URLSearchParams(location.search).get('lang') === 'zh';
   const t = (en: string, cn: string) => zh ? cn : en;
   const steps = [
-    [t('Check the selected product', '查看当前商品'), t('On Amazon.com in desktop Chrome, click the green leaf for a quick preview. Choose “View details in side panel” for more information. Hover over the leaf and drag the six dots to move it.', '在桌面 Chrome 打开 Amazon 美国站商品页，点击绿色叶子预览商品信息。选择「View details in side panel」可在侧栏查看详情。悬停后拖动六个点可调整位置。')],
-    [t('Save on this device', '保存到本机'), t('Choose “Save on device” to keep a local copy. Open “Saved products” to search, export or remove entries.', '点击「Save on device」即可保存在当前浏览器。进入「Saved products」可搜索、导出或逐条移除。')],
+    [t('Check the selected product', '查看当前商品'), t('On Amazon.com in desktop Chrome, click the green leaf for a quick preview. Choose “View details” for more information. Hover over the leaf and drag the six dots to move it.', '在桌面 Chrome 打开 Amazon 美国站商品页，点击绿色叶子预览商品信息。选择「View details」可在侧栏查看详情。悬停后拖动六个点可调整位置。')],
+    [t('Save on this device', '保存到本机'), t('Choose “Save on device” to keep a local copy. Use the “Saved products” bookmark in the side panel header to search, export or remove entries.', '点击「Save on device」即可保存在当前浏览器。点击侧栏顶部的「Saved products」书签图标可搜索、导出或逐条移除。')],
     [t('Submit for cloud review', '自愿提交云端审核'), t('Confirm to share the ASIN, category, brand, model, barcode and specs. Automatic submission starts off and lasts only for the current side panel session.', '点击「Submit for cloud review」并确认后，才会提交商品编号、品类、品牌、型号、条码和规格。自动提交默认关闭，开启后只在本次侧栏会话内生效。')],
   ];
   const title = t('Check a product without leaving Amazon.', '在 Amazon 商品页直接查看环保信息');

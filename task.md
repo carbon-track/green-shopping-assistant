@@ -210,3 +210,15 @@
 - 扩展 0.3.7 在 `extension/src/panel.ts` 和 `panel-style.ts` 为有分析或匹配依据的当前规格显示红点和读屏提示。未支持、无结果、仅商家声明或规格冲突时保留纯叶入口。
 - 小窗或侧栏查看结果后清除提醒，按当前页面 ASIN 在内存中记忆已读状态。保留点击打开、悬停拖动和原评分规则。同步更新规格和品类文档。
 - 通过 `pnpm typecheck`、`pnpm test`（73 项）、`pnpm build`（独立目录）、预览扩展构建、ZIP 校验和[隔离 Chrome 模拟回放](docs/acceptance/2026-12-25-leaf-notice.md)。未在真实 Amazon 验证，未发布。
+
+## 2026-12-28 · 功能 · Pico 商品小窗和详情侧栏改版
+
+- 扩展升至 0.3.8。在 `extension/src/panel.ts`、`panel-style.ts`、`pico-style.ts` 等文件整合商品主图、Pico 与本地草地和夕阳插画，加入圆角报告切换、View details 按钮和圆形书签。默认采用 Pico，保留已选外观。
+- 调整可维修性和侧栏用电图的排版，更新使用指南、规格和浏览器测试。评分和证据规则不变。
+- 通过 `pnpm typecheck`、`pnpm test`（73 项）、`pnpm build`（独立网站输出目录）、`pnpm build:extension:preview`、ZIP 校验和[隔离 Chrome 验收](docs/acceptance/2026-12-28-pico.md)。未在真实 Amazon 和 Honey 环境验证，未部署或发布。
+
+## 2026-12-28 · 重构 · 统一扩展控件与评分说明排版
+
+- 在 `extension/src/controls.ts` 统一侧栏、小窗与已保存商品页的链接、开关和选择器。刷新与书签移至侧栏顶部，云端审核操作集中展示，评分说明、证据和设置改用整行加减控件。版本升至 0.3.9。
+- 更新用电滑杆和 `extension/src/score-block.ts`，在展开区按原规则显示各档分界及当前等级。同步指南与浏览器测试，未改动评分规则或提交授权逻辑。
+- 通过 `pnpm typecheck`、`pnpm test`（73 项）、`pnpm build`（独立网站输出目录）、`pnpm build:extension:preview`、ZIP 校验和[隔离 Chrome 复测](docs/acceptance/2026-12-28-pico.md)。未在真实 Amazon 或 Honey 环境验证，未部署或发布。

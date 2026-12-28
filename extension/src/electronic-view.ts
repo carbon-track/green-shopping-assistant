@@ -2,7 +2,7 @@ import { ELECTRONICS_V1 as rule, electronicIndicator, INDICATORS_V1, type Electr
 import type { Product } from '../../src/shared/products';
 import type { ElectronicView } from '../../src/shared/electronics';
 import { comparison, energyExample, repairScale } from './device-charts';
-import { scoreBlock } from './score-block';
+import { scoreBlock, scoreDetails } from './score-block';
 
 const accessText = {
   independent:'No charging needed for basic use',
@@ -36,7 +36,7 @@ function indicatorCopy(input:ElectronicInput,category:Product['category']) {
 function link(label:string,href:string) {
   const el = document.createElement('a');
   el.href = href;
-  el.textContent = label+' ↗';
+  el.textContent = label;
   el.target = '_blank';
   el.rel = 'noopener noreferrer';
   return el;
@@ -48,14 +48,10 @@ function result(input:ElectronicInput, product:Product, full:boolean, origin:str
   const card = scoreBlock(score.grade,String(score.score),display.title+' estimate',display.value+' · '+origin);
   const nodes:HTMLElement[] = [card];
   if (!full) return nodes;
-  const more = document.createElement('details');
-  more.className = 'electronics-method';
-  const title = document.createElement('summary');
-  title.textContent = 'How this score works';
-  const basis = document.createElement('p');
-  const bands = Object.entries(INDICATORS_V1.bands).map(([grade,n])=>grade+' ≥ '+n).join(' · ');
-  basis.textContent = 'EcoPick '+rule.version+' · '+display.basis+' '+bands+' · E below 20, before rounding. One indicator only.';
-  more.append(title,basis,link('Reference',display.url));
+  const more = scoreDetails({
+    grade:score.grade,bands:INDICATORS_V1.bands,version:rule.version,
+    basis:display.basis+' This grade covers one indicator only.',source:display.url,
+  });
   nodes.push(input.kind==='standby'||input.kind==='idle' ? energyExample(input) : comparison(input));
   nodes.push(more);
   return nodes;
@@ -75,8 +71,16 @@ export function electronicSummary(product:Product,view:ElectronicView,full:boole
     info.textContent = ref.detail;
     const date = document.createElement('small');
     date.textContent = 'Checked '+rule.checked;
-    if (full && ref.repairScore!==undefined) source.append(repairScale(ref.repairScore));
-    else if (full || !view.referenceIndicator) source.append(info);
+    if (ref.repairScore!==undefined) {
+      if (full) source.append(repairScale(ref.repairScore));
+      else {
+        const value = document.createElement('strong');
+        value.textContent = ref.repairScore+'/10';
+        info.className = 'repair-summary';
+        info.replaceChildren('Repairability',value);
+        source.append(info);
+      }
+    } else if (full || !view.referenceIndicator) source.append(info);
     source.append(link(ref.name,ref.url),date);
     box.append(source);
   }
@@ -88,27 +92,32 @@ export function electronicSummary(product:Product,view:ElectronicView,full:boole
   }
   if (full) {
     for (const input of indicators.slice(1)) box.append(...result(input,product,true,'Unverified'));
-    const tip = document.createElement('p');
+    const tip = document.createElement('div');
     tip.className = 'device-tip';
     tip.textContent = product.category==='headphones' && primary?.kind==='access' && primary.value==='independent'
       ? 'Check whether the cable can be replaced if it wears out.' : view.tip;
     box.append(tip);
     const directory = energyDirectories[product.category];
-    if (directory) box.append(link('Check the ENERGY STAR directory','https://data.energystar.gov/d/'+directory));
+    if (directory) tip.append(link('ENERGY STAR directory','https://data.energystar.gov/d/'+directory));
   }
   return box;
 }
 
 export const electronicsCss = `
-.electronics {display:grid;gap:9px;font:13px/1.43 system-ui;color:#334f41}
+.electronics {display:grid;gap:10px;font:14px/1.45 var(--rounded,system-ui);color:#334f41;grid-template-columns:minmax(0,1fr)}
 .electronics .score div {min-width:0}
 .electronics .score {padding:12px;gap:12px}
-.device-source {font-size:12px;overflow-wrap:anywhere}
+.device-source {font-size:13px;overflow-wrap:anywhere}
 .device-source p {margin-bottom:3px}
-.device-source small {display:inline-block;font-size:11px;margin-left:7px;color:#526359}
-.dialog:has(.electronics) .product-header .product-name {font-size:14px}
+.device-source .repair-summary {display:flex;align-items:center;justify-content:space-between;
+  color:#113f2c;font:650 14px/1.2 var(--rounded,system-ui)}
+.repair-summary strong {font-size:18px}
+.device-source small {display:inline-block;font-size:12px;margin-left:7px;color:#526359}
+.dialog:not([data-appearance=pico]):has(.electronics) .product-header .product-name {font-size:14px}
 .dialog .electronics .score small {font-size:11.5px}
-.device-tip {padding:10px 12px;border-left:3px solid #9abe8b;background:#f4f8f0;border-radius:0 8px 8px 0}
+.device-tip {display:grid;grid-template-columns:20px minmax(0,1fr);gap:8px;
+  padding:13px 14px;background:#edf6e7;border-radius:16px}
+.device-tip a {grid-column:2;justify-self:start}
 #analysis .electronics:has(.score) {padding:0}
 #analysis .electronics > :not(.score,.device-tip) {margin-inline:6px}
 `;

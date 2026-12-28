@@ -524,9 +524,9 @@ test('preview only accepts direct Amazon product image assets',()=>{
     assert.equal(imageURL(bad),undefined,bad);
 });
 
-test('Pico follows a single grade only and unknown preferences fall back to Balanced', () => {
+test('Pico follows a single grade only and unknown preferences fall back to Pico', () => {
   assert.deepEqual(['balanced','nature','pico',null,'unknown'].map(appearance),
-    ['balanced','nature','pico','balanced','balanced']);
+    ['balanced','nature','pico','pico','pico']);
   const grades = ['A','B','C','D','E'] as const;
   assert.deepEqual(grades.map(g=>gradePose(g)),['joy','smile','wilt','worry','ash']);
   for (const grade of grades) assert.equal(gradePose(grade,true),'thinking');

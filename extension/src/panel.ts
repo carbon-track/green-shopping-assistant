@@ -92,9 +92,11 @@ export function mountPanel(actions: PanelActions): Panel {
   const header = element('header', 'header');
   const heading = element('h2', undefined, 'EcoPick');
   heading.id = 'ecopick-heading';
-  const close = element('button', 'close', '×');
+  const close = element('button', 'close');
+  close.append(icon('M5 5l14 14M19 5 5 19'));
   close.setAttribute('aria-label', 'Close EcoPick');
-  const gear = element('button','gear','⚙');
+  const gear = element('button','gear');
+  gear.append(icon('M10 2h4l.6 2.4 1.1.5 2.1-1.2 2.6 2.6-1.2 2.1.5 1.1L22 10v4l-2.3.5-.5 1.1 1.2 2.1-2.6 2.6-2.1-1.2-1.1.5L14 22h-4l-.6-2.4-1.1-.5-2.1 1.2-2.6-2.6 1.2-2.1-.5-1.1L2 14v-4l2.3-.5.5-1.1-1.2-2.1 2.6-2.6 2.1 1.2 1.1-.5Z M15.4 12a3.4 3.4 0 1 0-6.8 0 3.4 3.4 0 1 0 6.8 0'));
   gear.setAttribute('aria-label','Settings');
   gear.setAttribute('aria-expanded','false');
   gear.setAttribute('aria-controls','ecopick-settings');
@@ -104,12 +106,15 @@ export function mountPanel(actions: PanelActions): Panel {
   const listing = element('div','listing');
   const claims = element('div','claims');
   const footer = element('footer','footer');
-  const save = element('button','save','Save');
+  const save = element('button','save');
+  save.append(icon('M5 21V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16l-7-5Z'));
   save.setAttribute('aria-label','Save on this device');
   save.title = 'Save on this device';
   save.addEventListener('click', actions.onSave);
   const feedback = status('');
-  const side = element('button','side','View details in side panel');
+  const side = element('button','side','View details');
+  side.setAttribute('aria-label','View details in side panel');
+  side.prepend(icon('M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z M14 4v16'));
   side.hidden = !chrome.runtime.getURL;
   const sideError = status('');
   sideError.classList.add('side-error');
@@ -118,6 +123,7 @@ export function mountPanel(actions: PanelActions): Panel {
   settings.hidden = true;
   function setSettings(visible: boolean) {
     settings.hidden = !visible;
+    if (visible) popover.scrollTop = 0;
     gear.setAttribute('aria-expanded',String(visible));
   }
   gear.onclick = () => setSettings(settings.hidden);
@@ -259,7 +265,7 @@ export function mountPanel(actions: PanelActions): Panel {
       }
       const energy = number.format(Number(result.annual)) + ' kWh/year';
       badge('Candidate · ' + energy);
-      const link = externalLink('ENERGY STAR ' + result.id + ' ↗',
+      const link = externalLink('ENERGY STAR ' + result.id,
         'https://data.energystar.gov/resource/gaa3-swy6.json?pd_id=' + encodeURIComponent(result.id));
       update(true,element('h3', 'product-name', result.name),
         status('Local preview · Pending identity review · No grade'),
@@ -435,6 +441,17 @@ function externalLink(label: string, url: string): HTMLAnchorElement | null {
   } catch {
     return null;
   }
+}
+
+function icon(d: string) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns,'svg');
+  const path = document.createElementNS(ns,'path');
+  svg.setAttribute('viewBox','0 0 24 24');
+  svg.setAttribute('aria-hidden','true');
+  path.setAttribute('d',d);
+  svg.append(path);
+  return svg;
 }
 
 function element<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K] {

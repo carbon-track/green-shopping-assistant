@@ -4,7 +4,15 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>EcoPick</title>
 <link rel="stylesheet" href="side.css">
-<header><img src="icons/48.png" width="30" height="30" alt="">EcoPick<button id="saved">Saved products</button></header>
+<header>
+  <img src="icons/48.png" width="30" height="30" alt="">EcoPick
+  <button id="refresh" title="Refresh" aria-label="Refresh">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10a8 8 0 1 0-.7 6M20 4v6h-6"/></svg>
+  </button>
+  <button id="saved" title="Saved products" aria-label="Saved products">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16l-7-5Z"/></svg>
+  </button>
+</header>
 <main>
   <section id="analysis" aria-live="polite"></section>
   <section id="claims" class="claims" aria-live="polite"></section>
@@ -12,14 +20,15 @@
   <section id="actions" hidden>
     <button id="local">Save on device</button>
     <p id="notice" role="status"></p>
-    <p id="cloud" role="status"></p>
-    <button id="submit">Submit for cloud review</button>
-    <label><input id="automatic" type="checkbox"> Auto-submit new products while this panel is open</label>
+    <div class="review">
+      <div id="cloud" role="status"></div>
+      <button id="submit">Submit for cloud review</button>
+      <label><span>Auto-submit new products<small>While this panel is open</small></span><input id="automatic" type="checkbox"></label>
+    </div>
   </section>
-  <button id="refresh">Refresh</button>
   <details id="settings" hidden>
     <summary>Settings</summary>
-    <label><input id="usage" type="checkbox" disabled> Share anonymous usage counts</label>
+    <label>Share anonymous usage counts<input id="usage" type="checkbox" disabled></label>
     <a href="https://ecopick.carbontrackapp.com/#privacy" target="_blank" rel="noopener noreferrer">Privacy</a>
   </details>
 </main>

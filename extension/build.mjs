@@ -5,6 +5,8 @@ import { build } from 'esbuild';
 const root = fileURLToPath(new URL('..', import.meta.url));
 const preview = process.argv.includes('--preview');
 const output = new URL(preview ? '../dist/extension-preview/' : '../dist/extension/', import.meta.url);
+// Keep the art local to the shadow root without exposing extension URLs to the page.
+const loader = { '.webp': 'dataurl' };
 
 await mkdir(output, { recursive: true });
 await build({
@@ -12,6 +14,7 @@ await build({
   entryPoints: { side: 'extension/src/side.ts', records: 'extension/src/queue.ts', content: 'extension/src/content.ts', background: 'extension/src/background.ts' },
   outdir: fileURLToPath(output),
   bundle: true,
+  loader,
   minifySyntax: true,
   define: { __AIR_PREVIEW__: JSON.stringify(preview) },
   format: 'iife',
@@ -43,6 +46,7 @@ if (preview) {
     inject: [fileURLToPath(new URL('../tests/extension-check/runtime.ts', import.meta.url))],
     define: { __AIR_PREVIEW__: 'true', 'location.href': JSON.stringify('https://www.amazon.com/dp/ZZCLEAN001') },
     bundle: true,
+    loader,
     target: 'chrome120',
   });
   await cp(new URL('../tests/extension-check/index.html', import.meta.url), new URL('index.html', fixture));

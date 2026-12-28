@@ -5,6 +5,13 @@ import { setTimeout as delay } from 'node:timers/promises';
 // Isolated Chrome profile and synthetic HTML only. API calls intercepted by chromium.mjs.
 export async function checkDiscovery({context, page, session, worker, expectLabel, calls, visit}) {
   const leafY = 257; // 720px viewport, 230px top + half of the 54px leaf.
+  async function capturePopup(name) {
+    if (!process.env.ECOPICK_CAPTURE) return;
+    const {width,height} = page.viewportSize();
+    const top = Math.floor(Math.min(height * .32,252)) - 12;
+    await page.screenshot({path:process.env.ECOPICK_CAPTURE+'-'+name+'.png',animations:'disabled',
+      clip:{x:width-378,y:top,width:378,height:Math.min(height-top,610)}});
+  }
   // Verify both the visible dot and the equivalent screen-reader hint.
   async function expectNotice(expected) {
     const until = Date.now()+3000;
@@ -169,11 +176,12 @@ export async function checkDiscovery({context, page, session, worker, expectLabe
   await page.mouse.click(1230,leafY);
   await delay(300);
   assert.match(await text(),/LED efficacy estimate.*42.*88.9 lm\/W/);
-  if (process.env.ECOPICK_CAPTURE) await page.screenshot({path:process.env.ECOPICK_CAPTURE + '-card.png',clip:{x:930,y:leafY - 70,width:350,height:486}});
+  await capturePopup('card');
   assert.doesNotMatch(await text(),/Could not open|Side panel not connected/);
   assert.equal(await worker.evaluate(async () => (await chrome.runtime.getContexts({contextTypes:['SIDE_PANEL']})).length),0);
   await press(/^Settings$/);
   assert.match(await text(),/Privacy/);
+  await capturePopup('settings-popup');
   await press(/^Settings$/);
   await page.mouse.click(1230,leafY);
   assert.doesNotMatch(await text(),/LED efficacy estimate/);
@@ -242,10 +250,16 @@ export async function checkDiscovery({context, page, session, worker, expectLabe
   await side.setViewportSize({width:340,height:760});
   await side.getByText('LED efficacy estimate').waitFor({timeout:4000});
   assert.match(await side.locator('#analysis').innerText(),/42.*100/);
+  await side.locator('.score-method summary').click();
+  assert.equal(await side.locator('.grade-scale [aria-current] dt').innerText(),'D');
+  assert.deepEqual(await side.locator('.grade-scale dd').allTextContents(),['≥160','≥135','≥110','≥85','<85']);
+  await side.locator('.score-method summary').click();
   const appearance = side.locator('.appearance select');
-  assert.equal(await appearance.inputValue(),'balanced');
-  assert.equal(await side.locator('.scenery .pico').getAttribute('data-pose'),'worry');
+  assert.equal(await appearance.inputValue(),'pico');
+  assert.equal(await side.locator('.score .pico').getAttribute('data-pose'),'worry');
   await side.locator('#settings').evaluate(el=>el.open=true);
+  await appearance.selectOption('balanced');
+  assert.equal(await side.locator('.scenery .pico').getAttribute('data-pose'),'worry');
   await appearance.selectOption('nature');
   assert.equal(await side.locator('.pico').count(),0);
   assert.ok(await side.locator('.hills').isVisible());
@@ -276,8 +290,12 @@ export async function checkDiscovery({context, page, session, worker, expectLabe
   await side.locator('#settings').evaluate(el=>el.open=true);
   await appearance.selectOption('pico');
   assert.equal(await side.locator('.manufacturer-report .pico').getAttribute('data-pose'),'report');
+  assert.match(await side.locator('.manufacturer-report > div').evaluate(el=>getComputedStyle(el).backgroundImage),/data:image\/webp/);
   await side.getByRole('button',{name:'Footprint'}).click();
   assert.match(await side.locator('.manufacturer-report strong:visible').innerText(),/13 kg CO₂e/);
+  await side.setViewportSize({width:280,height:640});
+  assert.ok(await side.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await side.setViewportSize({width:340,height:760});
   await side.getByRole('button',{name:'Materials'}).click();
   assert.equal(await side.locator('.manufacturer-report strong:visible').innerText(),'40%');
   await appearance.selectOption('balanced');
@@ -316,7 +334,7 @@ export async function checkDiscovery({context, page, session, worker, expectLabe
   await side.setViewportSize({width:280,height:760});
   assert.ok(await bars.evaluate(el=>el.scrollWidth<=el.clientWidth));
   await side.setViewportSize({width:340,height:760});
-  await side.locator('.electronics-method summary').click();
+  await side.locator('.score-method summary').click();
   await captureSide('wired-side');
   await page.locator('#productTitle').evaluate(el=>el.textContent='Apple EarPods Headphones with USB-C Plug');
   await side.getByText(/Check this variant/).waitFor({timeout:4000});
@@ -343,7 +361,36 @@ export async function checkDiscovery({context, page, session, worker, expectLabe
   assert.equal(await side.locator('.device-source').count(),1);
   await visit('ZZPOWER001',rows('ZZPOWER001','4K Smart TV','Standby Power','500 mW'));
   await side.getByText(/2.92 kWh\/year/).waitFor({timeout:4000});
+  await appearance.selectOption('pico',{force:true});
+  await side.locator('.score .pico[data-pose=wilt]').waitFor({timeout:3000});
+  assert.match(await side.locator('.score').evaluate(el=>getComputedStyle(el).backgroundImage),/data:image\/webp/);
   await captureSide('power');
+  const method = side.locator('.score-method summary');
+  const preferences = side.locator('#settings summary');
+  for (const summary of [method,preferences]) {
+    assert.equal(await summary.evaluate(el=>getComputedStyle(el).listStyleType),'none');
+    await summary.focus();
+    await side.keyboard.press('Enter');
+    assert.ok(await summary.evaluate(el=>el.parentElement.open));
+  }
+  assert.equal(await side.locator('.grade-scale [aria-current] dt').innerText(),'C');
+  await side.waitForFunction(()=>document.querySelector('#settings').getBoundingClientRect().bottom<=innerHeight+1);
+  assert.deepEqual(await side.locator('.grade-scale dd').allTextContents(),['≥80','≥60','≥40','≥20','<20']);
+  assert.equal(await side.locator('.device-tip a').evaluate(el=>getComputedStyle(el).textDecorationLine),'none');
+  assert.equal(await side.locator('header #refresh').getAttribute('aria-label'),'Refresh');
+  const automatic = side.locator('#automatic');
+  assert.equal(await automatic.isChecked(),false);
+  side.once('dialog',dialog=>dialog.dismiss());
+  await automatic.click();
+  assert.equal(await automatic.isChecked(),false);
+  await side.setViewportSize({width:280,height:660});
+  assert.ok(await side.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await captureSide('controls-narrow');
+  await side.setViewportSize({width:340,height:760});
+  await captureSide('controls');
+  await preferences.click();
+  await method.click();
+  assert.equal(await side.locator('#settings[open],.score-method[open]').count(),0);
   const plot = side.locator('.power-plot');
   await side.locator('.idle-usage input').focus();
   await side.keyboard.press('Home');
@@ -352,7 +399,9 @@ export async function checkDiscovery({context, page, session, worker, expectLabe
   await side.keyboard.press('End');
   await side.getByText(/4.38 kWh\/year/).waitFor({timeout:4000});
   assert.equal(await plot.evaluate(el=>el.style.getPropertyValue('--x')),'100%');
+  assert.equal(await side.locator('.idle-usage input').evaluate(el=>el.style.getPropertyValue('--progress')),'100%');
   await captureSide('energy');
+  await appearance.selectOption('balanced',{force:true});
   await page.locator('tr:nth-child(4) td').evaluate(node=>node.textContent='0.1–0.5 W');
   await side.getByText(/Check this variant/).waitFor({timeout:4000});
   assert.equal(await side.locator('.idle-usage,.score').count(),0);
@@ -441,7 +490,7 @@ export async function checkDiscovery({context, page, session, worker, expectLabe
   await delay(300);
   assert.match(await text(),/category is not supported/);
   assert.doesNotMatch(await text(),/Could not open the side panel/);
-  if (process.env.ECOPICK_CAPTURE) await page.screenshot({path:process.env.ECOPICK_CAPTURE + '-unsupported.png',clip:{x:930,y:leafY - 70,width:350,height:330}});
+  await capturePopup('unsupported');
   await worker.evaluate(() => {
     globalThis.nativeOpen = chrome.sidePanel.open;
     chrome.sidePanel.open = async () => { throw new Error('Simulated panel failure'); };
@@ -449,7 +498,7 @@ export async function checkDiscovery({context, page, session, worker, expectLabe
   await press(/View details in side panel/);
   await delay(250);
   assert.match(await text(),/Could not open the side panel/);
-  if (process.env.ECOPICK_CAPTURE) await page.screenshot({path:process.env.ECOPICK_CAPTURE + '-fallback.png',clip:{x:910,y:leafY - 70,width:370,height:440}});
+  await capturePopup('fallback');
   await worker.evaluate(() => { chrome.sidePanel.open = async () => {}; });
   await press(/View details in side panel/);
   await delay(2050);
@@ -484,7 +533,7 @@ export async function checkDiscovery({context, page, session, worker, expectLabe
   await delay(300);
   assert.match(await text(),/36–46.*100.*Possible grades C–B/);
   console.log('Leaf-only trigger, click, focus, drag, Escape, variant, LED estimate, paper range and side panel passed.');
-  if (process.env.ECOPICK_CAPTURE) await page.screenshot({path:process.env.ECOPICK_CAPTURE + '-paper.png',clip:{x:930,y:leafY - 70,width:350,height:486}});
+  await capturePopup('paper');
   const samples = JSON.parse(await readFile(new URL('../category-cases.json',import.meta.url),'utf8'));
   const names = await queue.locator('select option').evaluateAll(options => Object.fromEntries(options.map(o=>[o.value,o.textContent])));
   for (const [i,[category,name,field,value,key,n]] of samples.entries()) {
@@ -509,7 +558,7 @@ export async function checkDiscovery({context, page, session, worker, expectLabe
   await delay(520);
   assert.match(await text(),/Battery upkeep estimate/);
   assert.doesNotMatch(await text(),/doesn’t rate headphones/);
-  if (process.env.ECOPICK_CAPTURE) await page.screenshot({path:process.env.ECOPICK_CAPTURE+'-wired.png',clip:{x:937,y:218,width:343,height:502}});
+  await capturePopup('wired');
   console.log('Electronics: EarPods, connector change, Pixel, standby simulator, conflicts and popup passed.');
   await visit('ZZPODS0001',airpods);
   await expectLabel(/EcoPick · Headphones/);
@@ -523,10 +572,7 @@ export async function checkDiscovery({context, page, session, worker, expectLabe
   }
   assert.equal(calls.length,beforePods);
   assert.doesNotMatch(JSON.stringify(await queue.evaluate(()=>chrome.storage.local.get(null))),/ZZPODS|TEST-Earbuds|AirPods Pro 3/);
-  const capturePods = async name => {
-    if (process.env.ECOPICK_CAPTURE) await page.screenshot({path:process.env.ECOPICK_CAPTURE+name+'.png',animations:'disabled',clip:{x:937,y:218,width:343,height:502}});
-  };
-  await capturePods('-pods');
+  await capturePopup('pods');
   async function chooseStyle(key) {
     await press(/^Settings$/);
     const {nodes} = await session.send('Accessibility.getFullAXTree');
@@ -539,11 +585,24 @@ export async function checkDiscovery({context, page, session, worker, expectLabe
     await delay(250);
   }
   await chooseStyle('n');
-  await capturePods('-nature');
+  await capturePopup('nature');
   await chooseStyle('p');
-  await capturePods('-cartoon');
+  await capturePopup('cartoon');
   await press(/^Footprint$/);
   assert.match(await text(),/13 kg CO₂e/);
+  await page.setViewportSize({width:1280,height:900});
+  await delay(300);
+  await capturePopup('footprint');
+  // Click the visible segment using a pointer as well as exercising keyboard activation.
+  const {nodes:buttons} = await session.send('Accessibility.getFullAXTree');
+  const materials = buttons.find(n=>n.role?.value==='button' && n.name?.value==='Materials');
+  const {model} = await session.send('DOM.getBoxModel',{backendNodeId:materials.backendDOMNodeId});
+  await page.mouse.click((model.border[0]+model.border[4])/2,(model.border[1]+model.border[5])/2);
+  await delay(300);
+  assert.match(await text(),/40%/);
+  assert.doesNotMatch(await text(),/13 kg CO₂e/);
+  await capturePopup('materials');
+  await page.setViewportSize({width:1280,height:720});
   await page.reload();
   await expectLabel(/EcoPick · Headphones/);
   await expectNotice(true);
@@ -563,7 +622,7 @@ export async function checkDiscovery({context, page, session, worker, expectLabe
   assert.doesNotMatch(await text(),/Listing only|\bVerified\b/);
   assert.equal(calls.length,priorCalls);
   assert.doesNotMatch(JSON.stringify(await queue.evaluate(()=>chrome.storage.local.get(null))),/ZZEPA0000|749174095367/);
-  if (process.env.ECOPICK_CAPTURE) await page.screenshot({path:process.env.ECOPICK_CAPTURE+'-epa.png',clip:{x:937,y:218,width:343,height:502}});
+  await capturePopup('epa');
   console.log('Local EPA records, no submission, score separation, conflicting flow and variant reset passed.');
   await visit('ZZCLAIM001',tee);
   await expectLabel(/EcoPick · T-shirt/);
@@ -581,7 +640,7 @@ export async function checkDiscovery({context, page, session, worker, expectLabe
   const cardText = dialogText(dialog);
   assert.match(cardText,/Environmental claims.*Insufficient evidence.*80% Recycled polyester.*Listing only/);
   assert.doesNotMatch(cardText,/GOTS|Carbon neutral|PRIVATE/);
-  if (process.env.ECOPICK_CAPTURE) await page.screenshot({path:process.env.ECOPICK_CAPTURE+'-popup.png',clip:{x:937,y:218,width:343,height:502}});
+  await capturePopup('popup');
   const revisit = await context.newPage();
   await revisit.goto(new URL('side.html',worker.url()).href);
   await page.bringToFront();
@@ -592,7 +651,7 @@ export async function checkDiscovery({context, page, session, worker, expectLabe
   await press(/^EcoPick/);
   await delay(300);
   assert.match(await text(),/\bVerified\b/);
-  if (process.env.ECOPICK_CAPTURE) await page.screenshot({path:process.env.ECOPICK_CAPTURE+'-checked.png',clip:{x:937,y:218,width:343,height:502}});
+  await capturePopup('checked');
   assert.doesNotMatch(JSON.stringify(await queue.evaluate(()=>chrome.storage.local.get(null))),/Trail Tee|ZZCLAIM001|claims|claim_evidence/);
   console.log('Claim source, scope, conflicting percentage, variant reset, privacy and popup passed.');
   await visit('ZZBOOK0004','<h1 id="productTitle">Notebook cover</h1>');

@@ -4,7 +4,7 @@ import { picoSvg, type Pose } from './pico-art';
 const key = 'ecopick.appearance';
 const styles = { balanced:'Balanced', nature:'Nature', pico:'Pico' };
 export function appearance(value:unknown) {
-  return value === 'nature' || value === 'pico' ? value : 'balanced';
+  return value === 'nature' || value === 'balanced' ? value : 'pico';
 }
 
 const expressions:Record<Grade, Pose> = {A:'joy',B:'smile',C:'wilt',D:'worry',E:'ash'};

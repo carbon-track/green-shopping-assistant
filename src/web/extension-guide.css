@@ -32,9 +32,18 @@ html { scroll-behavior: smooth; }
 .guide-site .brand-mark { width: 32px; height: 32px; background: url('/leaf.png') center/contain no-repeat; }
 .guide-site nav { display: flex; gap: clamp(1.5rem, 3vw, 3.1rem); }
 .guide-site nav a { padding-block: 9px; }
-.guide-site .language { display: flex; align-items: center; gap: 7px; border: 1px solid #bacfbb; padding: 7px 15px; border-radius: 99px; font-size: .9rem; }
-.guide-site .language svg { width: 18px; }
-.guide-site .language:hover { background: var(--leaf); }
+.guide-site .language, .guide-site .back-top {
+  display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border-radius: 50%;
+  background: var(--leaf); color: var(--dark);
+}
+.guide-site :is(.language,.back-top) svg { width: 23px; }
+.guide-site .language:hover { background: #d1eac8; }
+.guide-site footer.wrap { min-height: 104px; }
+.guide-site .signature { display: flex; align-items: center; gap: 20px; }
+.guide-site .signature small { border-left: 1px solid #c8d9c8; padding-left: 20px; }
+.guide-site .signature strong { color: var(--dark); font-weight: 750; }
+.guide-site .back-top { background: var(--dark); color: #e3fabd; width: 48px; height: 48px; }
+.guide-site .back-top:hover { background: #0c432b; }
 .guide-site .stage-notice { text-align: center; background: #eef7cb; }
 .guide-site .hero { background: linear-gradient(var(--paper) 35%, #e1f7e9 89%); text-align: center; }
 .guide-site .intro { position: relative; z-index: 1; padding-top: clamp(3.2rem, 5.4vw, 6.8rem); }
@@ -85,11 +94,13 @@ html { scroll-behavior: smooth; }
 .guide-site .scoring { padding-bottom: 2rem; }
 .guide-site .copy { min-width: 0; }
 .guide-site .copy > p { margin-bottom: 1.5rem; font-size: 1.06rem; }
-.guide-site details { border-top: 1px solid #ccddc9; }
+.guide-site details[data-slide] { overflow: clip; }
 .guide-site summary {
-  display: flex; align-items: center; gap: 10px; min-height: 57px; padding-block: 10px;
+  display: flex; align-items: center; gap: 10px; min-height: 58px; padding-block: 10px; border-top: 1px solid #ccddc9;
   cursor: pointer; list-style: none; font-size: 1.06rem; font-weight: 700; line-height: 1.35;
 }
+.guide-site summary:focus-visible { outline: none; }
+.guide-site summary:focus-visible::after { outline: 2px solid #2f845a; outline-offset: 3px; }
 .guide-site summary::-webkit-details-marker { display: none; }
 .guide-site summary::after {
   content: ''; margin-left: auto; flex: 0 0 28px; height: 28px; color: var(--dark); border-radius: 50%;
@@ -98,7 +109,7 @@ html { scroll-behavior: smooth; }
 }
 .guide-site summary:hover::after { background-color: #c8e7bb; }
 .guide-site details[open] { padding-bottom: 1.15rem; }
-.guide-site details[open] summary::after { background-color: var(--dark); color: white; background-size: 12px 2px, 0 0; }
+.guide-site details[open]:not([data-slide=closing]) summary::after { background-color: var(--dark); color: white; background-size: 12px 2px, 2px 0; }
 .guide-site details p:first-of-type { margin-top: 0; }
 .guide-site details small { display: block; margin-top: .65rem; }
 .guide-site details a { color: var(--dark); font-weight: 700; text-decoration: underline; }
@@ -166,7 +177,8 @@ html { scroll-behavior: smooth; }
   .guide-site .brand { font-size: 1.4rem; }
   .guide-site .brand-mark { width: 27px; height: 27px; }
   .guide-site nav { font-size: clamp(.7rem, 3.4vw, .91rem); }
-  .guide-site .language { padding: 5px 10px; font-size: .82rem; }
+  .guide-site .signature { align-items: flex-start; flex-direction: column; gap: 1px; }
+  .guide-site .signature small { border: 0; padding-left: 3px; }
   .guide-site h1 { font-size: clamp(2.8rem, 13.8vw, 4.25rem); }
   .guide-site h2 { font-size: 10vw; }
   .guide-site .intro p { font-size: 1rem; margin: 1rem auto 1.4rem; }
@@ -184,6 +196,10 @@ html { scroll-behavior: smooth; }
   .guide-site:lang(zh) h2 { font-size: 8.1vw; }
 }
 @media (prefers-reduced-motion: no-preference) {
+  .guide-site summary::after { transition: background-size .2s, background-color .2s, color .2s; }
+  .guide-site :is(.language,.back-top) { transition: background-color .2s; }
+  .guide-site .back-top svg { transition: transform .2s ease-out; }
+  .guide-site .back-top:is(:hover,:focus-visible) svg { transform: translateY(-3px); }
   .guide-site h1 em { animation: underline 510ms 130ms ease-out backwards; }
   @keyframes underline { from { background-size: 0 .12em; } }
   .guide-site .action svg { transition: transform .2s; }

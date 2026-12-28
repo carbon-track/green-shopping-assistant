@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, type MouseEvent } from 'react';
 import { picoSvg, type Pose } from '../../extension/src/pico-art';
 import { leafPath, leafViewBox } from '../shared/brand';
 import { AI_DAILY_DEFAULT } from '../shared/ai';
@@ -17,6 +17,32 @@ function Pico({ pose }: { pose: Pose }) {
 
 function Brand() {
   return <a className="brand" href={zh ? '/?lang=zh' : '/'}><span className="brand-mark" />EcoPick</a>;
+}
+
+// Keep the native disclosure open until its last frame so closing can slide too.
+function slideDetails(event: MouseEvent<HTMLElement>) {
+  const summary = (event.target as Element).closest('summary');
+  const details = summary?.parentElement;
+  if (!summary || !(details instanceof HTMLDetailsElement) ||
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+  event.preventDefault();
+  const opening = !details.open || details.dataset.slide === 'closing';
+  const start = details.getBoundingClientRect().height;
+  // A second click reverses from the currently visible height.
+  details.getAnimations().find(animation => animation.id === 'slide')?.cancel();
+  details.dataset.slide = opening ? 'opening' : 'closing';
+  details.open = true;
+  const end = (opening ? details : summary).getBoundingClientRect().height;
+  const slide = details.animate(
+    [{ height: start + 'px' }, { height: end + 'px' }],
+    { id: 'slide', duration: 260, easing: 'cubic-bezier(.25,.8,.25,1)', fill: 'forwards' },
+  );
+  slide.onfinish = () => {
+    details.open = opening;
+    slide.cancel();
+    delete details.dataset.slide;
+  };
 }
 
 function Walkthrough() {
@@ -155,15 +181,16 @@ export default function ExtensionGuide() {
           <a href="#ai">{t('AI analysis', 'AI 分析')}</a>
           <a href="#privacy">{t('Privacy', '隐私')}</a>
         </nav>
-        <button className="language" onClick={switchLanguage} lang={zh ? 'en' : 'zh-CN'}>
-          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6">
-            <circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4" ry="9.5"/><path d="M3 12h18"/>
-          </svg>{zh ? 'English' : '简体中文'}
+        <button className="language" onClick={switchLanguage} aria-label={t('Switch to Simplified Chinese', '切换到英文')}
+          title={t('Switch language', '切换语言')}>
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+            <circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4.1" ry="9.5"/><path d="M2.5 12h19"/>
+          </svg>
         </button>
       </div>
     </header>
     {import.meta.env.MODE === 'staging' && <p className="stage-notice">Staging preview</p>}
-    <main>
+    <main onClick={slideDetails}>
       <section className="hero">
         <div className="intro wrap">
           <h1>{t('Look beyond ', '看懂商品的')}<em>{t('the listing.', '环保表现。')}</em></h1>
@@ -194,6 +221,16 @@ export default function ExtensionGuide() {
       <AiGuide />
       <div className="tint"><Privacy /></div>
     </main>
-    <footer className="wrap"><Brand /><a href="#top">{t('Back to top', '回到顶部')} ↑</a></footer>
+    <footer className="wrap">
+      <div className="signature">
+        <Brand />
+        <small lang="en">Powered by <strong>CarbonTrack</strong></small>
+      </div>
+      <a className="back-top" href="#top" aria-label={t('Back to top', '回到顶部')} title={t('Back to top', '回到顶部')}>
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M5 4h14M12 20V8m-6 6 6-6 6 6"/>
+        </svg>
+      </a>
+    </footer>
   </div>;
 }

@@ -277,3 +277,9 @@
 - `src/web/ElectronicsGuide.tsx` 复用现有五维规则和机型资料，支持切换完整和缺项示例、查看雷达图、权重、区间与来源。未修改评分规则。
 - 原查询工具仅在本地 review 构建的 `127.0.0.1:8791/check` 保留。同步 README 和规格，保留审核入口及隐私直达链接。
 - 通过 `pnpm typecheck`、`pnpm test`（86 项）、独立目录 `pnpm build` 和 `pnpm build:preview`。隔离 Chrome 使用本地构建验证两种语言、五种屏宽、示例切换与各入口，未部署。
+
+## 2026-12-28 · 功能 · 官网折叠动效、导航图标与 CarbonTrack 署名
+
+- 在 `src/web/ExtensionGuide.tsx` 和 `extension-guide.css` 为官网说明项添加双向滑动，支持中途反向、键盘操作和系统减少动态效果偏好。语言切换和返回顶部改用圆形图标按钮。
+- 官网页脚标志旁和扩展 `extension/side.html` 底部增加 Powered by CarbonTrack。侧栏署名随内容滚动，不遮挡设置。
+- 通过 `pnpm typecheck`、`pnpm test`（86 项）、独立目录 `pnpm build`、网站和扩展预览构建。隔离 Chrome 验证桌面与窄屏动画中间帧、快速切换、键盘与减少动态效果、双语导航、返回顶部和侧栏布局。未部署。

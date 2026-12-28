@@ -107,6 +107,9 @@ async function check(product: Product) {
     if (page) showClaims(page,receipt);
     if (receipt) {
       displayReceipt(cloud,receipt);
+      ai.unavailable(receipt.state==='verified'
+        ? 'AI analysis skipped · Product already reviewed.'
+        : 'AI analysis paused · Product details conflict.');
       const airScore = reviewedAirScore(product,receipt);
       if (airScore) {
         analysis.querySelector('.unrated')?.remove();
@@ -116,10 +119,17 @@ async function check(product: Product) {
       submit.hidden = true;
       return;
     }
-    const view = page?.preview?.electronic;
-    const airMiss = !page?.air || ('issue' in page.air && page.air.unmatched);
-    if (page && !page.error && !page.analysis?.rating && !page.candidate && airMiss &&
-        !view?.conflict && !(view && deviceProfile(product.category,view)?.overall)) ai.offer();
+    if (page) {
+      const view = page.preview?.electronic;
+      if (view?.conflict) ai.unavailable('AI analysis paused · Product details conflict.');
+      else if (page.error || (page.air && 'issue' in page.air && !page.air.unmatched)) {
+        ai.unavailable('AI analysis paused · Refresh after resolving the product lookup.');
+      } else if (page.candidate || page.preview?.report || (page.air && !('issue' in page.air))) {
+        ai.offer('Source found · Automatic analysis skipped.');
+      } else if (page.analysis?.rating || (view && deviceProfile(product.category,view)?.overall)) {
+        ai.offer('Estimate available · Automatic analysis skipped.');
+      } else ai.offer();
+    }
     cloud.textContent = 'No reviewed identity yet.';
     submit.disabled = false;
     scheduleUpload();
@@ -127,6 +137,9 @@ async function check(product: Product) {
     if (epoch !== id) return;
     if (page) showClaims(page,null,true);
     cloud.textContent = 'Cloud lookup unavailable.';
+    ai.unavailable(__AIR_PREVIEW__
+      ? 'AI analysis paused · Check the local Worker on port 8791, then refresh.'
+      : 'AI analysis paused · Product lookup unavailable. Refresh to retry.');
     submit.disabled = false;
   }
 }
@@ -205,7 +218,7 @@ function render(next: PageState | null) {
           cloud.textContent = 'AI and cloud review are off in incognito.';
           submit.hidden = true;
         }
-      } else item.append('Need a brand and model or barcode to save.');
+      } else item.append('Need a brand and model or barcode to save or analyze with AI.');
     }
   }
   const finishedEPA = !changed && page?.checkingEPA && !next.checkingEPA;
@@ -217,6 +230,7 @@ function render(next: PageState | null) {
     if (next.analysis?.rating && !next.analysis.rating.provisional) {
       submit.hidden = true;
       cloud.textContent = 'Already rated.';
+      ai.unavailable('AI analysis skipped · Product already rated.');
     } else void check(selected);
   }
   if (next.saved) {

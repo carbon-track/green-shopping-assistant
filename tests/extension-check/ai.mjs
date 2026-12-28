@@ -28,13 +28,15 @@ for (const preview of [false,true]) {
       if (url.startsWith('chrome-extension://')) return route.continue();
       if (url.startsWith('https://www.amazon.com/dp/')) {
         const asin = url.slice(-10);
+        const pods = asin.endsWith('9');
         return route.fulfill({contentType:'text/html',body:`
-          <h1 id="productTitle">Soft white LED light bulb</h1>
+          <h1 id="productTitle">${pods?'Apple AirPods Pro 3 Wireless Earbuds':'Soft white LED light bulb'}</h1>
           <section id="twister"><button data-asin="${asin}" aria-checked="true">Variant</button></section>
           <table id="productDetails_detailBullets_sections1">
-          <tr><th>ASIN</th><td>${asin}</td></tr><tr><th>Brand</th><td>Example</td></tr>
-          <tr><th>Item model number</th><td>M-001</td></tr>
-          <tr><th>Wattage</th><td>9 W</td></tr><tr><th>Account</th><td>PRIVATE</td></tr></table>`});
+          <tr><th>ASIN</th><td>${asin}</td></tr><tr><th>Brand</th><td>${pods?'Apple':'Example'}</td></tr>
+          <tr><th>Item model number</th><td>${pods?'MFHP4LL/A':'M-001'}</td></tr>
+          ${pods ? '<tr><th>Color</th><td>White</td></tr>' : '<tr><th>Wattage</th><td>9 W</td></tr>'}
+          <tr><th>Account</th><td>PRIVATE</td></tr></table>`});
       }
       if (!url.startsWith(base)) return route.abort();
       const {asin} = req.postDataJSON();
@@ -46,7 +48,7 @@ for (const preview of [false,true]) {
       if (url===base+'ai/analysis') {
         requests.push({asin,client:await req.headerValue('x-ecopick-client'),body:req.postData(),origin:await req.headerValue('origin'),auto:await req.headerValue('x-ecopick-auto')});
         if (asin.endsWith('6')) return route.fulfill({status:429,headers:{'X-EcoPick-Limit':'30','X-EcoPick-Remaining':'0'},json:{error:{code:'budget'}}});
-        if (asin.endsWith('7')) return route.fulfill({json:{skipped:'source'}});
+        if (asin.endsWith('7') && requests.at(-1).auto) return route.fulfill({json:{skipped:'source'}});
         if (asin.endsWith('8')) return route.fulfill({status:503,json:{error:{code:'ai-disabled'}}});
         if (asin.endsWith('2')) await delay(1200);
         return route.fulfill({headers:{'X-EcoPick-Limit':'30','X-EcoPick-Remaining':'29'},json:{advice:{insight:'The bulb draws 9 W during use.',
@@ -68,6 +70,8 @@ for (const preview of [false,true]) {
     const button = side.locator('#ai button');
     const toggle = side.locator('#auto-ai');
     await side.locator('#ai h3').waitFor();
+    assert.match(await side.locator('#ai h3').innerText(),/AI analysis/);
+    assert.equal((await side.locator('#ai-quota').textContent()).includes('Local preview'),preview);
     assert.equal(await toggle.isChecked(),true);
     assert.equal(requests.length,1);
     assert.equal(requests[0].auto,'1');
@@ -106,17 +110,39 @@ for (const preview of [false,true]) {
       await visit(n);
       await side.getByText(hint).waitFor();
       if (n===6) assert.match(await side.locator('#ai-quota').textContent(),/0 of 30/);
+      if (n===7) {
+        assert.equal(await button.innerText(),'Analyze with AI');
+        await button.evaluate(el=>el.click());
+        await side.locator('#ai h3').waitFor();
+        assert.equal(requests.at(-1).auto,null);
+      }
     }
     assert.notEqual(requests.at(-1).client,requests[0].client);
     assert.equal(requests.at(-1).client,requests.at(-2).client);
     assert.deepEqual(uploads,[]);
     await visit(4);
     await side.getByText('Identity verified').waitFor();
+    assert.match(await side.locator('#ai').innerText(),/already reviewed/);
     assert.ok(await button.isHidden());
     await visit(5);
     await side.getByText('Cloud lookup unavailable.').waitFor();
     assert.ok(await button.isHidden());
-    assert.equal(requests.length,6);
+    assert.match(await side.locator('#ai').innerText(),preview?/8791/:/lookup unavailable/);
+    assert.equal(requests.length,7);
+    await visit(9);
+    await side.getByText(/Source found · Automatic analysis skipped/).waitFor();
+    await toggle.evaluate(el=>el.click());
+    await toggle.evaluate(el=>el.click());
+    await delay(2300);
+    assert.equal(await toggle.isChecked(),true);
+    assert.equal(requests.length,7);
+    assert.equal(await button.innerText(),'Analyze with AI');
+    if (process.env.ECOPICK_CAPTURE) await side.screenshot({path:process.env.ECOPICK_CAPTURE+'-pods.png',animations:'disabled'});
+    await button.evaluate(el=>el.click());
+    await side.locator('#ai h3').waitFor();
+    assert.equal(requests.length,8);
+    assert.equal(requests.at(-1).auto,null);
+    assert.deepEqual(uploads,[]);
     console.log(preview?'Preview checks passed':'Standard checks passed');
   } finally { await context.close(); }
 }

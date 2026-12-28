@@ -1,3 +1,4 @@
+import './style.css';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { parseAmazonLookup } from '../shared/amazon';
 import type { AnalysisResponse, ApiErrorResponse, ExamplesResponse } from '../shared/contracts';

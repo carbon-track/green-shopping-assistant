@@ -7,6 +7,7 @@ const clientKey = 'ecopick-ai-daily-client';
 const disclosure = 'EcoPick receives product ID, category, brand, model, barcode and specs. Pinaic receives category, brand, model and specs. Suggestions are cached for seven days and visible to reviewers for matching submissions.';
 const errors:Record<string,string> = {
   'ai-disabled':'AI analysis is unavailable on this server.',
+  'ai-unavailable':'The AI provider couldn’t return a usable answer. Try again later.',
   'invalid-client':'Reload the EcoPick extension and try again.',
   'budget':'Daily AI limit reached. Resets at 00:00 UTC.',
   'rate-limited':'Too many requests. Try again in a minute.',
@@ -34,7 +35,7 @@ function element<K extends keyof HTMLElementTagNameMap>(tag:K,text:string) {
 }
 
 function showResult(host:HTMLElement,{advice,generated}:AiResult) {
-  host.replaceChildren(element('h3','Pico · AI suggestions'),element('small','Unverified · '+AI_MODEL+' · '+generated.slice(0,10)),
+  host.replaceChildren(element('h3','Pico · AI analysis'),element('small','Unverified · '+AI_MODEL+' · '+generated.slice(0,10)),
     element('p',advice.insight));
   for (const [name,line] of [['What to check',advice.check],['Compare options',advice.compare]]) {
     const group = document.createElement('details');
@@ -47,10 +48,12 @@ export function aiView(settings:HTMLElement,request:(auto:boolean)=>void) {
   const host = document.querySelector<HTMLElement>('#ai')!;
   const toggle = settings.querySelector<HTMLInputElement>('#auto-ai')!;
   const quota = settings.querySelector<HTMLElement>('#ai-quota')!;
-  quota.textContent = AI_DAILY_DEFAULT+' per day · Resets at 00:00 UTC';
+  const server = __AIR_PREVIEW__ ? 'Local preview · ' : '';
+  quota.textContent = server+AI_DAILY_DEFAULT+' per day · Resets at 00:00 UTC';
   let timer:number|undefined;
   let controller:AbortController|undefined;
   let pending:boolean|undefined;
+  let manualReason:string|undefined;
   let done = false;
   let ready = false;
 
@@ -59,13 +62,21 @@ export function aiView(settings:HTMLElement,request:(auto:boolean)=>void) {
     controller?.abort();
     controller = undefined;
     pending = undefined;
+    manualReason = undefined;
     done = false;
     host.hidden = true;
     host.replaceChildren();
   }
 
+  function unavailable(reason:string) {
+    reset();
+    done = true;
+    host.hidden = false;
+    host.replaceChildren(element('small',reason));
+  }
+
   function start(auto:boolean) {
-    if (host.hidden || done || controller || pending!==undefined || (auto && !toggle.checked)) return;
+    if (host.hidden || done || controller || pending!==undefined || (auto && (!toggle.checked || manualReason))) return;
     clearTimeout(timer);
     if (!auto && !confirm('Analyze this product with AI? '+disclosure)) return;
     pending = auto;
@@ -73,11 +84,16 @@ export function aiView(settings:HTMLElement,request:(auto:boolean)=>void) {
     request(auto);
     timer = window.setTimeout(()=> {
       pending = undefined;
-      offer('Refresh the Amazon tab and try again.');
+      renderOffer('Refresh the Amazon tab and try again.');
     },3000);
   }
 
-  function offer(error?:string) {
+  function offer(reason?:string) {
+    manualReason = reason;
+    renderOffer();
+  }
+
+  function renderOffer(error?:string) {
     if (done) return;
     clearTimeout(timer);
     host.hidden = false;
@@ -85,11 +101,12 @@ export function aiView(settings:HTMLElement,request:(auto:boolean)=>void) {
     button.onclick = ()=>start(false);
     host.replaceChildren(button);
     if (error) host.prepend(element('p',error));
+    else if (manualReason) host.prepend(element('small',manualReason));
     else if (ready && toggle.checked) {
       const off = element('button','Turn off auto-analysis');
       off.className='ai-off';
       off.onclick=()=>toggle.click();
-      host.replaceChildren(element('strong','Pico will check these specs with Pinaic'),off);
+      host.replaceChildren(element('strong','AI analysis with Pinaic starts in 2 seconds'),off);
       timer = window.setTimeout(()=>start(true),2000);
     }
   }
@@ -100,7 +117,7 @@ export function aiView(settings:HTMLElement,request:(auto:boolean)=>void) {
     toggle.checked=enabled;
     if (pending===true && !enabled) reset();
     else if (host.hidden || done || pending!==undefined) return;
-    offer();
+    renderOffer();
   }
 
   if (!chrome.extension.inIncognitoContext) {
@@ -140,29 +157,28 @@ export function aiView(settings:HTMLElement,request:(auto:boolean)=>void) {
       if (task.signal.aborted) return;
       const remaining=res.headers.get('X-EcoPick-Remaining');
       const limit=res.headers.get('X-EcoPick-Limit');
-      if (remaining!==null && limit) quota.textContent=remaining+' of '+limit+' left · Resets at 00:00 UTC';
+      if (remaining!==null && limit) quota.textContent=server+remaining+' of '+limit+' left · Resets at 00:00 UTC';
       if (res.ok && auto && data.skipped==='source') {
-        host.replaceChildren(element('strong','Matching source found · Unverified'));
-        done=true;
+        offer('Matching source found · Unverified. Automatic analysis skipped.');
         return;
       }
       if (!res.ok) {
         const code = data?.error?.code;
         if (code==='budget') {
-          host.replaceChildren(element('strong',errors.budget));
+          unavailable(errors.budget);
           return;
         }
-        if (Object.hasOwn(errors,code)) return offer(errors[code]);
+        if (Object.hasOwn(errors,code)) return renderOffer(errors[code]);
         throw new Error();
       }
       if (!validGuidance(data.advice) || !Number.isFinite(Date.parse(data.generated))) throw new Error();
       showResult(host,data);
       done = true;
     } catch {
-      if (!task.signal.aborted) offer('Couldn’t analyze this product. Try again later.');
+      if (!task.signal.aborted) renderOffer('Couldn’t analyze this product. Try again later.');
     } finally {
       if (controller===task) { controller = undefined; pending = undefined; }
     }
   }
-  return {reset,offer,run};
+  return {reset,offer,unavailable,run};
 }

@@ -115,7 +115,7 @@ export function mountPanel(actions: PanelActions): Panel {
   const feedback = status('');
   const side = element('button','side','View details');
   side.setAttribute('aria-label','View details in side panel');
-  side.prepend(icon('M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z M14 4v16'));
+  side.append(icon('M4 12h16m-7-7 7 7-7 7'));
   side.hidden = !chrome.runtime.getURL;
   const sideError = status('');
   sideError.classList.add('side-error');

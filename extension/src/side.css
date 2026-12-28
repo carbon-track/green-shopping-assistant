@@ -29,6 +29,8 @@ header button:hover {background:#d3eacc}
 header svg {width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round}
 #refresh {margin-left:auto}
 @media(prefers-reduced-motion:no-preference) {
+  main {animation:show-details .22s cubic-bezier(.2,.7,.3,1)}
+  @keyframes show-details {from {transform:translateX(-12px);opacity:0}}
   #refresh svg {transition:transform .35s ease}
   #refresh:hover svg {transform:rotate(45deg)}
 }
@@ -155,6 +157,7 @@ body[data-appearance=pico] {background:#fbfef8;--gutter:16px}
 #analysis .profile-method p {font-size:13px}
 
 #ai {background:linear-gradient(130deg,#eff8e8,#e2f4ed);border:1px solid #cde5d1;border-radius:16px;padding:14px;gap:8px}
+#ai:has(> small:only-child) {background:none;border:0;padding:0 4px}
 #ai button {color:#124f36;border-color:#abd0b2;min-height:44px}
 #ai button::before,#ai h3::before {content:'✦';margin-right:7px;color:#297046}
 #ai h3 + small {margin-top:-6px;font-size:12px}

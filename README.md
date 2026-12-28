@@ -1,6 +1,6 @@
 # EcoPick
 
-EcoPick rates the materials and sales packaging of U.S. Letter copy paper sold on Amazon.com. The [website](https://ecopick.carbontrackapp.com) and a desktop Chrome extension use the same Worker API and reviewed D1 catalog.
+EcoPick shows environmental evidence for the selected Amazon.com product in a desktop Chrome side panel. The [website](https://ecopick.carbontrackapp.com) explains the extension, five-factor electronics estimates, AI guidance and privacy. Its examples run locally without product, AI or telemetry requests.
 
 ## Local development
 
@@ -14,7 +14,7 @@ pnpm exec wrangler d1 migrations apply DB --local
 pnpm dev
 ```
 
-In another terminal, run `pnpm exec tsx scripts/seed-demo.ts http://localhost:8787`. Open the local site and use a demo example to see a scored item and an alternative. The demo catalog and quotes are synthetic. Run `pnpm typecheck` and `pnpm test` before publishing.
+Open the local site to preview the guide. No catalog is required. For synthetic products and quotes, start the [local checker](#check-a-real-product-locally-without-quotes) without the production flag and run `pnpm exec tsx scripts/seed-demo.ts http://127.0.0.1:8791` in place of the real sample import. Run `pnpm typecheck` and `pnpm test` before publishing.
 
 Use the git-ignored root `.env` for local development and operator scripts. See [.env.example](.env.example). Set `ADMIN_API_KEY` for the local Worker and local imports. Each remote Worker keeps its own `ADMIN_API_KEY` secret. The deployment scripts use `ECOPICK_STAGING_ADMIN_API_KEY` and `ECOPICK_PRODUCTION_ADMIN_API_KEY` for the corresponding target only. Keep these separate from local keys. Existing script operators can still set `ECOPICK_LOCAL_ADMIN_API_KEY` to override the local script key. Shell settings take precedence.
 
@@ -29,6 +29,8 @@ PINAIC_API_KEY=replace_with_your_key
 ```
 
 Run `pnpm dev:ai` and load or reload `dist/extension-preview` at `chrome://extensions`. The command builds the preview, applies migrations to the local D1 database in `.wrangler/cloud-review` and starts the Worker at `http://127.0.0.1:8791`. Restart after editing secrets. Both builds start with **Settings → Auto-analyze with AI** on. The side panel waits two seconds after an eligible lookup miss and reconfirms the selected product. Turning it off persists across panel sessions and leaves the manual button available. Automatic submission is independent, starts off and requires separate confirmation. Use **Auto-submit new products** for collection and a separate `REVIEW_API_KEY` for the [local pending queue](http://127.0.0.1:8791/review).
+
+On Amazon.com, refresh the product tab after reloading the extension, then open the leaf and choose **View details →**. Check for **Local preview** in the AI settings to confirm the panel uses port 8791. The `/review` page displays existing submissions and cached suggestions. Opening it does not start an analysis. If a source or estimate is available for an unreviewed product, choose **Analyze with AI** to request a one-off explanation. Reviewed products, conflicting details and failed lookups remain blocked.
 
 Both `pnpm dev` and `pnpm dev:ai` explicitly load only `.env` as their settings file. To migrate older setups, copy local bindings from `.dev.vars` to `.env` once without overwriting existing values. The old file is ignored by these commands. The local `secrets.required` list filters operator credentials out of Worker bindings. Wrangler can warn about missing review or ENERGY STAR secrets even when AI is usable. Without a Pinaic key the AI route returns 503 and ordinary checks continue.
 
@@ -59,7 +61,7 @@ Edit the silhouette and palette in [brand.ts](src/shared/brand.ts). Run `pnpm ic
 
 ### Discover products in Chrome
 
-Share the side panel walkthrough in [English](https://ecopick.carbontrackapp.com/extension) or [简体中文](https://ecopick.carbontrackapp.com/extension?lang=zh). It shows how local saving and optional cloud submission work on a monitor listing. See the [production checks](docs/acceptance/2026-12-19-production.md) for release scope.
+Share the side panel walkthrough in [English](https://ecopick.carbontrackapp.com/extension) or [简体中文](https://ecopick.carbontrackapp.com/extension?lang=zh). Both URLs show the same guide as the homepage. Switch between two phone examples to see how missing evidence affects coverage and scoring. See the [production checks](docs/acceptance/2026-12-19-production.md) for release scope.
 
 Run `pnpm build:extension`, then load `dist/extension` as an unpacked extension at `chrome://extensions` (Developer mode). Reload existing Amazon.com tabs after installation. Click the toolbar icon on an English Amazon.com product page to open the native Chrome side panel. The leaf appears on Amazon.com product URLs even for unsupported categories. Click it or press Enter to see a compact product preview. Choose **View details** inside the preview to open the full panel. Hover to reveal a six-dot handle for vertical dragging. The handle also supports the up and down arrow keys. If the panel cannot connect, the preview stays open and lets you retry. Recognition reads the selected ASIN, title and labeled detail rows directly in the browser. It works without a catalog or API key.
 
@@ -125,14 +127,15 @@ To refresh the shopper index, append `--extension` to the import command, then r
 
 ### Check a real product locally without quotes
 
-After building the site and setting up `.env`, start a separate local database for the reviewed paper sample. The production flag exercises the formal rules on your machine. All data stays in the local preview.
+The checker is available only at `http://127.0.0.1:8791/check` in the review build. After setting up `.env`, start a separate local database for the reviewed paper sample. The production flag exercises the formal rules on your machine. All data stays in the local preview.
 
 ```sh
+pnpm build:preview
 pnpm exec wrangler d1 migrations apply DB --local --persist-to .wrangler/paper-preview
-pnpm dev --local --ip 127.0.0.1 --port 8791 --persist-to .wrangler/paper-preview --var APP_ENV:production --var ENABLE_OFFICIAL_OFFERS:false
+pnpm dev --local --ip 127.0.0.1 --port 8791 --assets dist/preview --persist-to .wrangler/paper-preview --var APP_ENV:production --var ENABLE_OFFICIAL_OFFERS:false
 ```
 
-In another terminal, run `pnpm exec tsx scripts/import-real-catalog.ts http://127.0.0.1:8791 --approved`. This replaces the preview catalog. Open [the local checker](http://127.0.0.1:8791/) and paste `https://www.amazon.com/dp/B00154Z0L4`, `amazon.com/dp/B00154Z0L4` or `B00154Z0L4`. While the November 2026 evidence is valid, all three should return Boise ASPEN 30 (C, 27–37) with two A alternatives and no prices. The sample requires a new review when its evidence expires.
+In another terminal, run `pnpm exec tsx scripts/import-real-catalog.ts http://127.0.0.1:8791 --approved`. This replaces the preview catalog. Open [the local checker](http://127.0.0.1:8791/check) and paste `https://www.amazon.com/dp/B00154Z0L4`, `amazon.com/dp/B00154Z0L4` or `B00154Z0L4`. While the November 2026 evidence is valid, all three should return Boise ASPEN 30 (C, 27–37) with two A alternatives and no prices. The sample requires a new review when its evidence expires.
 
 ### Review product identities locally
 
@@ -152,14 +155,14 @@ Search US records by brand, model, official ID or barcode. Enter an exact room s
 
 Open [Match an Amazon product](http://127.0.0.1:8792/#air/B0BN2LZ9JH). A link identifies the ASIN only. The matcher looks up [three research observations](docs/acceptance/2026-12-12-air-matching.md) and locally saved leads. For another ASIN, paste just the single unit's item details with labeled ASIN, Brand, Model Number and UPC rows or enter the identifiers. The parser runs locally. **Save as pending** stores only the ASIN, brand, model, barcode, version and timestamp. Save before switching listings. No Amazon page is fetched.
 
-To test both categories on the website, run `pnpm dev:review`, open Air cleaners and let it sync. With the paper preview database initialized as above, run the following in a separate terminal instead of the standard 8791 command.
+To test both categories in the local checker, run `pnpm dev:review`, open Air cleaners and let it sync. With the paper preview database initialized as above, run the following in a separate terminal instead of the standard 8791 command.
 
 ```sh
 pnpm build:preview
 pnpm dev --local --ip 127.0.0.1 --port 8791 --assets dist/preview --persist-to .wrangler/paper-preview --var APP_ENV:production --var ENABLE_OFFICIAL_OFFERS:false
 ```
 
-Paste `https://www.amazon.com/dp/B0BN2LZ9JH` into [the local checker](http://127.0.0.1:8791/). For unrecognized IDs only, this build sends the ASIN to the local review service. A candidate requires a snapshot fetched within 24 hours and a unique matching brand, exact model and valid barcode. Refresh the Air cleaners view to renew the snapshot. The regular site and extension builds do not query the review service.
+Paste `https://www.amazon.com/dp/B0BN2LZ9JH` into [the local checker](http://127.0.0.1:8791/check). For unrecognized IDs only, this build sends the ASIN to the local review service. A candidate requires a snapshot fetched within 24 hours and a unique matching brand, exact model and valid barcode. Refresh the Air cleaners view to renew the snapshot. The regular site and extension builds do not query the review service.
 
 ### Preview automatic matching in Chrome
 

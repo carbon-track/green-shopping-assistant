@@ -1,3 +1,4 @@
+import './style.css';
 import { useRef, useState, type FormEvent } from 'react';
 import { categories, describeProduct } from '../shared/products';
 import { datasets, energyUrl, type EnergyCategory, type Submission } from '../shared/submissions';

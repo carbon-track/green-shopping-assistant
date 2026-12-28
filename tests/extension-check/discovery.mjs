@@ -600,7 +600,20 @@ export async function checkDiscovery({context, page, session, worker, expectLabe
   assert.match(await text(),/Could not open the side panel/);
   await capturePopup('fallback');
   await worker.evaluate(() => { chrome.sidePanel.open = async () => {}; });
+  await page.emulateMedia({reducedMotion:'no-preference'});
   await press(/View details in side panel/);
+  const details = (await session.send('Accessibility.getFullAXTree')).nodes
+    .find(n=>n.role?.value==='button' && n.name?.value==='View details in side panel');
+  const {object} = await session.send('DOM.resolveNode',{backendNodeId:details.backendDOMNodeId});
+  const arrowMotion = async () => (await session.send('Runtime.callFunctionOn',{
+    objectId:object.objectId,
+    functionDeclaration:'function(){return getComputedStyle(this.lastElementChild).animationName}',
+    returnByValue:true,
+  })).result.value;
+  assert.equal(await arrowMotion(),'open-details');
+  await page.emulateMedia({reducedMotion:'reduce'});
+  assert.equal(await arrowMotion(),'none');
+  await page.emulateMedia({reducedMotion:null});
   await delay(2050);
   assert.match(await text(),/Side panel not connected/);
   await worker.evaluate(() => { chrome.sidePanel.open = globalThis.nativeOpen; });

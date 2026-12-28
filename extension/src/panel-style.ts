@@ -52,6 +52,15 @@ export const panelCss = `
     .trigger .mark { transition:transform .2s ease-out; }
     .trigger:hover .mark { transform:rotate(10deg) scale(1.07); }
     .dialog:popover-open { animation:unfold .22s ease-out; }
+    .side svg { transition:translate .16s ease-out; }
+    .side:is(:hover,:focus-visible) svg { translate:3px 0; }
+    .side[aria-busy=true] svg { animation:open-details .25s ease-out both; }
+    @keyframes open-details {
+      0% { transform:translateX(0) }
+      50% { transform:translateX(8px); opacity:.3 }
+      51% { transform:translateX(-5px); opacity:0 }
+      100% { transform:translateX(0); opacity:1 }
+    }
     @keyframes unfold { from { opacity:0; transform:scale(.96) } }
     @keyframes arrive { from { opacity:0; transform:translateX(20px) } }
   }

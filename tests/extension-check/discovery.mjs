@@ -232,8 +232,20 @@ export async function checkDiscovery({context, page, session, worker, expectLabe
   const airpods = rows('ZZPODS0001','Apple AirPods Pro 3 Wireless Earbuds with Active Noise Cancellation, Live Translation, Heart Rate Sensing, Hearing Aid Feature, Bluetooth Headphones, Spatial Audio, USB-C Charging','Color','White')
     .replace('Example','Apple').replace('M-ZZPODS0001','MFHP4LL/A')
     + '<img id="landingImage" src="'+productImage+'">';
+  const beatsImage = 'https://m.media-amazon.com/images/I/TEST-Sand._AC_SX679_.jpg';
+  const thumb = beatsImage.replace('SX679','SX48');
+  const restricted = beatsImage.replace('SX679','SX580');
+  const black = beatsImage.replace('Sand','Black');
+  const beats = rows('B0DT2H17F6','Beats Powerbeats Pro 2 Earbuds, HR Monitor, 45H Battery - Quick Sand','Color','Quick Sand')
+    .replace('Example','Beats')
+    + `<aside><img src="${productImage}"></aside>
+       <div id="main-image-container">
+         <div style="display:none"><img src="${black}"></div>
+         <div class="image item selected"><img id="hero" aria-hidden="true" src="${beatsImage}?tracking=123"></div>
+       </div>
+       <div id="altImages"><span class="a-button-selected"><img src="${thumb}"></span></div>`;
   // This is a synthetic illustration, served only to the local browser fixture.
-  await context.route(productImage,route=>route.fulfill({contentType:'image/svg+xml',body:`
+  await context.route(url=>[productImage,beatsImage,thumb,black].includes(url.origin+url.pathname) || url.href===restricted+'?tracking=123',route=>route.fulfill({contentType:'image/svg+xml',body:`
     <svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
       <defs><linearGradient id="g" x2=".45" y2="1"><stop stop-color="#fff"/><stop offset=".55" stop-color="#ebeef1"/><stop offset="1" stop-color="#bac1c9"/></linearGradient>
       <g id="bud" stroke="#a7afb7" stroke-width="2" fill="url(#g)">
@@ -322,6 +334,51 @@ export async function checkDiscovery({context, page, session, worker, expectLabe
   const captureSide = async name=>{
     if (process.env.ECOPICK_CAPTURE) await side.screenshot({path:process.env.ECOPICK_CAPTURE+'-'+name+'.png',fullPage:true,animations:'disabled'});
   };
+  const expectImage = url=>side.waitForFunction(url=>{
+    const img = document.querySelector('#item img');
+    return img?.naturalWidth > 0 && img.src === url;
+  },url,{timeout:4000});
+  await visit('B0DT2H17F6',beats);
+  await side.locator('#item').getByText(/Headphones/).waitFor({timeout:4000});
+  await expectImage(beatsImage);
+  await captureSide('beats');
+  // The original request with query parameters works, but replaying the clean URL fails.
+  await page.locator('#hero').evaluate(img=>img.style.display='none');
+  await expectImage(thumb);
+  await page.locator('#hero').evaluate(img=>img.style.display='');
+  await expectImage(beatsImage);
+  await page.locator('#hero').evaluate((img,url)=>img.src=url+'?tracking=123',restricted);
+  await expectImage(thumb);
+  assert.ok(await page.locator('#hero').evaluate(img=>img.naturalWidth>0));
+  await page.locator('#hero').evaluate((img,url)=>img.src=url,beatsImage);
+  await expectImage(beatsImage);
+  await page.locator('#productDetails_detailBullets_sections1').evaluate(table=>{
+    table.insertRow().innerHTML='<th>Brand</th><td>Conflict</td>';
+  });
+  await side.getByText(/Check the brand/).waitFor({timeout:4000});
+  await expectImage(beatsImage);
+  assert.equal(await side.locator('#actions').isVisible(),false);
+  await page.locator('#productDetails_detailBullets_sections1').evaluate(table=>table.deleteRow(-1));
+  await side.locator('#item').getByText(/Headphones/).waitFor({timeout:4000});
+  await page.locator('#hero').evaluate(img=>img.removeAttribute('src'));
+  await expectImage(thumb);
+  await page.locator('#hero').evaluate((img,url)=>img.dataset.aDynamicImage=JSON.stringify({[url]:[679,679]}),beatsImage);
+  await expectImage(beatsImage);
+  await page.locator('#hero').evaluate((img,url)=>{
+    img.dataset.aDynamicImage = '{';
+    img.dataset.src = url.replace('SX679','SX999');
+    img.dataset.oldHires = url.replace('SX679','SX48');
+  },beatsImage);
+  await expectImage(thumb);
+  await page.evaluate(()=>{
+    document.querySelector('#twister button').dataset.asin='ZZBEATS002';
+    document.querySelector('#id').textContent='ZZBEATS002';
+  });
+  await side.getByText(/ZZBEATS002/).first().waitFor({timeout:4000});
+  assert.equal(await photo.count(),0);
+  await page.locator('#hero').evaluate((img,url)=>img.dataset.src=url,black);
+  await expectImage(black);
+  console.log('Selected gallery, thumbnail, lazy sources, failed image and color change passed.');
   await visit('B0D9ML2N4G',wired);
   await side.getByText('Battery upkeep estimate').waitFor({timeout:4000});
   assert.equal(await side.locator('.score .letter').innerText(),'A');
@@ -550,6 +607,13 @@ export async function checkDiscovery({context, page, session, worker, expectLabe
     if (category !== 'copy-paper') assert.ok(content.includes(String(n)),name + ' — ' + content);
   }
   console.log(samples.length,'product cards, reviewed air efficiency, water scoring, missing data and saved category options passed.');
+  await visit('B0DT2H17F6',beats);
+  await expectLabel(/EcoPick · Headphones/);
+  await press(/^EcoPick/);
+  await delay(450);
+  assert.match(await text(),/Powerbeats Pro 2/);
+  assert.doesNotMatch(await text(),/category is not supported/);
+  await capturePopup('beats-popup');
   const beforePods = calls.length;
   await visit('B0D9ML2N4G',wired);
   await expectLabel(/EcoPick · Headphones/);

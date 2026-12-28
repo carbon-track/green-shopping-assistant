@@ -7,11 +7,17 @@ import { MANUFACTURER_REPORTS_V1 } from '../../src/worker/domain';
 export interface Preview {
   title: string;
   image?: string;
+  imageFallback?: string;
   report?: 'airpods-pro-3';
   electronic?:ElectronicView;
 }
 
-export const mainImages = '#landingImage, #imgBlkFront, #ebooksImgBlkFront, #imgTagWrapperId img, #main-image-container li.selected img.a-dynamic-image';
+const selected = '#main-image-container :is(.selected, [aria-selected="true"]) img';
+const primary = 'img#landingImage, img#imgBlkFront, img#ebooksImgBlkFront, img#main-image, #imgTagWrapperId img, #imageBlock img.a-dynamic-image';
+const thumbnail = '#altImages :is(.a-button-selected, [aria-checked="true"], [aria-selected="true"]) img';
+const otherMain = '#main-image-container img';
+const gallery = [selected, primary, otherMain];
+export const mainImages = [...gallery, thumbnail].join(', ');
 
 export function imageURL(value:string) {
   // Reuse a product asset only. Do not forward query strings, user info or arbitrary URLs.
@@ -20,29 +26,77 @@ export function imageURL(value:string) {
   return value;
 }
 
+function sources(img:HTMLImageElement) {
+  const urls = new Set<string>();
+  function add(value?:string) {
+    const url = value && imageURL(value.split(/[?#]/,1)[0]);
+    if (url) urls.add(url);
+  }
+  // Amazon may leave a placeholder in src until the selected slide loads.
+  if (!img.complete || (img.naturalWidth >= 24 && img.naturalHeight >= 24)) {
+    add(img.currentSrc);
+    add(img.src);
+  }
+  add(img.dataset.src);
+  const dynamic = img.dataset.aDynamicImage;
+  if (dynamic && dynamic.length <= 16384) {
+    try {
+      for (const url of Object.keys(JSON.parse(dynamic))) add(url);
+    } catch { /* A partially populated gallery can still have a high-res URL. */ }
+  }
+  add(img.dataset.oldHires);
+  return [...urls];
+}
+
+// Amazon uses the same asset at different sizes in the main view and thumbnail rail.
+function asset(url:string) {
+  return url.split('/').pop()!.replace(/\.[^.]+$/,'').split('._')[0].replace(/%2b/gi,'+');
+}
+
+function visible(img:HTMLImageElement) {
+  // aria-hidden is also used on visible decorative photos. Check actual visibility.
+  return !img.closest('[hidden],.aok-hidden,.videoThumbnail,[aria-selected="false"]')
+    && img.checkVisibility({checkOpacity:true,checkVisibilityCSS:true});
+}
+
 export function imageReader() {
-  let last: {asin:string;url:string}|undefined;
+  let last: {asin:string;id:string}|undefined;
   return (root:Document,asin:string)=>{
-    const images = root.querySelectorAll<HTMLImageElement>(mainImages);
-    for (const img of images) {
-      if (!img.complete || img.naturalWidth < 32 || img.naturalHeight < 32
-          || img.closest('[hidden],[aria-hidden="true"],.aok-hidden') || !img.getClientRects().length) continue;
-      const url = imageURL(img.currentSrc || img.src);
-      if (!url || (last && last.asin !== asin && last.url === url)) continue;
-      last = {asin,url};
-      return url;
+    const seen = new Set<HTMLImageElement>();
+    const rail = [...root.querySelectorAll<HTMLImageElement>(thumbnail)].filter(visible).flatMap(sources);
+    for (const selector of gallery) {
+      for (const img of root.querySelectorAll<HTMLImageElement>(selector)) {
+        if (seen.has(img)) continue;
+        seen.add(img);
+        if (!visible(img) || (selector === otherMain && img.parentElement?.closest('[aria-hidden="true"]'))) continue;
+        const [image,...alternates] = sources(img);
+        if (!image) continue;
+        const id = asset(image);
+        if (last && last.asin !== asin && last.id === id) continue;
+        last = {asin,id};
+        const imageFallback = [...alternates,...rail].find(url=>url !== image && asset(url) === id);
+        return {image,imageFallback};
+      }
     }
+    const image = rail[0];
+    if (!image || (last && last.asin !== asin && last.id === asset(image))) return;
+    last = {asin,id:asset(image)};
+    return {image};
   };
 }
 
-export function listingPreview(raw:string, product?:Product, image?:string, rows:[string,string][]=[]): Preview {
+export function previewChanged(a?:Preview,b?:Preview) {
+  return a?.title !== b?.title || a?.image !== b?.image || a?.imageFallback !== b?.imageFallback;
+}
+
+export function listingPreview(raw:string, product?:Product, photo?:Pick<Preview,'image'|'imageFallback'>, rows:[string,string][]=[]): Preview {
   const title = raw.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,'').replace(/\s+/g,' ').trim();
   const report = product?.category === 'headphones' && product.brand.toLowerCase() === 'apple'
     && product.model.toUpperCase() === MANUFACTURER_REPORTS_V1.airpods.model
     && /^(?:apple )?airpods pro 3\b/i.test(title)
     && !/\b(?:refurbished|renewed|replacement|bundle|used|pre-owned|multipack|pack of|pro [124]|max)\b/i.test(title);
   const electronic = product && electronics(product,title,rows,report);
-  return report ? {title:'Apple AirPods Pro 3',image,report:'airpods-pro-3',electronic} : {title:title.slice(0,220),image,electronic};
+  return report ? {title:'Apple AirPods Pro 3',...photo,report:'airpods-pro-3',electronic} : {title:title.slice(0,220),...photo,electronic};
 }
 
 export function productHeader(preview:Preview,asin:string,p?:Product) {
@@ -55,9 +109,12 @@ export function productHeader(preview:Preview,asin:string,p?:Product) {
     const img = document.createElement('img');
     img.alt = '';
     img.referrerPolicy = 'no-referrer';
-    img.loading = 'lazy';
     img.decoding = 'async';
-    img.onerror = () => img.remove();
+    const fallback = preview.imageFallback && imageURL(preview.imageFallback);
+    img.onerror = () => {
+      if (fallback && img.src !== fallback) img.src = fallback;
+      else img.remove();
+    };
     img.src = url;
     stage.append(img);
   }

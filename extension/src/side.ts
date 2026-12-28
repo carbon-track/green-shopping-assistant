@@ -1,7 +1,7 @@
 import './side.css';
 import { picoView, scenery } from './pico';
 import { picoCss } from './pico-style';
-import { productHeader, previewCss } from './product-preview';
+import { productHeader, previewCss, previewChanged } from './product-preview';
 import { renderClaims, claimCss } from './claim-view';
 import type { Receipt } from '../../src/shared/submissions';
 import { categories, canSave, describeProduct, type Product } from '../../src/shared/products';
@@ -152,7 +152,7 @@ function render(next: PageState | null) {
   const changed = page?.key !== next.key;
   const summary = changed && 'product' in found && found.category !== 'copy-paper' && !next.loading && !next.air && !next.error
     ? listingSummary(found.product,true,next.preview) : null;
-  if (!changed && next.preview && (next.preview.image !== page?.preview?.image || next.preview.title !== page?.preview?.title)) {
+  if (!changed && next.preview && previewChanged(next.preview,page?.preview)) {
     item.querySelector('.product-header')?.replaceWith(productHeader(next.preview,asin,'product' in found ? found.product : undefined));
     pico.refresh();
   }

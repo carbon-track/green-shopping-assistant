@@ -514,6 +514,19 @@ test('product preview uses listing names and binds the US Apple report to the ex
   assert.doesNotMatch(JSON.stringify(p),/AirPods|image|title|report/);
 });
 
+test('heart-rate features do not turn earbuds into a display or an accessory',()=>{
+  const title = 'Beats Powerbeats Pro 2 Earbuds, HR Monitor, 45H Battery - Quick Sand';
+  const category = (name:string,type='')=>discover(name,[['asin',baseAsin],['item type name',type]],baseAsin)?.category;
+  assert.equal(category(title),'headphones');
+  assert.equal(category(title+' Active Noise Cancelling, IPX4 Sweat & Water Resistant, Secure-Fit Earhooks, Works with Apple & Android Devices'),'headphones');
+  assert.equal(category('Wireless Earbuds with Heart Rate Monitor'),'headphones');
+  assert.equal(category('Secure-Fit Earhooks for Powerbeats Pro 2 Earbuds'),undefined);
+  assert.equal(category('Replacement Earhooks for '+title),undefined);
+  assert.equal(category('Portable HR Monitor'),undefined);
+  assert.equal(category('27 inch Gaming Monitor'),'monitor');
+  assert.equal(category(title,'Computer Monitor'),undefined);
+});
+
 test('preview only accepts direct Amazon product image assets',()=>{
   const good = 'https://m.media-amazon.com/images/I/71Y%2Bz._AC_SX679_.jpg';
   assert.equal(imageURL(good),good);

@@ -3,7 +3,7 @@
 import { candidateKey } from '../../src/shared/epa';
 import { metrics } from '../../src/shared/products';
 import type { Candidate } from '../../src/shared/claims';
-import { imageReader, listingPreview, mainImages } from './product-preview';
+import { imageReader, listingPreview, mainImages, previewChanged } from './product-preview';
 import { detectClaims } from './claims';
 import { parseAmazonProductUrl } from '../../src/shared/amazon';
 import type { AnalysisResponse, ProductHints } from '../../src/shared/contracts';
@@ -114,7 +114,8 @@ function syncPage() {
   const hints = paper && 'product' in found ? parsePaperHints(name, new Map(rows)) : undefined;
   const stable = !hover && selectedAsin !== undefined && name && rows.some(([k]) => k === 'asin')
     && rows.every(([k,v]) => k !== 'asin' || v.toUpperCase() === asin);
-  const preview = stable && ('product' in found || found.category === 'unknown')
+  // A model or barcode conflict blocks analysis, but the selected listing can still show its photo.
+  const preview = stable
     ? listingPreview(name,'product' in found ? found.product : undefined,selectedImage(document,asin),rows) : undefined;
   const claims = stable && ('product' in found || found.category === 'unknown')
     ? detectClaims(name, rows, [...document.querySelectorAll('#feature-bullets li')]
@@ -142,7 +143,7 @@ function syncPage() {
   panel.attach();
   if (pageKey === nextKey) {
     // Gallery and title updates are display-only. Do not restart a lookup or save.
-    if (state && (state.preview?.image !== preview?.image || state.preview?.title !== preview?.title)) {
+    if (state && previewChanged(state.preview,preview)) {
       broadcast({...state,preview});
       panel.showPreview(preview,asin,current);
     }
@@ -326,13 +327,16 @@ function onImageChange(event:Event) {
 }
 document.addEventListener('load',onImageChange,true);
 document.addEventListener('error',onImageChange,true);
-const observer = new MutationObserver(scheduleSync);
+const observer = new MutationObserver(records=>{
+  if (records.some(record=>record.attributeName !== 'style' || (record.target instanceof Element &&
+      record.target.closest('#main-image-container, #imageBlock, #altImages, #imgTagWrapperId, #landingImage')))) scheduleSync();
+});
 observer.observe(document.body, {
   subtree: true,
   childList: true,
   characterData: true,
   attributes: true,
-  attributeFilter: ['aria-checked', 'aria-selected', 'class', 'data-asin', 'src', 'srcset', 'aria-hidden', 'hidden'],
+  attributeFilter: ['aria-checked', 'aria-selected', 'class', 'data-asin', 'src', 'srcset', 'data-src', 'data-a-dynamic-image', 'data-old-hires', 'aria-hidden', 'hidden', 'style'],
 });
 {
   const checkHover = (event: PointerEvent) => {

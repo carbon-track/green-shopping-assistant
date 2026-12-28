@@ -5,7 +5,7 @@ const rules: Record<Category,RegExp> = {
   'copy-paper': /\b(?:copy|multi[- ]?purpose|printer|printing) paper\b/,
   'air-cleaner': /\bair (?:purifiers?|cleaners?)\b/,
   'led-bulb': /\bled\b.*\bbulbs?\b|\bbulbs?\b.*\bled\b/,
-  monitor: /\bmonitors?\b/,
+  monitor: /(?<!\b(?:hr|heart[ -]?rate)[ -])\bmonitors?\b/,
   refrigerator: /\b(?:refrigerators?|fridges?)\b/,
   washer: /\b(?:washing machines?|clothes washers?|(?:front|top)[- ]load(?:ing)? washers?|(?:portable|compact|automatic) washers?)\b/,
   'toilet-paper': /\b(?:toilet (?:paper|tissue)|bath(?:room)? tissue)\b/,
@@ -117,8 +117,10 @@ const accessories = [
 
 export function identify(title: string, type: string): Category | null {
   const lower = title.toLowerCase().replace(/[‐‑]/g,'-');
+  // Secure-fit hooks listed after the earbuds are a feature, not a pack of spare hooks.
+  const headphoneTitle = lower.replace(/(\bear ?buds?\b.*?)\bsecure[- ]fit ear ?hooks?\b(?! for\b)/,'$1');
   if (/\b(?:earpods|ear ?buds?|airpods|galaxy buds\d*|pixel buds|headphones?|wh-1000xm\d)\b/.test(lower) &&
-      /\b(?:replacement|protective|ear ?tips?|ear ?cushions?|ear ?pads?|ear ?hooks?|ear wings?|dust guards?|cleaning|skin|sleeves?|silicone covers?|headbands?|earpod cases?)\b/.test(lower.replace(/\bwith (?:[a-z]+ )?(?:silicone )?ear tips\b/g,''))) return null;
+      /\b(?:replacement|protective|ear ?tips?|ear ?cushions?|ear ?pads?|ear ?hooks?|ear wings?|dust guards?|cleaning|skin|sleeves?|silicone covers?|headbands?|earpod cases?)\b/.test(headphoneTitle.replace(/\bwith (?:[a-z]+ )?(?:silicone )?ear tips\b/g,''))) return null;
   if (/\b(?:pixel \d+a?|galaxy (?:s\d+|a\d+|z |tab)|ipad|iphone|macbook|earpods|wh-1000xm\d|pop icon keys|pebble keys 2)\b/.test(lower)
     && /\b(?:tempered glass|screen protectors?|wallet|mounts?|cases?|skins?|covers?|lens protectors?|digitizers?|replacement|repair kit|screen assembly|stylus|screen replacement|lanyards?)\b/.test(lower)) return null;
   // Allow the bundled case on the earbuds, but exclude standalone cases, tips and accessories.

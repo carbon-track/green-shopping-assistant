@@ -222,3 +222,9 @@
 - 在 `extension/src/controls.ts` 统一侧栏、小窗与已保存商品页的链接、开关和选择器。刷新与书签移至侧栏顶部，云端审核操作集中展示，评分说明、证据和设置改用整行加减控件。版本升至 0.3.9。
 - 更新用电滑杆和 `extension/src/score-block.ts`，在展开区按原规则显示各档分界及当前等级。同步指南与浏览器测试，未改动评分规则或提交授权逻辑。
 - 通过 `pnpm typecheck`、`pnpm test`（73 项）、`pnpm build`（独立网站输出目录）、`pnpm build:extension:preview`、ZIP 校验和[隔离 Chrome 复测](docs/acceptance/2026-12-28-pico.md)。未在真实 Amazon 或 Honey 环境验证，未部署或发布。
+
+## 2026-12-28 · 修复 · 恢复 Amazon 商品主图与心率耳机识别
+
+- 在 `extension/src/product-preview.ts`、`content.ts` 和 `side.ts` 支持选中图库、延迟加载和同图缩略图回退。小窗与侧栏同步更新，切换 ASIN 时排除上一款的同图缩放版本。扩展升至 0.3.10。
+- 在 `extension/src/categories.ts` 区分心率监测、显示器和独立耳钩，补充 Powerbeats Pro 2 用例及商品图规格。评分规则和扩展权限不变。
+- 通过 `pnpm typecheck`、`pnpm test`（74 项）、`pnpm build`（独立网站输出目录）、预览扩展构建、ZIP 校验及[隔离 Chrome 92 类回归](docs/acceptance/2026-12-28-product-images.md)。Amazon 公开请求返回 503，用户随后确认商品图已显示。未发布。

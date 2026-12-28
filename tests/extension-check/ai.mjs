@@ -44,9 +44,12 @@ for (const preview of [false,true]) {
         return route.fulfill({json:{match}});
       }
       if (url===base+'ai/analysis') {
-        requests.push({asin,body:req.postData(),origin:await req.headerValue('origin')});
+        requests.push({asin,client:await req.headerValue('x-ecopick-client'),body:req.postData(),origin:await req.headerValue('origin'),auto:await req.headerValue('x-ecopick-auto')});
+        if (asin.endsWith('6')) return route.fulfill({status:429,headers:{'X-EcoPick-Limit':'30','X-EcoPick-Remaining':'0'},json:{error:{code:'budget'}}});
+        if (asin.endsWith('7')) return route.fulfill({json:{skipped:'source'}});
+        if (asin.endsWith('8')) return route.fulfill({status:503,json:{error:{code:'ai-disabled'}}});
         if (asin.endsWith('2')) await delay(1200);
-        return route.fulfill({json:{advice:{insight:'The bulb draws 9 W during use.',
+        return route.fulfill({headers:{'X-EcoPick-Limit':'30','X-EcoPick-Remaining':'29'},json:{advice:{insight:'The bulb draws 9 W during use.',
           check:'Check the rated hours on the package.',compare:'Compare bulbs with the same lumen output.'},
           generated:'2026-12-28T12:00:00Z',cached:false}});
       }
@@ -63,38 +66,57 @@ for (const preview of [false,true]) {
     await page.bringToFront();
     await side.setViewportSize({width:350,height:780});
     const button = side.locator('#ai button');
-    await button.waitFor();
-    assert.equal(await side.locator('#auto-ai').count(),Number(preview));
-    await delay(1700);
-    assert.equal(requests.length,0);
-    side.once('dialog',d=>d.dismiss());
-    await button.evaluate(el=>el.click());
-    assert.equal(requests.length,0);
-    side.on('dialog',d=>d.accept());
-    if (preview) await side.locator('#auto-ai').evaluate(el=>el.click());
-    else await button.evaluate(el=>el.click());
+    const toggle = side.locator('#auto-ai');
     await side.locator('#ai h3').waitFor();
-    await side.locator('#ai details').first().evaluate(el=>el.open=true);
-    if (preview) await side.getByText(/Submitted · Pending review/).waitFor();
-    assert.deepEqual(uploads,preview?['ZZLIGHT001']:[]);
+    assert.equal(await toggle.isChecked(),true);
     assert.equal(requests.length,1);
+    assert.equal(requests[0].auto,'1');
+    assert.match(requests[0].client,/^[a-f0-9-]{36}$/);
     assert.doesNotMatch(requests[0].body,/PRIVATE|Soft white|amazon.com/);
     assert.equal(requests[0].origin,new URL(worker.url()).protocol+'//'+new URL(worker.url()).host);
-    if (process.env.ECOPICK_CAPTURE) await side.screenshot({path:process.env.ECOPICK_CAPTURE+'-'+(preview?'auto':'manual')+'.png',fullPage:true,animations:'disabled'});
-    if (preview) {
-      await visit(2);
-      await side.getByText(/Pico is analyzing/).waitFor();
-      await visit(3);
-      await side.getByText(/Submitted · Pending review/).waitFor();
-      assert.deepEqual(uploads,['ZZLIGHT001','ZZLIGHT003']);
+    assert.equal(await side.locator('#automatic').isChecked(),false);
+    assert.deepEqual(uploads,[]);
+    assert.match(await side.locator('#ai-quota').textContent(),/29 of 30/);
+    await side.locator('#settings').evaluate(el=>el.open=true);
+    if (process.env.ECOPICK_CAPTURE) await side.screenshot({path:process.env.ECOPICK_CAPTURE+'-'+(preview?'preview':'standard')+'.png',fullPage:true,animations:'disabled'});
+    await visit(2);
+    await side.getByText(/Pico is analyzing/).waitFor();
+    await visit(3);
+    await side.locator('.ai-off').evaluate(el=>el.click());
+    await side.waitForFunction(async()=>(await chrome.storage.local.get('ecopick-auto-ai'))['ecopick-auto-ai']===false);
+    await side.reload();
+    await page.bringToFront();
+    await button.waitFor();
+    await delay(2300);
+    assert.equal(await toggle.isChecked(),false);
+    assert.equal(requests.length,2);
+    assert.equal(await button.innerText(),'Analyze with AI');
+    side.once('dialog',d=>d.dismiss());
+    await button.evaluate(el=>el.click());
+    assert.equal(requests.length,2);
+    side.on('dialog',d=>d.accept());
+    await button.evaluate(el=>el.click());
+    await side.locator('#ai h3').waitFor();
+    assert.equal(requests.length,3);
+    assert.equal(requests.at(-1).auto,null);
+    assert.equal(requests.at(-1).client,requests[0].client);
+    await side.evaluate(async()=>chrome.storage.local.set({'ecopick-ai-daily-client':{day:'2020-01-01',token:'11111111-1111-4111-8111-111111111111'}}));
+    await toggle.evaluate(el=>el.click());
+    for (const [n,hint] of [[6,/Daily AI limit/],[7,/Matching source found/],[8,/AI analysis is unavailable/]]) {
+      await visit(n);
+      await side.getByText(hint).waitFor();
+      if (n===6) assert.match(await side.locator('#ai-quota').textContent(),/0 of 30/);
     }
+    assert.notEqual(requests.at(-1).client,requests[0].client);
+    assert.equal(requests.at(-1).client,requests.at(-2).client);
+    assert.deepEqual(uploads,[]);
     await visit(4);
     await side.getByText('Identity verified').waitFor();
     assert.ok(await button.isHidden());
     await visit(5);
     await side.getByText('Cloud lookup unavailable.').waitFor();
     assert.ok(await button.isHidden());
-    assert.equal(requests.length,preview?3:1);
-    console.log(preview?'Preview auto checks passed':'Manual checks passed');
+    assert.equal(requests.length,6);
+    console.log(preview?'Preview checks passed':'Standard checks passed');
   } finally { await context.close(); }
 }

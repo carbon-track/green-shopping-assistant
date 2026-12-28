@@ -246,3 +246,15 @@
 - `pnpm dev` 和 `pnpm dev:ai` 仅指定根目录 `.env`。本地目录脚本共用 `scripts/load-env.ts` 中的管理密钥读取逻辑，保留旧脚本变量兼容。更新配置示例和 README。
 - `src/worker/ai.ts` 改用手动重定向模式，拒绝 3xx 并限制失败日志内容。新增重定向回归测试。
 - 通过 `pnpm typecheck`、`pnpm test`（82 项）、独立目录构建与[本地 Wrangler、D1 和 Chrome 真实联调](docs/acceptance/2026-12-28-ai.md)。staging 和 production 仅读取 Secret 名称，未发布或改动远端 D1。
+
+## 2026-12-28 · 功能 · 自动补充厂商报告与限制 AI 调用成本
+
+- 先提交已验收的 0.5.0-alpha.1。新增 `src/worker/reports.ts`、`migrations/0006_report_index.sql`，批量同步公开报告、匹配待审商品并保留审核快照。新规则记录于 `algorithm_log.md`，既有评分不变。
+- 扩展 0.5.0-alpha.2 在自动模式优先查来源，额度不足时继续收集。Worker 分别约束每日总调用与自动调用，按相同模型输入复用缓存。审核页显示用量并单独确认资料发布。
+- 类型检查、86 项测试、双版本构建与 ZIP 校验通过。见[本地 Wrangler、D1、公开数据与 Chrome 验收](docs/acceptance/2026-12-28-reports.md)。未部署 staging 或 production。
+
+## 2026-12-28 · 功能 · 默认自动分析与每个扩展安装每日 30 次额度
+
+- 扩展 0.5.0-alpha.3 普通版与预览版均在侧栏默认自动分析，设置持久化，关闭后可手动调用。审核提交独立授权。更新隐私说明、接口与规格。
+- `migrations/0007_ai_install_usage.sql` 和 Worker 以每日随机安装标识合并计算自动及手动额度。保留 IP 短期限流、缓存复用和已有资料跳过，审核页区分全站用量与单安装限额。
+- 通过类型检查、86 项测试、双版本构建、ZIP 校验和[本地 D1 与隔离 Chrome 验收](docs/acceptance/2026-12-28-ai-quota.md)。未部署 staging 或 production。

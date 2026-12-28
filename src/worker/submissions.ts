@@ -4,10 +4,18 @@ import { reconcile, validProduct, type Product } from '../shared/products';
 import type { Receipt, Submission } from '../shared/submissions';
 import { InvalidInput } from './validation';
 import { findCandidate } from './candidates';
+import { findReport } from './reports';
+import type { ReviewedReport } from '../shared/reports';
 import { reviewHint } from './ai';
 import { energyMatch } from './energy';
 
-type Row = Omit<Submission,'product'|'energy'> & {asin:string; payload:string; claim_evidence:string};
+type Row = Omit<Submission,'product'|'energy'> & {asin:string; payload:string; claim_evidence:string; reviewed_report:string|null};
+
+function publishedReport(row:Pick<Row,'reviewed_report'>):ReviewedReport|undefined {
+  if (!row.reviewed_report) return;
+  const report:ReviewedReport = JSON.parse(row.reviewed_report);
+  if (currentClaimReview(report.checkedAt,Date.now())) return report;
+}
 
 function parseProduct(raw: unknown): Product {
   if (!validProduct(raw) || Object.keys(raw).some(k => !['asin','brand','model','barcode','category','specs'].includes(k))
@@ -65,7 +73,8 @@ export async function listSubmissions(db: D1Database, params: URLSearchParams) {
     const product = JSON.parse(row.payload) as Product;
     const candidate = row.status === 'pending' ? await findCandidate(db,product) : undefined;
     const ai = row.status === 'pending' ? await reviewHint(db,product) : undefined;
-    return {product,candidate,ai,status:row.status,revision:row.revision,updated:row.updated,note:row.note,evidence:JSON.parse(row.claim_evidence),energy:await energyMatch(db,product)};
+    const report = row.status==='pending' ? await findReport(db,product) : undefined;
+    return {product,candidate,ai,report,reviewedReport:publishedReport(row),status:row.status,revision:row.revision,updated:row.updated,note:row.note,evidence:JSON.parse(row.claim_evidence),energy:await energyMatch(db,product)};
   }));
   return {items, next:results.length > 20 ? results[19].asin : null};
 }
@@ -87,8 +96,22 @@ export async function decide(db: D1Database, raw: unknown) {
       evidence.push({...source,checkedAt:now});
     }
   }
-  const result = await db.prepare(`UPDATE submission SET status=?,note=?,revision=revision+1,updated=?,claim_evidence=?
-    WHERE asin=? AND revision=? AND status<>?`).bind(status,note.trim(),now,JSON.stringify(evidence),asin,revision,status).run();
+  // Only a separate, explicit review can publish the exact report the reviewer saw.
+  const reportId = (raw as {reportId?:unknown}).reportId;
+  let reviewed:ReviewedReport|null = null;
+  if (reportId!==undefined) {
+    if (status!=='verified' || typeof reportId!=='string' || !/^[a-f0-9]{64}$/.test(reportId))
+      throw new InvalidInput('Invalid report selection.');
+    const row = await db.prepare("SELECT payload FROM submission WHERE asin=? AND revision=? AND status='pending'")
+      .bind(asin,revision).first<{payload:string}>();
+    if (!row) return false;
+    const report = await findReport(db,JSON.parse(row.payload));
+    if (!report || report.id!==reportId) return false;
+    const {id,...data}=report;
+    reviewed={...data,checkedAt:now};
+  }
+  const result = await db.prepare(`UPDATE submission SET status=?,note=?,revision=revision+1,updated=?,claim_evidence=?,reviewed_report=?
+    WHERE asin=? AND revision=? AND status<>?`).bind(status,note.trim(),now,JSON.stringify(evidence),reviewed ? JSON.stringify(reviewed) : null,asin,revision,status).run();
   return !!result.meta.changes;
 }
 
@@ -98,10 +121,10 @@ export async function approvedMatch(db: D1Database, raw: unknown) {
   if (typeof asin !== 'string' || !/^[A-Z0-9]{10}$/.test(asin) || Object.keys(raw as object).length !== 1) {
     throw new InvalidInput('Invalid ASIN.');
   }
-  const row = await db.prepare("SELECT payload,claim_evidence FROM submission WHERE asin=? AND status='verified'").bind(asin).first<Pick<Row,'payload'|'claim_evidence'>>();
+  const row = await db.prepare("SELECT payload,claim_evidence,reviewed_report FROM submission WHERE asin=? AND status='verified'").bind(asin).first<Pick<Row,'payload'|'claim_evidence'|'reviewed_report'>>();
   if (!row) return {match:null};
   const p = JSON.parse(row.payload) as Product;
   const evidence = (JSON.parse(row.claim_evidence) as ReviewedClaim[])
     .filter(e => validSource(e) && currentClaimReview(e.checkedAt,Date.now()));
-  return {match:{asin,...(evidence.length ? {evidence} : {}),brand:p.brand,model:p.model,barcode:p.barcode,category:p.category,energy:await energyMatch(db,p)}};
+  return {match:{asin,reviewedReport:publishedReport(row),...(evidence.length ? {evidence} : {}),brand:p.brand,model:p.model,barcode:p.barcode,category:p.category,energy:await energyMatch(db,p)}};
 }

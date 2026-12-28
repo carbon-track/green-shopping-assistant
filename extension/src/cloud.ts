@@ -1,5 +1,7 @@
 import type { Product } from '../../src/shared/products';
 import { energyUrl, type EnergyMatch, type Receipt } from '../../src/shared/submissions';
+import { publicSource } from '../../src/shared/claims';
+import { reportSummary, reportDataset, reportLicense } from '../../src/shared/reports';
 import { gtin } from '../../review/model';
 
 export const base = __AIR_PREVIEW__ ? 'http://127.0.0.1:8791/api/v1/' : 'https://ecopick.carbontrackapp.com/api/v1/';
@@ -21,7 +23,7 @@ export async function lookup(p: Product): Promise<Receipt | null> {
     || (p.model && match.model && p.model.toLowerCase() !== match.model.toLowerCase())
     || (p.barcode && match.barcode && gtin(p.barcode) !== gtin(match.barcode))) return {state:'conflict',energy:null};
   const sameVariant = p.brand && match.brand && ((p.model && match.model) || (p.barcode && match.barcode));
-  return {state:'verified',energy:sameVariant ? match.energy : null,evidence:sameVariant ? match.evidence : undefined};
+  return {state:'verified',reviewedReport:sameVariant ? match.reviewedReport : undefined,energy:sameVariant ? match.energy : null,evidence:sameVariant ? match.evidence : undefined};
 }
 
 export async function upload({asin,category,brand,model,barcode,specs}: Product): Promise<Receipt> {
@@ -40,6 +42,23 @@ const messages = {
 export function displayReceipt(host: HTMLElement, receipt: Receipt) {
   host.replaceChildren(messages[receipt.state]);
   if (receipt.energy) host.append(energyDetails(receipt.energy));
+  const report = receipt.reviewedReport;
+  if (report && publicSource(report.url)) {
+    const box = document.createElement('div');
+    const link = (url:string,title:string)=>{
+      const a=document.createElement('a');
+      a.href=url;
+      a.textContent=title;
+      a.target='_blank';
+      a.rel='noopener noreferrer';
+      return a;
+    };
+    box.append(link(report.url,report.name+' ↗'),' · '+report.date,document.createElement('br'),reportSummary(report));
+    if (report.repair && publicSource(report.repair.url)) box.append(' · ',link(report.repair.url,'iFixit ↗'));
+    if (report.origin==='Boavizta') box.append(document.createElement('br'),link(reportDataset,'Boavizta'),' · ',link(reportLicense,'ODbL 1.0'));
+    box.append(document.createElement('br'),'Reviewed '+report.checkedAt.slice(0,10));
+    host.append(box);
+  }
 }
 
 export function energyDetails(energy: EnergyMatch) {

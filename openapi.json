@@ -13,10 +13,14 @@
     "/api/v1/ai/analysis": {
       "post": {
         "operationId": "analyzeMiss",
+        "parameters": [
+          { "in": "header", "name": "X-EcoPick-Client", "required": true, "schema": { "type": "string", "format": "uuid" }, "description": "Random v4 token rotated each UTC day per Chrome installation. Manual and automatic requests share the same allowance." },
+          { "in": "header", "name": "X-EcoPick-Auto", "schema": { "type": "string", "enum": ["1"] }, "description": "Check existing sources before calling the model." }
+        ],
         "summary": "Request unverified shopping guidance from the Chrome side panel after a lookup miss.",
         "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Observation" } } } },
         "responses": {
-          "200": { "description": "Suggestions only. No rating or submission.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AiResult" } } } },
+          "200": { "description": "Suggestions or a source match. No rating or submission.", "headers": { "X-EcoPick-Limit": { "schema": { "type": "integer" } }, "X-EcoPick-Remaining": { "schema": { "type": "integer" } } }, "content": { "application/json": { "schema": { "oneOf": [ { "$ref": "#/components/schemas/AiResult" }, { "type": "object", "required": ["skipped"], "properties": { "skipped": { "enum": ["source"] } } } ] } } } },
           "400": { "description": "Invalid observation" },
           "403": { "description": "Expected a Chrome extension origin" },
           "409": { "description": "Ineligible product or analysis in progress" },
@@ -49,10 +53,21 @@
         "summary": "Look up approved identifiers, reviewed claim evidence and a current official candidate by ASIN",
         "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["asin"], "additionalProperties": false, "properties": { "asin": { "$ref": "#/components/schemas/Asin" } } } } } },
         "responses": {
-          "200": { "description": "Null or reviewed identity and available public evidence", "content": { "application/json": { "schema": { "type": "object", "required": ["match"], "properties": { "match": { "oneOf": [{ "type": "null" }, { "allOf": [{ "$ref": "#/components/schemas/Identity" }, { "type": "object", "properties": { "evidence": { "type": "array", "maxItems": 5, "items": { "$ref": "#/components/schemas/ReviewedClaim" } }, "energy": { "$ref": "#/components/schemas/Energy" } } }] }] } } } } } },
+          "200": { "description": "Null or reviewed identity and available public evidence", "content": { "application/json": { "schema": { "type": "object", "required": ["match"], "properties": { "match": { "oneOf": [{ "type": "null" }, { "allOf": [{ "$ref": "#/components/schemas/Identity" }, { "type": "object", "properties": { "reviewedReport": { "$ref": "#/components/schemas/ReviewedReport" }, "evidence": { "type": "array", "maxItems": 5, "items": { "$ref": "#/components/schemas/ReviewedClaim" } }, "energy": { "$ref": "#/components/schemas/Energy" } } }] }] } } } } } },
           "400": { "$ref": "#/components/responses/InvalidInput" },
           "403": { "$ref": "#/components/responses/DisabledSurface" },
           "429": { "$ref": "#/components/responses/RateLimited" }
+        }
+      }
+    },
+    "/api/v1/admin/reports": {
+      "post": {
+        "operationId": "syncReports", "security": [{ "reviewKey": [] }],
+        "summary": "Refresh the public product report index if due. No model requests.",
+        "responses": {
+          "200": { "description": "Index status", "content": { "application/json": { "schema": { "type": "object", "properties": { "entries": { "type": "integer" }, "fetched": { "type": ["integer","null"], "description": "Unix milliseconds" }, "cached": { "type": "boolean" } } } } } },
+          "401": { "description": "Invalid review key" },
+          "503": { "description": "Previous snapshot retained" }
         }
       }
     },
@@ -64,7 +79,7 @@
           { "name": "after", "in": "query", "schema": { "$ref": "#/components/schemas/Asin" } }
         ],
         "responses": {
-          "200": { "description": "Review queue in ASIN order", "content": { "application/json": { "schema": { "type": "object", "properties": { "next": { "type": ["string","null"] }, "items": { "type": "array", "maxItems": 20, "items": { "type": "object", "properties": { "product": { "$ref": "#/components/schemas/Observation" }, "ai": { "$ref": "#/components/schemas/AiResult" }, "candidate": { "$ref": "#/components/schemas/EpaCandidate" }, "revision": { "type": "integer" }, "status": { "type": "string" }, "note": { "type": "string" }, "updated": { "type": "string", "format": "date-time" }, "evidence": { "type": "array", "maxItems": 5, "items": { "$ref": "#/components/schemas/ReviewedClaim" } }, "energy": { "$ref": "#/components/schemas/Energy" } } } } } } } } },
+          "200": { "description": "Review queue in ASIN order", "content": { "application/json": { "schema": { "type": "object", "properties": { "aiUsage": { "$ref": "#/components/schemas/AiUsage" }, "next": { "type": ["string","null"] }, "items": { "type": "array", "maxItems": 20, "items": { "type": "object", "properties": { "product": { "$ref": "#/components/schemas/Observation" }, "ai": { "$ref": "#/components/schemas/AiResult" }, "report": { "$ref": "#/components/schemas/ReportCandidate" }, "reviewedReport": { "$ref": "#/components/schemas/ReviewedReport" }, "candidate": { "$ref": "#/components/schemas/EpaCandidate" }, "revision": { "type": "integer" }, "status": { "type": "string" }, "note": { "type": "string" }, "updated": { "type": "string", "format": "date-time" }, "evidence": { "type": "array", "maxItems": 5, "items": { "$ref": "#/components/schemas/ReviewedClaim" } }, "energy": { "$ref": "#/components/schemas/Energy" } } } } } } } } },
           "401": { "description": "Invalid review key" }
         }
       },
@@ -72,7 +87,7 @@
         "operationId": "decideSubmission", "security": [{ "reviewKey": [] }],
         "requestBody": { "required": true, "content": { "application/json": { "schema": {
           "type": "object", "required": ["asin","status","revision","note"],
-          "properties": { "asin": { "$ref": "#/components/schemas/Asin" }, "status": { "type": "string", "enum": ["verified","rejected","pending"] }, "revision": { "type": "integer", "minimum": 1 }, "note": { "type": "string", "minLength": 1, "maxLength": 500 }, "evidence": { "type": "array", "maxItems": 5, "items": { "$ref": "#/components/schemas/ClaimSource" }, "description": "Only on verification. One public source per distinct claim. Reopening clears all sources." } }
+          "properties": { "asin": { "$ref": "#/components/schemas/Asin" }, "status": { "type": "string", "enum": ["verified","rejected","pending"] }, "revision": { "type": "integer", "minimum": 1 }, "note": { "type": "string", "minLength": 1, "maxLength": 500 }, "reportId": { "$ref": "#/components/schemas/Hash", "description": "Only on explicit acceptance of the current report candidate during verification." }, "evidence": { "type": "array", "maxItems": 5, "items": { "$ref": "#/components/schemas/ClaimSource" }, "description": "Only on verification. One public source per distinct claim. Reopening clears all sources." } }
         } } } },
         "responses": { "200": { "description": "Decision saved" }, "401": { "description": "Invalid review key" }, "409": { "description": "Reload queue and review current revision" } }
       }
@@ -213,6 +228,23 @@
           "barcode": { "type": "string", "description": "Single check-digit-valid GTIN or empty" }
         }
       },
+      "AiUsage": {
+        "type": "object", "required": ["day","daily","calls","automatic"],
+        "properties": {
+          "day": { "type": "string", "format": "date" }, "daily": { "type": "integer" }, "calls": { "type": "integer" },
+          "automatic": { "type": "integer" }
+        }
+      },
+      "Report": {
+        "type": "object", "required": ["name","origin","url","kg","date"],
+        "properties": {
+          "origin": { "enum": ["Apple","Boavizta"] }, "name": { "type": "string" }, "url": { "type": "string", "format": "uri" },
+          "date": { "type": "string" }, "kg": { "type": "number" }, "recycled": { "type": "number" },
+          "repair": { "type": "object", "properties": { "score": { "type": "number" }, "url": { "type": "string", "format": "uri" } } }
+        }
+      },
+      "ReportCandidate": { "allOf": [{ "$ref": "#/components/schemas/Report" }, { "type": "object", "required": ["id"], "properties": { "id": { "$ref": "#/components/schemas/Hash" } } }] },
+      "ReviewedReport": { "allOf": [{ "$ref": "#/components/schemas/Report" }, { "type": "object", "required": ["checkedAt"], "properties": { "checkedAt": { "type": "string", "format": "date-time" } } }] },
       "AiResult": {
         "type": "object", "required": ["advice","generated","cached"], "additionalProperties": false,
         "properties": {

@@ -17,3 +17,9 @@
 .cloud-review .source-editor input[type=url] {flex-basis:65%}
 .cloud-review .source-editor aside {background:#edf6ec;border-radius:10px;margin:10px 0;padding:12px}
 .cloud-review .source-editor aside p {margin:6px 0}
+.cloud-review .report-review {background:#f0f6ed;border-radius:12px;padding:14px;flex-basis:100%}
+.cloud-review .report-source {margin:6px 0 10px}
+.cloud-review .report-source p {margin:4px 0;font-variant-numeric:tabular-nums}
+.cloud-review .report-review label {display:flex;align-items:baseline;gap:8px}
+.cloud-review .report-review input {flex:none;min-width:0;accent-color:var(--dark)}
+.cloud-review .ai-usage {display:flex;align-items:center;flex-wrap:wrap;gap:12px;font-variant-numeric:tabular-nums}

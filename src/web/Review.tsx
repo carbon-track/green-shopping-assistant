@@ -3,9 +3,20 @@ import { categories, describeProduct } from '../shared/products';
 import { datasets, energyUrl, type EnergyCategory, type Submission } from '../shared/submissions';
 import { needsCertificate, needsShare, reviewable, validSource, type Candidate, type ClaimSource } from '../shared/claims';
 import { CLAIM_REVIEW_V1 } from '../worker/domain';
+import { reportDataset, reportLicense, reportSummary, type Report } from '../shared/reports';
 import './review.css';
 
-type Queue = {items:Submission[]; next:string|null};
+function ReportSource({report:r}:{report:Report}) {
+  return <div className="report-source">
+    <a href={r.url} target="_blank" rel="noreferrer">{r.name} ↗</a> · {r.date}
+    <p>{reportSummary(r)}</p>
+    {r.repair && <a href={r.repair.url} target="_blank" rel="noreferrer">iFixit teardown ↗</a>}
+    {r.origin==='Boavizta' && <small>Via <a href={reportDataset} target="_blank" rel="noreferrer">Boavizta</a> · <a href={reportLicense} target="_blank" rel="noreferrer">ODbL 1.0</a></small>}
+  </div>;
+}
+
+type Queue = {items:Submission[]; next:string|null;
+  aiUsage?:{day:string;daily:number;calls:number;automatic:number}};
 type Status = Submission['status'];
 
 function EvidenceEditor({candidate}:{candidate?:Candidate}) {
@@ -115,12 +126,23 @@ export default function Review() {
           await load();
           setMessage(result.matchedCodes + ' eligible ENERGY STAR barcodes.');
         })}>Sync ENERGY STAR</button>
+        <button disabled={busy} onClick={()=>void run(async()=>{
+          const result = await api('reports',{});
+          await load();
+          setMessage(result.entries ? result.entries+' indexed models · '+new Date(result.fetched).toLocaleDateString()
+            +(result.cached ? ' · Cached' : '') : 'Refresh pending. Try again tomorrow.');
+        })}>Sync product reports</button>
       </div>
+      {queue.aiUsage && <div className="ai-usage">
+        <strong>AI calls · {queue.aiUsage.calls}</strong>
+        <small>{queue.aiUsage.automatic} automatic · {queue.aiUsage.calls-queue.aiUsage.automatic} manual</small>
+        <small>{queue.aiUsage.daily} per installation · {queue.aiUsage.day} UTC</small>
+      </div>}
       <p>Verification shares identifiers and any public sources you add. Notes stay private.</p>
     </>}
     <p role="status">{busy ? 'Working…' : message}</p>
     {queue && !queue.items.length && <p>No products in this queue.</p>}
-    {queue?.items.map(({product:p,energy,updated,note,revision,evidence,candidate,ai}) => <article key={p.asin+'-'+revision}>
+    {queue?.items.map(({product:p,energy,updated,note,revision,evidence,candidate,ai,report,reviewedReport}) => <article key={p.asin+'-'+revision}>
       <small>{categories[p.category]} · {new Date(updated).toLocaleString()} · Revision {revision}</small>
       <h2>{[p.brand,p.model].filter(Boolean).join(' ') || categories[p.category]}</h2>
       <a href={'https://www.amazon.com/dp/'+p.asin} target="_blank" rel="noreferrer">{p.asin} ↗</a> {p.barcode}
@@ -131,6 +153,8 @@ export default function Review() {
       </details>}
       {energy ? <p><a href={energyUrl(energy)} target="_blank" rel="noreferrer">ENERGY STAR candidate {energy.id} ↗</a>
         {' · '}{energy.updated} · {energy.metrics.join(' · ')}</p> : Object.hasOwn(datasets,p.category) && <p>No current official match.</p>}
+      {reviewedReport && <><small>Report reviewed · {reviewedReport.checkedAt.slice(0,10)}</small>
+        <ReportSource report={reviewedReport}/></>}
       {note && <p>{note}</p>}
       {evidence?.map(e => <p key={e.kind}>
         <a href={e.url} target="_blank" rel="noreferrer">{reviewable[e.kind]} {e.percent ? e.percent+'%' : ''} ↗</a>
@@ -146,11 +170,17 @@ export default function Review() {
           if (decision === 'verified' && (!sources.every(validSource) || new Set(sources.map(s=>s.kind)).size !== sources.length))
             throw new Error('Use one public HTTPS source per claim. Check the percentage and source type.');
           await api('submissions',{asin:p.asin,revision,status:decision,note:reason,
+            ...(decision==='verified' && data.has('reportId') ? {reportId:data.get('reportId')} : {}),
             ...(decision === 'verified' && sources.length ? {evidence:sources} : {})});
           await load();
         });
       }}>
         <input name="reason" required maxLength={500} placeholder="Evidence or reason" aria-label={'Review note for '+p.asin}/>
+        {report && <aside className="report-review" key={report.id}>
+          <strong>Report candidate · Unverified</strong>
+          <ReportSource report={report}/>
+          <label><input type="checkbox" name="reportId" value={report.id}/> I checked this configuration and the figures. Publish with verification.</label>
+        </aside>}
         {status === 'pending' && <EvidenceEditor candidate={candidate}/>}
         {status === 'pending' ? <><button disabled={busy} value="verified">Verify identity</button>
           <button disabled={busy} value="rejected">Reject</button></> : <button disabled={busy} value="pending">Reopen</button>}

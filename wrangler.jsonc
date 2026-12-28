@@ -17,7 +17,7 @@
   "vars": {
     "APP_ENV": "staging",
     "ENABLE_RECOMMENDATIONS": "true",
-    "AI_DAILY_LIMIT": "25",
+    "AI_DAILY_LIMIT": "30",
     "ENABLE_SUBMISSIONS": "true",
     "ENABLE_EXTENSION_LOOKUP": "true",
     "ENABLE_OFFICIAL_OFFERS": "true"
@@ -38,7 +38,7 @@
       ],
       "vars": {
         "APP_ENV": "staging",
-        "AI_DAILY_LIMIT": "25",
+        "AI_DAILY_LIMIT": "30",
         "ENABLE_SUBMISSIONS": "true",
         "ENABLE_EXTENSION_LOOKUP": "true",
         "ENABLE_OFFICIAL_OFFERS": "true"
@@ -58,7 +58,7 @@
       ],
       "vars": {
         "APP_ENV": "production",
-        "AI_DAILY_LIMIT": "25",
+        "AI_DAILY_LIMIT": "30",
         "ENABLE_SUBMISSIONS": "true",
         "ENABLE_EXTENSION_LOOKUP": "false",
         "ENABLE_OFFICIAL_OFFERS": "false"

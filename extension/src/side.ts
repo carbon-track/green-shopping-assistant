@@ -54,13 +54,14 @@ else {
 }
 let port: chrome.runtime.Port | undefined;
 let tabId: number | undefined;
+let privateTab = false;
 let connection = 0;
 let page: PageState | null = null;
 let selected: Product | undefined;
 let timer: number | undefined;
 let epoch = 0;
-const ai = aiView(settings,(auto,save)=>{
-  if (selected && page) port?.postMessage({type:'confirm-ai',key:page.key,auto,save});
+const ai = aiView(settings,auto=>{
+  if (selected && page) port?.postMessage({type:'confirm-ai',key:page.key,auto});
 });
 
 function clear() {
@@ -137,8 +138,8 @@ function requestUpload(auto: boolean) {
   port?.postMessage({type:'confirm-product',key:page.key,auto});
 }
 
-async function send(product: Product, auto: boolean, fromAI = false) {
-  const allowed = () => fromAI ? ai.canSubmit() : !auto || automatic.checked;
+async function send(product: Product, auto: boolean) {
+  const allowed = () => !auto || automatic.checked;
   if (submit.disabled || submit.hidden || !allowed()) return;
   const id = epoch;
   const [active] = await chrome.tabs.query({active:true,currentWindow:true});
@@ -200,10 +201,9 @@ function render(next: PageState | null) {
       if (canSave(p)) {
         selected = p;
         actions.hidden = false;
-        if (chrome.extension.inIncognitoContext) {
-          cloud.textContent = 'Cloud review is off in incognito.';
+        if (privateTab) {
+          cloud.textContent = 'AI and cloud review are off in incognito.';
           submit.hidden = true;
-          automatic.disabled = true;
         }
       } else item.append('Need a brand and model or barcode to save.');
     }
@@ -213,7 +213,7 @@ function render(next: PageState | null) {
   if (next.saved === 'saved' && !page?.saved && !changed) pico.saved();
   page = next;
   if (completed || changed) showClaims(next);
-  if (completed && selected && !chrome.extension.inIncognitoContext) {
+  if (completed && selected && !privateTab) {
     if (next.analysis?.rating && !next.analysis.rating.provisional) {
       submit.hidden = true;
       cloud.textContent = 'Already rated.';
@@ -254,6 +254,8 @@ async function connect() {
   const [tab] = await chrome.tabs.query({active:true,currentWindow:true});
   if (id !== connection || tab?.id === undefined) return;
   tabId = tab.id;
+  privateTab = chrome.extension.inIncognitoContext || tab.incognito;
+  automatic.disabled = privateTab;
   const channel = chrome.tabs.connect(tabId,{name:'ecopick.side',frameId:0});
   port = channel;
   channel.onDisconnect.addListener(() => {
@@ -264,8 +266,7 @@ async function connect() {
     if (channel !== port) return;
     if (message?.type === 'ai-confirmed') {
       if (!selected || message.key !== page?.key) return;
-      if (message.save) void send(selected,true,true);
-      else void ai.run(selected,message.auto);
+      void ai.run(selected,message.auto);
     } else if (message?.type === 'confirmed') {
       if (selected && message.key === page?.key) void send(selected,message.auto);
     } else render(message);

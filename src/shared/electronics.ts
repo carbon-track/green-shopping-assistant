@@ -65,6 +65,7 @@ const repair = 'https://www.ifixit.com/';
 function teardown(name:string,path:string,score:number):Reference {
   return {...source('iFixit · '+name,repair+path,'Repairability · '+score+'/10 in iFixit’s teardown.'),repairScore:score};
 }
+export const airPodsRepair = ()=>teardown('AirPods Pro 3','News/113507/airpods-pro-3-teardown-still-a-tragedy',0);
 // US launch configurations. The report tables give distinct footprints by capacity.
 const base16 = {pdf:'iPhone_16_and_iPhone_16_Plus_PER_Sept2024',recycled:30,energy:60};
 const pro16 = {pdf:'iPhone_16_Pro_and_iPhone_16_Pro_Max_PER_Sept2024',recycled:25,energy:54};
@@ -112,7 +113,7 @@ function modelReference(p:Product, title:string, report:boolean, data:Row[]):Loo
     if (brand==='apple' && report && model==='MFHP4LL/A') {
       const pods = MANUFACTURER_REPORTS_V1.airpods;
       return {
-        reference:teardown('AirPods Pro 3','News/113507/airpods-pro-3-teardown-still-a-tragedy',0),
+        reference:airPodsRepair(),
         airPodsReport:{...source('Apple · AirPods Pro 3',pods.url,'US launch model'),
           footprintKg:pods.carbon,recycled:{percent:pods.recycled,lowerBound:false},checked:'2026-12-28'},
       };

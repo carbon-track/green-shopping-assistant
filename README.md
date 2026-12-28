@@ -20,7 +20,7 @@ Use the git-ignored root `.env` for local development and operator scripts. See 
 
 The website build goes to `dist/web`. The unpacked Manifest V3 extension goes to `dist/extension`. Load that directory from `chrome://extensions` for development. The standard extension build targets the production API.
 
-### AI shopping guidance · 0.5.0-alpha.1
+### AI shopping guidance · 0.5.0-alpha.3
 
 Add one line to the existing root `.env` (see [.env.example](.env.example)). Use a local test key for Pinaic. Keep it out of Chrome, `VITE_*`, source code and Wrangler vars.
 
@@ -28,11 +28,11 @@ Add one line to the existing root `.env` (see [.env.example](.env.example)). Use
 PINAIC_API_KEY=replace_with_your_key
 ```
 
-Run `pnpm dev:ai` and load or reload `dist/extension-preview` at `chrome://extensions`. The command builds the preview, applies migrations to the local D1 database in `.wrangler/cloud-review` and starts the Worker at `http://127.0.0.1:8791`. Restart after editing secrets. Use **Analyze with AI** in the side panel on a recognized product without a reviewed match. Only the preview has **Settings → Auto-analyze and submit for review**. It starts off each session. Successful automatic analyses send the selected product to the [local pending queue](http://127.0.0.1:8791/review). Set a separate `REVIEW_API_KEY` to access that queue. A manual analysis alone does not create a submission.
+Run `pnpm dev:ai` and load or reload `dist/extension-preview` at `chrome://extensions`. The command builds the preview, applies migrations to the local D1 database in `.wrangler/cloud-review` and starts the Worker at `http://127.0.0.1:8791`. Restart after editing secrets. Both builds start with **Settings → Auto-analyze with AI** on. The side panel waits two seconds after an eligible lookup miss and reconfirms the selected product. Turning it off persists across panel sessions and leaves the manual button available. Automatic submission is independent, starts off and requires separate confirmation. Use **Auto-submit new products** for collection and a separate `REVIEW_API_KEY` for the [local pending queue](http://127.0.0.1:8791/review).
 
 Both `pnpm dev` and `pnpm dev:ai` explicitly load only `.env` as their settings file. To migrate older setups, copy local bindings from `.dev.vars` to `.env` once without overwriting existing values. The old file is ignored by these commands. The local `secrets.required` list filters operator credentials out of Worker bindings. Wrangler can warn about missing review or ENERGY STAR secrets even when AI is usable. Without a Pinaic key the AI route returns 503 and ordinary checks continue.
 
-The Worker calls `https://api.pinaic.com/v1/responses` over HTTPS using `gpt-6.1-terra`. Only category, brand, model and structured specs go to Pinaic. Suggestions are unverified, cached by product fingerprint for seven days and never used for scoring. A [local smoke test](docs/acceptance/2026-12-28-ai.md) received structured output from Pinaic. Verify the deployed environment separately.
+The Worker calls `https://api.pinaic.com/v1/responses` over HTTPS using `gpt-6.1-terra`. Only category, brand, model and structured specs go to Pinaic. Suggestions are unverified, cached by identical model input for seven days and never used for scoring. A [local smoke test](docs/acceptance/2026-12-28-ai.md) received structured output from Pinaic. Verify the deployed environment separately.
 
 For Cloudflare, apply D1 migrations to the target database before deploying the Worker. In **Workers & Pages → ecopick-staging** or **ecopick → Settings → Variables and Secrets**, add a **Secret** named `PINAIC_API_KEY` separately in each target. The [Cloudflare secret commands](https://developers.cloudflare.com/workers/configuration/secrets/) below also deploy a Worker version. Run only the command for the intended environment.
 
@@ -41,7 +41,17 @@ pnpm exec wrangler secret put PINAIC_API_KEY --env staging
 pnpm exec wrangler secret put PINAIC_API_KEY --env production
 ```
 
-The normal extension uses the production Worker. Start with staging and verify provider compatibility before enabling production. `AI_DAILY_LIMIT` caps uncached attempts per UTC day per database (default 25, zero disables AI). The remote configuration also limits requests by IP. An extension Origin check is not authentication. Set a provider spending limit before enabling a public endpoint.
+The normal extension uses the production Worker. Apply migrations through 0007 and deploy the updated Worker before rolling out the client. The remote configuration also limits AI requests by IP to 5 per minute. Extension origins and client tokens are not authentication. Set a provider spending limit before enabling a public endpoint.
+
+### Low-cost report collection
+
+Each installation gets 30 uncached attempts per UTC day by default, shared between manual and automatic requests. `AI_DAILY_LIMIT` now controls the per-installation limit, with 0 disabling AI. Remove overrides from older builds to use the new default. The earlier separate automatic cap is retired. Cached suggestions and skipped source matches do not spend a slot. Upstream failures do. Settings shows remaining calls after a response. The admin view reports totals across installations separately from the individual limit.
+
+A Chrome profile stores a daily random UUID, with no hardware identifier. Reinstallation, clearing extension storage or using a different profile creates a separate allowance. D1 uses the token and UTC date, and scheduled cleanup removes prior dates. The token is never sent to Pinaic. These limits do not cap total spending across users. To collect without model calls, turn off **Auto-analyze with AI** and enable **Auto-submit new products**.
+
+In [local review](http://127.0.0.1:8791/review), use **Sync product reports** for the first snapshot and to refresh a local installation. The deployed scheduled handler checks for a refresh every 12 hours. A D1 reservation permits one data request per week after success, with a one-day delay after failure. This uses public data and no LLM. A search never sends product identifiers to the data source.
+
+The separate report index is adapted from [Boavizta environmental footprint data](https://github.com/Boavizta/environmental-footprint-data) under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/), with individual contents under [DbCL 1.0](https://opendatacommons.org/licenses/dbcl/1-0/). The index transformation in [reports.ts](src/worker/reports.ts) selects manufacturer sources for five categories. Match candidates by exact brand, model and category. Check the underlying report for configuration and market before separately accepting a reference. Identity approval alone publishes no report. No new data enters a score. See [local checks](docs/acceptance/2026-12-28-reports.md).
 
 ### Discover products in Chrome
 

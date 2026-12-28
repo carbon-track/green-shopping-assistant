@@ -25,6 +25,8 @@ class TestD1 {
     this.sqlite.exec(readFileSync(fileURLToPath(import.meta.resolve('../migrations/0003_claim_evidence.sql')), 'utf8'));
     this.sqlite.exec(readFileSync(fileURLToPath(import.meta.resolve('../migrations/0004_evidence_candidates.sql')), 'utf8'));
     this.sqlite.exec(readFileSync(fileURLToPath(import.meta.resolve('../migrations/0001_catalog.sql')), 'utf8'));
+    this.sqlite.exec(readFileSync(fileURLToPath(import.meta.resolve('../migrations/0006_report_index.sql')), 'utf8'));
+    this.sqlite.exec(readFileSync(fileURLToPath(import.meta.resolve('../migrations/0007_ai_install_usage.sql')), 'utf8'));
   }
 
   prepare(sql: string, inputs: SQLInputValue[] = []) {
@@ -490,9 +492,13 @@ test('EPA candidates are private, expire and never turn an identity decision int
   assert.equal((await lookup()).candidate,undefined);
 });
 
+const clientA = '11111111-1111-4111-8111-111111111111';
+const clientB = '22222222-2222-4222-8222-222222222222';
 const aiRequest = (overrides = {}) => {
   const request = post('ai/analysis',{...observation,...overrides});
   request.headers.set('Origin','chrome-extension://'+'a'.repeat(32));
+  request.headers.set('X-EcoPick-Client',clientA);
+  request.headers.set('CF-Connecting-IP','192.0.2.43');
   return request;
 };
 const aiEnv = {...reviewEnv,PINAIC_API_KEY:'mock-only',AI_DAILY_LIMIT:'1'};
@@ -545,6 +551,7 @@ test('AI deduplicates requests, minimizes provider input, separates advice from 
     const req = calls[0];
     assert.equal(req.url,'https://api.pinaic.com/v1/responses');
     assert.equal(req.redirect,'manual');
+    assert.equal(req.headers.get('X-EcoPick-Client'),null);
     assert.equal(req.headers.get('Authorization'),'Bearer mock-only');
     const body = await req.json() as any;
     assert.equal(body.model,'gpt-6.1-terra');
@@ -553,6 +560,7 @@ test('AI deduplicates requests, minimizes provider input, separates advice from 
     assert.deepEqual(Object.keys(JSON.parse(body.input)).sort(),['brand','category','model','specifications']);
     assert.ok(!body.input.includes(observation.asin) && !body.input.includes(observation.barcode));
     assert.equal((await (await fetch(aiRequest())).json() as any).cached,true);
+    assert.equal((await (await fetch(aiRequest({asin:'ZZCLEAN002'}))).json() as any).cached,true);
     assert.equal((await fetch(aiRequest({specs:{watts:50}}))).status,429);
     assert.equal(calls.length,1);
     assert.deepEqual((await (await fetch(listQueue())).json() as any).items,[]);
@@ -600,4 +608,146 @@ test('AI never follows a provider redirect or exposes its destination',async()=>
     assert.doesNotMatch(await result.text(),/secret-destination|example.org|mock-only/);
     assert.equal(database.sqlite.prepare('SELECT * FROM ai_guidance').get(),undefined);
   } finally { globalThis.fetch=original; }
+});
+
+const indexedPhone = {asin:'ZZPHONE101',category:'smartphone',brand:'Google',model:'Pixel 7',barcode:'',specs:{}};
+const autoRequest = (item:object)=>{
+  const request = aiRequest(item);
+  request.headers.set('X-EcoPick-Auto','1');
+  return request;
+};
+const header = 'manufacturer,name,subcategory,gwp_total,report_date,sources\n';
+const reportsCsv = header + 'Google,Pixel 7,Smartphone,70,October 2022,https://www.gstatic.com/example.pdf\n'
+  + Array.from({length:505},(_,i)=>'Dell,M'+i+' Monitor,Monitor,115,2022,https://i.dell.com/'+i+'.pdf').join('\n');
+
+test('report index excludes ambiguous records, unknown domains and category mismatches',async()=>{
+  const {indexReports,findReport,syncReports} = await import('../src/worker/reports');
+  const input = header+[
+    'Dell,A1 Monitor,Monitor,80,2020,https://i.dell.com/a.pdf',
+    'Dell,a1,Monitor,82,2020,https://i.dell.com/b.pdf',
+    'Apple,Phone,Smartphone,20,2021,https://www.apple.com.example.org/report.pdf',
+    'Google,Pixel 7,Smartphone,0,2022,https://www.gstatic.com/report.pdf',
+    'Google,"Pixel, 9",Smartphone,78,2024,https://www.gstatic.com/report.pdf',
+  ].join('\r\n');
+  assert.equal(indexReports(input).size,1);
+  assert.throws(()=>indexReports(input+'\n"unterminated'));
+  const {env} = environment();
+  await syncReports(env.DB,async()=>new Response(reportsCsv));
+  assert.equal((await findReport(env.DB,{...indexedPhone,category:'smartphone',model:'PIXEL 7'}))?.kg,70);
+  for (const change of [{brand:'Apple'},{model:'Pixel 7 Pro'},{model:'Pixel 7 128GB'},{category:'tablet' as const}]) {
+    assert.equal(await findReport(env.DB,{...indexedPhone,category:'smartphone',...change}),undefined);
+  }
+});
+
+test('one bounded report refresh per week, with conditional requests, failure backoff and expiry',async()=>{
+  const {findReport,syncReports} = await import('../src/worker/reports');
+  const {env,database,fetch} = environment(reviewEnv);
+  assert.equal((await fetch(post('admin/reports',{},key))).status,401);
+  const now=Date.now()-1000,day=86400000;
+  let calls=0;
+  const mock:typeof globalThis.fetch=async(url,init)=>{
+    calls++;
+    const req=new Request(url,init);
+    assert.equal(req.method,'GET');
+    assert.equal(new URL(req.url).host,'api.github.com');
+    assert.ok(!req.url.includes('ZZPHONE'));
+    assert.equal(req.headers.get('Authorization'),null);
+    if (calls===1) return new Response(reportsCsv,{headers:{ETag:'"snapshot"'}});
+    assert.equal(req.headers.get('If-None-Match'),'"snapshot"');
+    if (calls===2) return new Response(null,{status:304});
+    return new Response(header);
+  };
+  await Promise.all([syncReports(env.DB,mock,now),syncReports(env.DB,mock,now)]);
+  assert.equal(calls,1);
+  assert.equal((await syncReports(env.DB,mock,now+6*day)).entries,506);
+  assert.equal((await syncReports(env.DB,mock,now+7*day)).entries,506);
+  assert.equal(calls,2);
+  await assert.rejects(syncReports(env.DB,mock,now+14*day));
+  assert.equal((await syncReports(env.DB,mock,now+14*day+300)).entries,506);
+  assert.equal(calls,3);
+  database.sqlite.prepare('UPDATE report_sync SET fetched=?').run(now);
+  const phone = {...indexedPhone,category:'smartphone' as const};
+  assert.equal((await findReport(env.DB,phone))?.kg,70);
+  database.sqlite.prepare('UPDATE report_sync SET fetched=?').run(now-31*day);
+  assert.equal(await findReport(env.DB,phone),undefined);
+});
+
+test('pending reports skip paid auto calls and require a separate, exact reviewer selection',async()=>{
+  const {syncReports}=await import('../src/worker/reports');
+  const {env,fetch,database}=environment(aiEnv);
+  const submit=(p:object)=>fetch(post('submissions',p));
+  const queue=async()=>((await (await fetch(listQueue())).json()) as any).items;
+  const lookup=async()=>((await (await fetch(post('matches',{asin:indexedPhone.asin}))).json()) as any).match;
+  const review=(revision:number,status:string,reportId?:string)=>fetch(post('admin/submissions',{
+    asin:indexedPhone.asin,revision,status,note:'Checked the exact configuration',reportId},reviewer));
+  await submit(indexedPhone);
+  assert.equal((await queue())[0].report,undefined);
+  await syncReports(env.DB,async()=>new Response(reportsCsv));
+  const {report}= (await queue())[0];
+  assert.equal(report.kg,70);
+  assert.equal(await lookup(),null);
+  assert.deepEqual(await (await fetch(autoRequest(indexedPhone))).json(),{skipped:'source'});
+  assert.equal(database.sqlite.prepare('SELECT * FROM ai_install_usage').get(),undefined);
+  assert.equal((await review(1,'verified','a'.repeat(64))).status,409);
+  assert.equal((await review(1,'verified')).status,200);
+  assert.equal((await lookup()).reviewedReport,undefined);
+  assert.equal((await review(2,'pending')).status,200);
+  assert.equal((await review(3,'verified',report.id)).status,200);
+  const match=await lookup();
+  assert.equal(match.reviewedReport.kg,70);
+  assert.equal(match.reviewedReport.id,undefined);
+  assert.equal(match.evidence,undefined);
+  assert.equal(match.rating,undefined);
+  assert.equal((await review(4,'pending')).status,200);
+  assert.equal(await lookup(),null);
+  await submit({...indexedPhone,category:'headphones',asin:'ZZBUDS0101',brand:'Apple',model:'MFHP4LL/A'});
+  const pods=(await queue()).find((item:any)=>item.product.asin==='ZZBUDS0101').report;
+  assert.equal(pods.recycled,40);
+  assert.equal(pods.repair.score,0);
+});
+
+test('auto and manual share 30 attempts per installation, with independent quotas on one IP',async()=>{
+  const {fetch,database} = environment({...reviewEnv,PINAIC_API_KEY:'mock-only'});
+  const original=globalThis.fetch;
+  let calls=0;
+  globalThis.fetch=async()=>++calls===1 ? new Response(null,{status:503}) : Response.json({output_text:JSON.stringify(advice)});
+  try {
+    for (const value of ['', 'arbitrary-id']) {
+      const bad=aiRequest();
+      if (value) bad.headers.set('X-EcoPick-Client',value);
+      else bad.headers.delete('X-EcoPick-Client');
+      assert.equal((await fetch(bad)).status,400);
+    }
+    assert.equal(calls,0);
+    assert.equal((await fetch(autoRequest(observation))).status,502);
+    for (let i=1;i<29;i++) {
+      const r=await fetch((i%2 ? aiRequest : autoRequest)({model:'Model '+i}));
+      assert.equal(r.status,200);
+      assert.equal(r.headers.get('X-EcoPick-Remaining'),String(29-i));
+    }
+    const results=await Promise.all(['One','Two'].map(model=>fetch(autoRequest({model}))));
+    assert.deepEqual(results.map(r=>r.status).sort(),[200,429]);
+    assert.equal(calls,30);
+    const blocked=await fetch(aiRequest({model:'Manual'}));
+    assert.equal(blocked.status,429);
+    assert.equal(blocked.headers.get('X-EcoPick-Remaining'),'0');
+    assert.equal((await blocked.json() as any).error.code,'budget');
+    const cached=await fetch(autoRequest({model:'Model 1'}));
+    assert.equal((await cached.json() as any).cached,true);
+    assert.equal(cached.headers.get('X-EcoPick-Remaining'),'0');
+    const another=autoRequest({model:'Model 1'});
+    another.headers.set('X-EcoPick-Client',clientB);
+    assert.equal((await fetch(another)).headers.get('X-EcoPick-Remaining'),'30');
+    assert.equal(calls,30);
+    const other=autoRequest({model:'Other'});
+    other.headers.set('X-EcoPick-Client',clientB);
+    assert.equal((await fetch(other)).headers.get('X-EcoPick-Remaining'),'29');
+    const {aiUsage} = await (await fetch(listQueue())).json() as any;
+    assert.deepEqual([aiUsage.calls,aiUsage.daily,aiUsage.automatic],[31,30,17]);
+    const rows=database.sqlite.prepare('SELECT * FROM ai_install_usage ORDER BY token').all();
+    assert.deepEqual(rows.map(row=>row.calls),[30,1]);
+    assert.doesNotMatch(JSON.stringify(rows),/192\.0\.2\.43|ZZCLEAN/);
+    database.sqlite.exec("UPDATE ai_install_usage SET day='2020-01-01'");
+    assert.equal((await fetch(aiRequest({model:'Manual'}))).headers.get('X-EcoPick-Remaining'),'29');
+  } finally {globalThis.fetch=original;}
 });

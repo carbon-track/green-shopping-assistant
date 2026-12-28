@@ -19,6 +19,8 @@ export function energyUrl(m: EnergyMatch) {
 export interface Submission {
   product: Product;
   candidate?: Candidate;
+  report?: import('./reports').ReportCandidate;
+  reviewedReport?: import('./reports').ReviewedReport;
   ai?: import('./ai').AiResult;
   status: 'pending' | 'verified' | 'rejected';
   revision: number;
@@ -28,6 +30,7 @@ export interface Submission {
   evidence?: ReviewedClaim[];
 }
 export type Receipt = {
+  reviewedReport?: import('./reports').ReviewedReport;
   state: 'pending' | 'verified' | 'conflict' | 'rejected';
   energy: EnergyMatch | null;
   evidence?: ReviewedClaim[];

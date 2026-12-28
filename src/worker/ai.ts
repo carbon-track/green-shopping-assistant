@@ -13,8 +13,13 @@ const instructions = [
   'compare: give a concrete way to compare two equivalent products fairly. Do not repeat the first two points.',
 ].join(' ');
 
+function providerInput(p:Product) {
+  return JSON.stringify({category:categories[p.category],brand:p.brand,model:p.model,specifications:describeProduct(p)});
+}
+
+// Identical provider input can be shared across listings. Reviewed identities remain ASIN-specific.
 async function fingerprint(p:Product) {
-  const key = JSON.stringify([AI_MODEL,1,p.asin,p.category,p.brand,p.model,p.barcode,Object.entries(p.specs).sort()]);
+  const key = JSON.stringify([AI_MODEL,2,providerInput(p)]);
   const hash = await crypto.subtle.digest('SHA-256',new TextEncoder().encode(key));
   return Array.from(new Uint8Array(hash),byte=>byte.toString(16).padStart(2,'0')).join('');
 }
@@ -40,7 +45,7 @@ async function generate(p:Product,key:string):Promise<Guidance> {
     headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},
     body:JSON.stringify({
       model:AI_MODEL,store:false,stream:false,max_output_tokens:1200,instructions,
-      input:JSON.stringify({category:categories[p.category],brand:p.brand,model:p.model,specifications:describeProduct(p)}),
+      input:providerInput(p),
       text:{format:{type:'json_schema',name:'ecopick_guide',strict:true,schema:{
         type:'object',additionalProperties:false,required:topics,
         properties:Object.fromEntries(topics.map(k=>[k,{type:'string'}])),
@@ -60,12 +65,16 @@ async function generate(p:Product,key:string):Promise<Guidance> {
   return parsed;
 }
 
-export async function analyzeMiss(db:D1Database,p:Product,key:string,daily:number) {
+export async function analyzeMiss(db:D1Database,p:Product,key:string,daily:number,token:string,auto:boolean) {
   const id = await fingerprint(p);
   const now = Date.now();
   const day = new Date(now).toISOString().slice(0,10);
   const cached = await readCache(db,id);
-  if (cached) return cached;
+  if (cached) {
+    const usage = await db.prepare('SELECT calls FROM ai_install_usage WHERE day=? AND token=?')
+      .bind(day,token).first<{calls:number}>();
+    return {...cached,remaining:Math.max(0,daily-(usage?.calls??0))};
+  }
   // A short, atomic reservation collapses concurrent misses across Worker isolates.
   const lease = crypto.randomUUID();
   const lock = await db.prepare(`INSERT INTO ai_guidance(fingerprint,lease,expires) VALUES(?,?,?)
@@ -73,14 +82,17 @@ export async function analyzeMiss(db:D1Database,p:Product,key:string,daily:numbe
     WHERE ai_guidance.expires<=?`).bind(id,lease,now+45000,now).run();
   if (!lock.meta.changes) return 'busy';
   try {
-    const slot = await db.prepare(`INSERT INTO ai_budget(day,calls) VALUES(?,1)
-      ON CONFLICT(day) DO UPDATE SET calls=calls+1 WHERE calls<?`).bind(day,daily).run();
-    if (!slot.meta.changes) return 'budget';
+    // Reserve before calling Pinaic. Concurrent tabs cannot spend the same final slot.
+    const slot = await db.prepare(`INSERT INTO ai_install_usage(day,token,calls,automatic) VALUES(?,?,1,?)
+      ON CONFLICT(day,token) DO UPDATE SET calls=calls+1,automatic=automatic+excluded.automatic
+      WHERE calls<? RETURNING calls`).bind(day,token,Number(auto),daily).first<{calls:number}>();
+    if (!slot) return 'budget';
     const advice = await generate(p,key);
     const result = {advice,generated:new Date().toISOString(),cached:false};
     await db.prepare('UPDATE ai_guidance SET payload=?, expires=? WHERE fingerprint=? AND lease=?')
       .bind(JSON.stringify(result),now+ttl,id,lease).run();
-    return result;
+    // The caller's quota is never part of the shared cache.
+    return {...result,remaining:daily-slot.calls};
   } catch (err) {
     const reason = err instanceof GuidanceError ? err.message
       : err instanceof SyntaxError ? 'invalid JSON'

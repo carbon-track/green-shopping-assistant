@@ -119,6 +119,9 @@ export const MANUFACTURER_REPORTS_V1 = {
 // Private EPA candidate matching is independent of public verification and scoring.
 export const CANDIDATES_V1 = { version:'1.0.0', maxAgeDays:30 } as const;
 
+// Reviewed manufacturer references are informational only. They never enter a score.
+export const REPORT_REFERENCES_V1 = {version:'1.0.0',indexMaxAgeDays:30,refreshDays:7} as const;
+
 // Shopper-facing references are informational only, separate from reviewed claims.
 export const SHOPPING_REFERENCES_V1 = { version:'1.0.0', indexVersion:CANDIDATES_V1.version } as const;
 

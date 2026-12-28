@@ -165,3 +165,7 @@ body[data-appearance=pico] {background:#fbfef8;--gutter:16px}
   #ai strong {animation:ai-pulse 1.2s ease-in-out infinite alternate}
   @keyframes ai-pulse {to {opacity:.58}}
 }
+#ai .ai-off {background:none;min-height:32px;padding:5px;font-size:13px}
+#ai .ai-off::before {content:none}
+#ai-quota {display:block;margin-top:2px;font-weight:400}
+#settings .ai-setting + small {display:block;line-height:1.4;margin-bottom:14px}

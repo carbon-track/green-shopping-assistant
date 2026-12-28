@@ -1,7 +1,10 @@
 import { datasets, type EnergyCategory } from '../shared/submissions';
+import { AI_CLIENT_HEADER, AI_DAILY_DEFAULT, validClient } from '../shared/ai';
 import { analyzeMiss } from './ai';
 import { analysisCandidate, approvedMatch, decide, listSubmissions, submit } from './submissions';
-import { EnergySourceError, syncEnergy } from './energy';
+import { findReport, syncReports } from './reports';
+import { findCandidate } from './candidates';
+import { EnergySourceError, energyMatch, syncEnergy } from './energy';
 import { AMAZON_US, type ApiErrorResponse, type Surface } from '../shared/contracts';
 import { analyze, type ListingRecord } from './domain';
 import { loadCatalog, loadExamples, publishCatalog, type Catalog, type CatalogImport } from './repository';
@@ -52,6 +55,12 @@ function error(status: number, code: string, message: string, headers?: HeadersI
 
 function isEnabled(value: string | boolean | undefined): boolean {
   return value === true || value === 'true';
+}
+
+function aiDailyLimit(env:Env) {
+  const max = Number(env.AI_DAILY_LIMIT ?? AI_DAILY_DEFAULT);
+  return env.PINAIC_API_KEY?.trim() && isEnabled(env.ENABLE_SUBMISSIONS)
+    && Number.isSafeInteger(max) && max>0 && max<=1000 ? max : 0;
 }
 
 function isStaging(env: Env): boolean {
@@ -194,8 +203,11 @@ export default {
     if (!isEnabled(env.ENABLE_SUBMISSIONS)) return;
     await env.DB.batch([
       env.DB.prepare('DELETE FROM ai_guidance WHERE expires<=?').bind(Date.now()),
+      env.DB.prepare('DELETE FROM ai_install_usage WHERE day<?').bind(new Date().toISOString().slice(0,10)),
       env.DB.prepare('DELETE FROM ai_budget WHERE day<?').bind(new Date().toISOString().slice(0,10)),
     ]);
+    try { await syncReports(env.DB); }
+    catch { console.warn('Report refresh failed. Previous snapshot retained.'); }
     for (const category of Object.keys(datasets) as EnergyCategory[]) {
       try { await syncEnergy(env.DB,category,fetch,env.ENERGY_STAR_APP_TOKEN); }
       catch (cause) { console.error('ENERGY STAR sync failed',category,cause instanceof EnergySourceError ? cause.message : 'Internal error'); }
@@ -235,21 +247,32 @@ export default {
         case `${API_ROOT}/ai/analysis`: {
           allowMethod(request,'POST');
           const key = env.PINAIC_API_KEY?.trim();
-          const daily = Number(env.AI_DAILY_LIMIT ?? 25);
-          if (!key || !isEnabled(env.ENABLE_SUBMISSIONS) || !Number.isSafeInteger(daily) || daily < 1 || daily > 1000) {
+          const daily = aiDailyLimit(env);
+          if (!key || !daily) {
             return error(503,'ai-disabled','AI analysis is unavailable.');
           }
           if (!/^chrome-extension:\/\/[a-p]{32}$/.test(request.headers.get('Origin') ?? '')) {
             return error(403,'extension-only','Open the EcoPick side panel.');
           }
           await limit(request,env.AI_RATE_LIMITER ?? env.API_RATE_LIMITER);
+          const token = request.headers.get(AI_CLIENT_HEADER);
+          if (!validClient(token)) return error(400,'invalid-client','Reload the updated EcoPick extension.');
           const product = await analysisCandidate(env.DB,await readJson(request,2048));
           if (!product) return error(409,'not-eligible','Refresh the current product.');
-          const result = await analyzeMiss(env.DB,product,key,daily);
+          const auto = request.headers.get('X-EcoPick-Auto')==='1';
+          if (auto && (await findReport(env.DB,product) || await findCandidate(env.DB,product) || await energyMatch(env.DB,product))) {
+            return json({skipped:'source'});
+          }
+          const result = await analyzeMiss(env.DB,product,key,daily,token,auto);
           if (result === 'busy') return error(409,'busy','Analysis is already in progress.');
-          if (result === 'budget') return error(429,'budget','Daily analysis limit reached.');
+          if (result === 'budget') return error(429,'budget','Daily analysis limit reached.',{
+            'X-EcoPick-Limit':String(daily),'X-EcoPick-Remaining':'0',
+          });
           if (result === 'unavailable') return error(502,'ai-unavailable','Unable to analyze this product.');
-          return json(result);
+          const headers:Record<string,string> = {'X-EcoPick-Limit':String(daily)};
+          const {remaining,...advice} = result;
+          headers['X-EcoPick-Remaining']=String(remaining);
+          return json(advice,200,headers);
         }
         case `${API_ROOT}/submissions`:
         case `${API_ROOT}/matches`: {
@@ -263,10 +286,27 @@ export default {
         }
         case `${API_ROOT}/admin/submissions`: {
           await requireAdmin(request,env,true);
-          if (request.method === 'GET') return json(await listSubmissions(env.DB,new URL(request.url).searchParams));
+          if (request.method === 'GET') {
+            const queue = await listSubmissions(env.DB,new URL(request.url).searchParams);
+            const daily = aiDailyLimit(env);
+            if (!daily) return json(queue);
+            const day = new Date().toISOString().slice(0,10);
+            // Include attempts made before migration 0007 on the transition day.
+            const usage = await env.DB.prepare(`SELECT SUM(calls) calls,SUM(automatic) automatic FROM (
+              SELECT calls,automatic FROM ai_install_usage WHERE day=?
+              UNION ALL SELECT calls,automatic FROM ai_budget WHERE day=?)`).bind(day,day)
+              .first<{calls:number;automatic:number}>();
+            return json({...queue,aiUsage:{day,daily,calls:usage?.calls??0,automatic:usage?.automatic??0}});
+          }
           allowMethod(request,'POST');
           return await decide(env.DB, await readJson(request,4096))
             ? json({saved:true}) : error(409,'review-conflict','Refresh the review queue.');
+        }
+        case `${API_ROOT}/admin/reports`: {
+          allowMethod(request,'POST');
+          await requireAdmin(request,env,true);
+          try { return json(await syncReports(env.DB)); }
+          catch { return error(503,'reports-unavailable','Report refresh failed. Previous snapshot retained.'); }
         }
         case `${API_ROOT}/admin/energy`: {
           allowMethod(request,'POST');

@@ -173,3 +173,9 @@ Spec 初稿的试算参数：纤维 80%，包装 20%；A、B、C、D 最低分�
 - A3081 128 GB 按表格顺序为 50、70、100、[30,100]、[60,100]。下界为 12.5 + 17.5 + 20 + 4.5 + 9 = 63.5，上界 80，显示 63–80、B 至 A，覆盖 100%。A3082 128 GB 的上界约 79.57，显示上界也为 80，实际等级止于 B。
 - [iPhone 17](https://www.apple.com/environment/pdf/products/iphone/iPhone_17_PER_Sept2025.pdf)仅对 A3258 256 GB 采用 55 kg、30% 再生材料及充电测试至少低 55%，加上电池设计寿命共 75%。没有借用 Pro 版维修分。
 - [AirPods Pro 3](https://www.apple.com/environment/pdf/products/airpods/Apple_AirPods_Pro_3_PER_Sept2025.pdf)美国型号 MFHP4LL/A 的碳足迹、[维修性](https://www.ifixit.com/News/113507/airpods-pro-3-teardown-still-a-tragedy)、材料三项分别为 50、0、40，覆盖 65%。单有充电器达标说明不生成节能百分比。EarPods 有线播放的 100 分仅属电池维护单项，本规则没有整机维修分，五维覆盖为 0%。两者均无综合分。
+
+## 2026-12-28 · 厂商报告候选与审核 1.0.0
+
+- `REPORT_REFERENCES_V1` 只用于资料展示。所有评分、证据权重及覆盖率保持原样。数据来自 [Boavizta](https://github.com/Boavizta/environmental-footprint-data) 的厂商报告索引和已有 AirPods Pro 3 参考资料。不同配置或市场的碳足迹可能不同，故不把索引结果当作商品已核实的结论。
+- 候选键为品类、品牌和完整型号。去首尾空白、压缩连续空白、忽略大小写，仅去掉显示器原始记录尾部的 Monitor 标签。保留容量及型号后缀。同键重复、厂商域名不符、日期缺失、总排放量无效、快照超过 30 天均不引用。使用原表 gwp_total 的 kg CO₂e 数值，不推算缺项。
+- 公开条件为身份通过、审核员明确勾选、待审版本和报告内容摘要均匹配。保存审核时的独立快照，沿用 90 天审核有效期，重开时撤下。举例，Google Pixel 7 的候选不能套给 Pixel 7 Pro。Apple MFHP4LL/A 的候选引用已有的厂商报告和 iFixit 来源，保留维修性 0/10 这个有效数值。

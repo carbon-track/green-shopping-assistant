@@ -153,3 +153,15 @@ body[data-appearance=pico] {background:#fbfef8;--gutter:16px}
 #analysis .device-profile details {border:0;padding:0}
 #analysis .device-profile details summary {font-size:14px}
 #analysis .profile-method p {font-size:13px}
+
+#ai {background:linear-gradient(130deg,#eff8e8,#e2f4ed);border:1px solid #cde5d1;border-radius:16px;padding:14px;gap:8px}
+#ai button {color:#124f36;border-color:#abd0b2;min-height:44px}
+#ai button::before,#ai h3::before {content:'✦';margin-right:7px;color:#297046}
+#ai h3 + small {margin-top:-6px;font-size:12px}
+#ai details {border-top:1px solid #c9decc}
+#ai summary {padding:9px 0 2px;cursor:pointer;font-weight:650}
+#ai details p {padding:5px 0}
+@media(prefers-reduced-motion:no-preference) {
+  #ai strong {animation:ai-pulse 1.2s ease-in-out infinite alternate}
+  @keyframes ai-pulse {to {opacity:.58}}
+}

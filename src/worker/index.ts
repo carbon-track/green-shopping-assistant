@@ -1,5 +1,6 @@
 import { datasets, type EnergyCategory } from '../shared/submissions';
-import { approvedMatch, decide, listSubmissions, submit } from './submissions';
+import { analyzeMiss } from './ai';
+import { analysisCandidate, approvedMatch, decide, listSubmissions, submit } from './submissions';
 import { EnergySourceError, syncEnergy } from './energy';
 import { AMAZON_US, type ApiErrorResponse, type Surface } from '../shared/contracts';
 import { analyze, type ListingRecord } from './domain';
@@ -18,6 +19,9 @@ interface Env {
   REVIEW_API_KEY?: string;
   ENERGY_STAR_APP_TOKEN?: string;
   ENABLE_SUBMISSIONS?: string | boolean;
+  PINAIC_API_KEY?: string;
+  AI_DAILY_LIMIT?: string;
+  AI_RATE_LIMITER?: RateLimiter;
   API_RATE_LIMITER?: RateLimiter;
   ADMIN_RATE_LIMITER?: RateLimiter;
   ENABLE_EXTENSION_LOOKUP?: string | boolean;
@@ -188,6 +192,10 @@ async function recordTelemetry(request: Request, env: Env): Promise<Response> {
 export default {
   async scheduled(_event: ScheduledController, env: Env) {
     if (!isEnabled(env.ENABLE_SUBMISSIONS)) return;
+    await env.DB.batch([
+      env.DB.prepare('DELETE FROM ai_guidance WHERE expires<=?').bind(Date.now()),
+      env.DB.prepare('DELETE FROM ai_budget WHERE day<?').bind(new Date().toISOString().slice(0,10)),
+    ]);
     for (const category of Object.keys(datasets) as EnergyCategory[]) {
       try { await syncEnergy(env.DB,category,fetch,env.ENERGY_STAR_APP_TOKEN); }
       catch (cause) { console.error('ENERGY STAR sync failed',category,cause instanceof EnergySourceError ? cause.message : 'Internal error'); }
@@ -224,6 +232,25 @@ export default {
         case `${API_ROOT}/analyses`:
           allowMethod(request, 'POST');
           return await runAnalysis(request, env);
+        case `${API_ROOT}/ai/analysis`: {
+          allowMethod(request,'POST');
+          const key = env.PINAIC_API_KEY?.trim();
+          const daily = Number(env.AI_DAILY_LIMIT ?? 25);
+          if (!key || !isEnabled(env.ENABLE_SUBMISSIONS) || !Number.isSafeInteger(daily) || daily < 1 || daily > 1000) {
+            return error(503,'ai-disabled','AI analysis is unavailable.');
+          }
+          if (!/^chrome-extension:\/\/[a-p]{32}$/.test(request.headers.get('Origin') ?? '')) {
+            return error(403,'extension-only','Open the EcoPick side panel.');
+          }
+          await limit(request,env.AI_RATE_LIMITER ?? env.API_RATE_LIMITER);
+          const product = await analysisCandidate(env.DB,await readJson(request,2048));
+          if (!product) return error(409,'not-eligible','Refresh the current product.');
+          const result = await analyzeMiss(env.DB,product,key,daily);
+          if (result === 'busy') return error(409,'busy','Analysis is already in progress.');
+          if (result === 'budget') return error(429,'budget','Daily analysis limit reached.');
+          if (result === 'unavailable') return error(502,'ai-unavailable','Unable to analyze this product.');
+          return json(result);
+        }
         case `${API_ROOT}/submissions`:
         case `${API_ROOT}/matches`: {
           allowMethod(request, 'POST');

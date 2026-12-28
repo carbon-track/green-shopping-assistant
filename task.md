@@ -234,3 +234,15 @@
 - 扩展 0.4.0 在 `src/worker/domain.ts` 新增五维规则 1.0.0，通过 `src/shared/device-profile.ts` 汇总可用证据和区间。扩充美版 iPhone 16 系列配置匹配，保留原单项，更新[算法记录](algorithm_log.md)和产品规格。
 - 小窗标明覆盖率或单项状态。侧栏 `extension/src/profile-view.ts` 支持用鼠标和键盘选择维度查看权重、依据、来源和缺项。五项齐备才汇总，切换规格时撤下不适用的结果。
 - 通过 `pnpm typecheck`、`pnpm test`（78 项）、独立目录 `pnpm build`、预览扩展构建和 ZIP 校验。见 [33 个配置与隔离 Chrome 回放](docs/acceptance/2026-12-28-device-profile.md)。Worker 共享逻辑仅做本地测试，未改 D1，未在真实 Amazon 验证，未部署或发布。
+
+## 2026-12-28 · 功能 · 接入 Pinaic 商品分析与开发预览自动收集
+
+- 扩展 0.5.0-alpha.1 在侧栏为未命中的商品提供手动 AI 分析。预览版可在本次会话开启自动分析与待审提交，切换商品撤销旧请求。保留现有评分与证据规则。
+- 新增 `src/worker/ai.ts`、`migrations/0005_ai_guidance.sql` 和审核建议视图，限制供应商输入、调用频次和缓存期限。更新 OpenAPI、规格及隐私说明。
+- `pnpm dev` 与 `pnpm dev:ai` 支持从根目录 `.env` 读取密钥并保留原有本地绑定。通过类型检查、81 项测试、独立目录构建、双版本 ZIP 和[本地 Wrangler D1 与隔离 Chrome 验收](docs/acceptance/2026-12-28-ai.md)。供应商响应使用模拟数据，未实测真实模型或发布到 staging、生产环境。
+
+## 2026-12-28 · 修复 · 统一本地 .env 配置并打通 Pinaic 真实请求
+
+- `pnpm dev` 和 `pnpm dev:ai` 仅指定根目录 `.env`。本地目录脚本共用 `scripts/load-env.ts` 中的管理密钥读取逻辑，保留旧脚本变量兼容。更新配置示例和 README。
+- `src/worker/ai.ts` 改用手动重定向模式，拒绝 3xx 并限制失败日志内容。新增重定向回归测试。
+- 通过 `pnpm typecheck`、`pnpm test`（82 项）、独立目录构建与[本地 Wrangler、D1 和 Chrome 真实联调](docs/acceptance/2026-12-28-ai.md)。staging 和 production 仅读取 Secret 名称，未发布或改动远端 D1。

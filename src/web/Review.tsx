@@ -120,11 +120,15 @@ export default function Review() {
     </>}
     <p role="status">{busy ? 'Working…' : message}</p>
     {queue && !queue.items.length && <p>No products in this queue.</p>}
-    {queue?.items.map(({product:p,energy,updated,note,revision,evidence,candidate}) => <article key={p.asin+'-'+revision}>
+    {queue?.items.map(({product:p,energy,updated,note,revision,evidence,candidate,ai}) => <article key={p.asin+'-'+revision}>
       <small>{categories[p.category]} · {new Date(updated).toLocaleString()} · Revision {revision}</small>
       <h2>{[p.brand,p.model].filter(Boolean).join(' ') || categories[p.category]}</h2>
       <a href={'https://www.amazon.com/dp/'+p.asin} target="_blank" rel="noreferrer">{p.asin} ↗</a> {p.barcode}
       <p>{describeProduct(p).join(' · ')}</p>
+      {ai && <details>
+        <summary>AI suggestions · Unverified · {ai.generated.slice(0,10)}</summary>
+        <p>{ai.advice.insight}</p><p>{ai.advice.check}</p><p>{ai.advice.compare}</p>
+      </details>}
       {energy ? <p><a href={energyUrl(energy)} target="_blank" rel="noreferrer">ENERGY STAR candidate {energy.id} ↗</a>
         {' · '}{energy.updated} · {energy.metrics.join(' · ')}</p> : Object.hasOwn(datasets,p.category) && <p>No current official match.</p>}
       {note && <p>{note}</p>}

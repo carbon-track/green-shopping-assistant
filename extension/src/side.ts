@@ -1,4 +1,6 @@
 import './side.css';
+import { aiView } from './ai-view';
+import { deviceProfile } from '../../src/shared/device-profile';
 import { picoView, scenery } from './pico';
 import { picoCss } from './pico-style';
 import { productHeader, previewCss, previewChanged } from './product-preview';
@@ -57,9 +59,13 @@ let page: PageState | null = null;
 let selected: Product | undefined;
 let timer: number | undefined;
 let epoch = 0;
+const ai = aiView(settings,(auto,save)=>{
+  if (selected && page) port?.postMessage({type:'confirm-ai',key:page.key,auto,save});
+});
 
 function clear() {
   epoch++;
+  ai.reset();
   window.clearTimeout(timer);
   selected = undefined;
   page = null;
@@ -109,6 +115,10 @@ async function check(product: Product) {
       submit.hidden = true;
       return;
     }
+    const view = page?.preview?.electronic;
+    const airMiss = !page?.air || ('issue' in page.air && page.air.unmatched);
+    if (page && !page.error && !page.analysis?.rating && !page.candidate && airMiss &&
+        !view?.conflict && !(view && deviceProfile(product.category,view)?.overall)) ai.offer();
     cloud.textContent = 'No reviewed identity yet.';
     submit.disabled = false;
     scheduleUpload();
@@ -127,11 +137,12 @@ function requestUpload(auto: boolean) {
   port?.postMessage({type:'confirm-product',key:page.key,auto});
 }
 
-async function send(product: Product, auto: boolean) {
-  if (submit.disabled || submit.hidden || (auto && !automatic.checked)) return;
+async function send(product: Product, auto: boolean, fromAI = false) {
+  const allowed = () => fromAI ? ai.canSubmit() : !auto || automatic.checked;
+  if (submit.disabled || submit.hidden || !allowed()) return;
   const id = epoch;
   const [active] = await chrome.tabs.query({active:true,currentWindow:true});
-  if (epoch !== id || active?.id !== tabId || submit.disabled || (auto && !automatic.checked)) return;
+  if (epoch !== id || active?.id !== tabId || submit.disabled || submit.hidden || !allowed()) return;
   submit.disabled = true;
   cloud.textContent = 'Sending…';
   try {
@@ -251,7 +262,11 @@ async function connect() {
   });
   channel.onMessage.addListener(message => {
     if (channel !== port) return;
-    if (message?.type === 'confirmed') {
+    if (message?.type === 'ai-confirmed') {
+      if (!selected || message.key !== page?.key) return;
+      if (message.save) void send(selected,true,true);
+      else void ai.run(selected,message.auto);
+    } else if (message?.type === 'confirmed') {
       if (selected && message.key === page?.key) void send(selected,message.auto);
     } else render(message);
   });

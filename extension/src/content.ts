@@ -61,6 +61,9 @@ chrome.runtime.onConnect?.addListener(port => {
       },60000);
       return;
     }
+    if (message.type === 'confirm-ai' && current && document.visibilityState === 'visible') {
+      port.postMessage({type:'ai-confirmed',key:pageKey,auto:message.auto === true,save:message.save === true});
+    }
     if (message.type === 'confirm-product' && current && document.visibilityState === 'visible') {
       port.postMessage({type:'confirmed',key:pageKey,auto:message.auto === true});
     }

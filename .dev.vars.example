@@ -1,4 +1,4 @@
-# Local Worker bindings for `pnpm dev`. Copy to .dev.vars (git-ignored).
+# Legacy template. Use .env.example for pnpm dev and pnpm dev:ai.
 # Deployed Workers get ADMIN_API_KEY from `wrangler secret put` and the other values from wrangler.jsonc.
 
 # Bearer key for the catalog import endpoint. Local scripts read it from here.

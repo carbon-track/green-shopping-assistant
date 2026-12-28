@@ -272,6 +272,7 @@ export default function App() {
             <p>Website checks send the Amazon product ID. The extension checks the selected product on Amazon.com and may also send paper size, weight, brightness and sheet count.</p>
             <p>EcoPick does not receive the full product link, Amazon account details or order history.</p>
             <p>Local saves and the listing text used to detect claims stay in this browser. Thumbnails load from Amazon without a referrer. EcoPick does not receive the listing title or image URL. The side panel checks reviewed products by ID. With permission, EcoPick receives the product ID, category, brand, model, barcode and specs for review. Approved identifiers and public evidence links can be shared. Automatic submissions start off.</p>
+            <p>Optional AI analysis sends the product ID, category, brand, model, barcode and specs to EcoPick. Pinaic receives only category, brand, model and normalized specs. EcoPick caches the suggestions for seven days and can show them to reviewers for matching submissions. They do not affect ratings.</p>
             <p>The website and extension store their usage-statistics preferences locally and separately. Each starts off.</p>
             <label className="consent"><input type="checkbox" checked={optedIn} onChange={(event) => {
               consent.current = event.target.checked;

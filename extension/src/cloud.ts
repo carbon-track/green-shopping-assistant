@@ -2,7 +2,7 @@ import type { Product } from '../../src/shared/products';
 import { energyUrl, type EnergyMatch, type Receipt } from '../../src/shared/submissions';
 import { gtin } from '../../review/model';
 
-const base = __AIR_PREVIEW__ ? 'http://127.0.0.1:8791/api/v1/' : 'https://ecopick.carbontrackapp.com/api/v1/';
+export const base = __AIR_PREVIEW__ ? 'http://127.0.0.1:8791/api/v1/' : 'https://ecopick.carbontrackapp.com/api/v1/';
 
 async function post(path: 'submissions' | 'matches', data: unknown) {
   const response = await fetch(base + path, {

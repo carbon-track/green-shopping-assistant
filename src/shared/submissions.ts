@@ -19,6 +19,7 @@ export function energyUrl(m: EnergyMatch) {
 export interface Submission {
   product: Product;
   candidate?: Candidate;
+  ai?: import('./ai').AiResult;
   status: 'pending' | 'verified' | 'rejected';
   revision: number;
   updated: string;

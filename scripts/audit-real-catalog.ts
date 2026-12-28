@@ -1,4 +1,4 @@
-import './load-env';
+import { localAdminKey } from './load-env';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { URL } from 'node:url';
@@ -32,11 +32,7 @@ interface Data {
 const endpoint = 'http://127.0.0.1:8789/api/v1';
 const data = JSON.parse(await readFile(new URL('../docs/acceptance/amazon-us-letter-catalog.json', import.meta.url), 'utf8')) as Data;
 const now = Date.now();
-const catalogFile = new URL('../.dev.vars', import.meta.url);
-const devVars = await readFile(catalogFile, 'utf8').catch(() => '');
-const key = process.env.ECOPICK_LOCAL_ADMIN_API_KEY
-  ?? devVars.match(/^ADMIN_API_KEY\s*=\s*([^\r\n]+)$/m)?.[1]?.trim().replace(/^(['"])(.*)\1$/, '$2');
-assert.ok(key, 'Set the local import key in .dev.vars.');
+const key = localAdminKey();
 
 function evidence(claim: Claim | null, scope: 'mpn' | 'asin', scopeId: string): EvidenceRecord | null {
   if (!claim) return null;

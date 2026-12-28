@@ -5,7 +5,8 @@
   "type": "module",
   "packageManager": "pnpm@11.15.1",
   "scripts": {
-    "dev": "wrangler dev",
+    "dev": "wrangler dev --env-file .env",
+    "dev:ai": "pnpm build:preview && pnpm build:extension:preview && wrangler d1 migrations apply DB --local --persist-to .wrangler/cloud-review && pnpm dev --local --ip 127.0.0.1 --port 8791 --persist-to .wrangler/cloud-review --assets dist/preview",
     "build": "node scripts/build.mjs --extension",
     "build:review": "vite build review/ui --outDir ../../dist/review",
     "build:preview": "node scripts/build.mjs --mode review",

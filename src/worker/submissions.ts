@@ -4,6 +4,7 @@ import { reconcile, validProduct, type Product } from '../shared/products';
 import type { Receipt, Submission } from '../shared/submissions';
 import { InvalidInput } from './validation';
 import { findCandidate } from './candidates';
+import { reviewHint } from './ai';
 import { energyMatch } from './energy';
 
 type Row = Omit<Submission,'product'|'energy'> & {asin:string; payload:string; claim_evidence:string};
@@ -14,6 +15,17 @@ function parseProduct(raw: unknown): Product {
     || (raw.category === 'copy-paper' && raw.specs.sheetCount && (raw.specs.sheetCount > 1000000
       || raw.specs.weightLb > 999 || raw.specs.brightness > 999))) throw new InvalidInput('Invalid observation.');
   return raw;
+}
+
+export async function analysisCandidate(db:D1Database, raw:unknown) {
+  const product = parseProduct(raw);
+  const row = await db.prepare('SELECT status,payload,updated FROM submission WHERE asin=?').bind(product.asin).first<Row>();
+  if (row) {
+    if (row.status !== 'pending') return null;
+    const current = {...JSON.parse(row.payload),source:'amazon-us',status:'pending',savedAt:row.updated};
+    if (reconcile(current,product,new Date().toISOString()) === 'conflict') return null;
+  }
+  return product;
 }
 
 export async function submit(db: D1Database, raw: unknown): Promise<Receipt> {
@@ -52,7 +64,8 @@ export async function listSubmissions(db: D1Database, params: URLSearchParams) {
   const items = await Promise.all(results.slice(0,20).map(async (row): Promise<Submission> => {
     const product = JSON.parse(row.payload) as Product;
     const candidate = row.status === 'pending' ? await findCandidate(db,product) : undefined;
-    return {product,candidate,status:row.status,revision:row.revision,updated:row.updated,note:row.note,evidence:JSON.parse(row.claim_evidence),energy:await energyMatch(db,product)};
+    const ai = row.status === 'pending' ? await reviewHint(db,product) : undefined;
+    return {product,candidate,ai,status:row.status,revision:row.revision,updated:row.updated,note:row.note,evidence:JSON.parse(row.claim_evidence),energy:await energyMatch(db,product)};
   }));
   return {items, next:results.length > 20 ? results[19].asin : null};
 }

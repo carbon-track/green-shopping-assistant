@@ -1,6 +1,4 @@
-import './load-env';
-import { readFile } from 'node:fs/promises';
-import { fileURLToPath } from 'node:url';
+import { localAdminKey } from './load-env';
 import { demoCatalog } from './demo-catalog';
 
 const staging = process.argv[2] === '--staging';
@@ -12,12 +10,8 @@ const permitted = staging
   : base.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(base.hostname);
 if (!permitted || base.username || base.password) throw new Error('Specify a local HTTP URL or the explicit ecopick-staging workers.dev URL.');
 
-let key = process.env.ECOPICK_STAGING_ADMIN_API_KEY;
-if (!staging) {
-  const devVars = await readFile(fileURLToPath(import.meta.resolve('../.dev.vars')), 'utf8').catch(() => '');
-  key = process.env.ECOPICK_LOCAL_ADMIN_API_KEY ?? devVars.match(/^ADMIN_API_KEY\s*=\s*([^\r\n]+)$/m)?.[1]?.trim().replace(/^(['"])(.*)\1$/, '$2');
-}
-if (!key) throw new Error(staging ? 'Set ECOPICK_STAGING_ADMIN_API_KEY in .env or this shell.' : 'Set ECOPICK_LOCAL_ADMIN_API_KEY or configure ADMIN_API_KEY in .dev.vars.');
+const key = staging ? process.env.ECOPICK_STAGING_ADMIN_API_KEY : localAdminKey();
+if (!key) throw new Error('Set ECOPICK_STAGING_ADMIN_API_KEY in .env or this shell.');
 
 const readiness = await fetch(new URL('/api/v1/health', base), { redirect: 'error' });
 if (!readiness.ok) throw new Error(`Health check failed (${readiness.status}). Check the Worker and D1 migration.`);

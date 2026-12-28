@@ -20,6 +20,7 @@ class TestD1 {
 
   constructor() {
     this.sqlite.exec('PRAGMA foreign_keys = ON');
+    this.sqlite.exec(readFileSync(fileURLToPath(import.meta.resolve('../migrations/0005_ai_guidance.sql')), 'utf8'));
     this.sqlite.exec(readFileSync(fileURLToPath(import.meta.resolve('../migrations/0002_submissions.sql')), 'utf8'));
     this.sqlite.exec(readFileSync(fileURLToPath(import.meta.resolve('../migrations/0003_claim_evidence.sql')), 'utf8'));
     this.sqlite.exec(readFileSync(fileURLToPath(import.meta.resolve('../migrations/0004_evidence_candidates.sql')), 'utf8'));
@@ -487,4 +488,116 @@ test('EPA candidates are private, expire and never turn an identity decision int
   assert.equal((await fetch(post('admin/submissions',{asin:p.asin,revision:1,status:'verified',note:'identity only'},reviewer))).status,200);
   assert.equal((await lookup()).evidence,undefined);
   assert.equal((await lookup()).candidate,undefined);
+});
+
+const aiRequest = (overrides = {}) => {
+  const request = post('ai/analysis',{...observation,...overrides});
+  request.headers.set('Origin','chrome-extension://'+'a'.repeat(32));
+  return request;
+};
+const aiEnv = {...reviewEnv,PINAIC_API_KEY:'mock-only',AI_DAILY_LIMIT:'1'};
+const advice = {insight:'Power use depends on run time.',check:'Check filter replacement intervals.',
+  compare:'Compare at the same clean air delivery rate.'};
+
+test('AI only accepts valid extension misses and respects server gates',async()=>{
+  const {fetch,env} = environment(reviewEnv);
+  assert.equal((await fetch(aiRequest())).status,503);
+  Object.assign(env,aiEnv);
+  assert.equal((await fetch(post('ai/analysis',observation))).status,403);
+  for (const input of [{title:'Private'},{url:'https://example.test'},{model:'@email'},{category:'unknown'}]) {
+    assert.equal((await fetch(aiRequest(input))).status,400);
+  }
+  env.AI_RATE_LIMITER = {limit:async()=>({success:false})};
+  assert.equal((await fetch(aiRequest())).status,429);
+  env.AI_RATE_LIMITER = undefined;
+  env.AI_DAILY_LIMIT='0';
+  assert.equal((await fetch(aiRequest())).status,503);
+  env.AI_DAILY_LIMIT='1';
+  await fetch(post('submissions',observation));
+  assert.equal((await fetch(aiRequest({model:'different'}))).status,409);
+  assert.ok((await fetch(post('admin/submissions',{asin:observation.asin,revision:1,status:'verified',note:'Checked listing'},reviewer))).ok);
+  assert.equal((await fetch(aiRequest())).status,409);
+});
+
+test('AI deduplicates requests, minimizes provider input, separates advice from evidence and caps spend',async()=>{
+  const {fetch,database} = environment(aiEnv);
+  const original = globalThis.fetch;
+  const calls:Request[] = [];
+  let release!:()=>void;
+  const gate = new Promise<void>(resolve=>{release=resolve});
+  let entered!:()=>void;
+  const started = new Promise<void>(resolve=>{entered=resolve});
+  globalThis.fetch = async (url,init)=>{
+    calls.push(new Request(url,init));
+    entered();
+    await gate;
+    return Response.json({status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify(advice)}]}]});
+  };
+  try {
+    const first = fetch(aiRequest());
+    await Promise.race([started,first]);
+    assert.equal(calls.length,1);
+    assert.equal((await fetch(aiRequest())).status,409);
+    release();
+    const result = await (await first).json() as any;
+    assert.deepEqual(result.advice,advice);
+    assert.equal(result.cached,false);
+    const req = calls[0];
+    assert.equal(req.url,'https://api.pinaic.com/v1/responses');
+    assert.equal(req.redirect,'manual');
+    assert.equal(req.headers.get('Authorization'),'Bearer mock-only');
+    const body = await req.json() as any;
+    assert.equal(body.model,'gpt-6.1-terra');
+    assert.equal(body.store,false);
+    assert.equal(body.text.format.strict,true);
+    assert.deepEqual(Object.keys(JSON.parse(body.input)).sort(),['brand','category','model','specifications']);
+    assert.ok(!body.input.includes(observation.asin) && !body.input.includes(observation.barcode));
+    assert.equal((await (await fetch(aiRequest())).json() as any).cached,true);
+    assert.equal((await fetch(aiRequest({specs:{watts:50}}))).status,429);
+    assert.equal(calls.length,1);
+    assert.deepEqual((await (await fetch(listQueue())).json() as any).items,[]);
+    await fetch(post('submissions',observation));
+    const [item] = (await (await fetch(listQueue())).json() as any).items;
+    assert.deepEqual(item.ai.advice,advice);
+    assert.deepEqual(item.evidence,[]);
+    assert.deepEqual(await (await fetch(post('matches',{asin:observation.asin}))).json(),{match:null});
+    database.sqlite.exec('UPDATE ai_guidance SET expires=0');
+    assert.equal((await fetch(aiRequest())).status,429);
+    assert.equal((await (await fetch(listQueue())).json() as any).items[0].ai,undefined);
+  } finally { release(); globalThis.fetch = original; }
+});
+
+test('AI failures stay private, release reservations and count against the daily limit',async()=>{
+  const {fetch,database} = environment({...aiEnv,AI_DAILY_LIMIT:'4'});
+  const original = globalThis.fetch;
+  try {
+    for (const data of [{status:'incomplete'},{output_text:'untrusted provider error'},
+        {output_text:JSON.stringify({...advice,check:'https://example.com/'})},
+        {output_text:JSON.stringify({...advice,insight:'Eco score 98/100'})}]) {
+      globalThis.fetch = async()=>Response.json(data);
+      const response = await fetch(aiRequest());
+      assert.equal(response.status,502);
+      assert.doesNotMatch(await response.text(),/untrusted|example.com|mock-only|98/);
+      assert.equal(database.sqlite.prepare('SELECT * FROM ai_guidance').get(),undefined);
+    }
+    assert.equal((await fetch(aiRequest())).status,429);
+  } finally { globalThis.fetch=original; }
+});
+
+test('AI never follows a provider redirect or exposes its destination',async()=>{
+  const {fetch,database} = environment(aiEnv);
+  const original = globalThis.fetch;
+  let calls=0;
+  globalThis.fetch = async (url,init)=>{
+    calls++;
+    assert.equal(new Request(url,init).redirect,'manual');
+    return Response.redirect('https://example.org/secret-destination',307);
+  };
+  try {
+    const result = await fetch(aiRequest());
+    assert.equal(result.status,502);
+    assert.equal(calls,1);
+    assert.doesNotMatch(await result.text(),/secret-destination|example.org|mock-only/);
+    assert.equal(database.sqlite.prepare('SELECT * FROM ai_guidance').get(),undefined);
+  } finally { globalThis.fetch=original; }
 });

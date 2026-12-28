@@ -1,8 +1,6 @@
 // Import the reviewed real-product batch into a local, staging or production Worker, then check every listing.
 //   pnpm exec tsx scripts/import-real-catalog.ts <origin> [--approved] [--exclude ASIN]... [--dry-run]
-import './load-env';
-import { readFile } from 'node:fs/promises';
-import { fileURLToPath } from 'node:url';
+import { localAdminKey } from './load-env';
 import { parseArgs } from 'node:util';
 import type { AnalysisResponse } from '../src/shared/contracts';
 import { parseCatalogImport } from '../src/worker/validation';
@@ -29,14 +27,10 @@ if (!local && !staging && !production) {
 }
 if (production && !values.approved) throw new Error('Production accepts only the --approved batch under rule 1.0.0.');
 
-async function adminKey(): Promise<string> {
+function adminKey(): string {
   if (staging) return required('ECOPICK_STAGING_ADMIN_API_KEY');
   if (production) return required('ECOPICK_PRODUCTION_ADMIN_API_KEY');
-  const devVars = await readFile(fileURLToPath(import.meta.resolve('../.dev.vars')), 'utf8').catch(() => '');
-  const key = process.env.ECOPICK_LOCAL_ADMIN_API_KEY
-    ?? devVars.match(/^ADMIN_API_KEY\s*=\s*([^\r\n]+)$/m)?.[1]?.trim().replace(/^(['"])(.*)\1$/, '$2');
-  if (!key) throw new Error('Set ECOPICK_LOCAL_ADMIN_API_KEY or configure ADMIN_API_KEY in .dev.vars.');
-  return key;
+  return localAdminKey();
 }
 
 function required(name: string): string {
@@ -64,7 +58,7 @@ if (values['dry-run']) process.exit(0);
 const imported = await fetch(new URL('/api/v1/admin/catalog/import', base), {
   method: 'POST',
   redirect: 'error',
-  headers: { Authorization: `Bearer ${await adminKey()}`, 'Content-Type': 'application/json' },
+  headers: { Authorization: `Bearer ${adminKey()}`, 'Content-Type': 'application/json' },
   body: JSON.stringify(catalog),
 });
 if (!imported.ok) throw new Error(`Import failed (${imported.status}): ${await imported.text()}`);

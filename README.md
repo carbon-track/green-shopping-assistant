@@ -9,7 +9,6 @@ Use Node.js 24 and pnpm 11. In PowerShell:
 ```powershell
 pnpm install --frozen-lockfile
 pnpm build
-if (-not (Test-Path .dev.vars)) { Copy-Item .dev.vars.example .dev.vars }
 if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 pnpm exec wrangler d1 migrations apply DB --local
 pnpm dev
@@ -17,9 +16,32 @@ pnpm dev
 
 In another terminal, run `pnpm exec tsx scripts/seed-demo.ts http://localhost:8787`. Open the local site and use a demo example to see a scored item and an alternative. The demo catalog and quotes are synthetic. Run `pnpm typecheck` and `pnpm test` before publishing.
 
-Two git-ignored files hold settings. `.dev.vars` (from [.dev.vars.example](.dev.vars.example)) sets the local Worker's `ADMIN_API_KEY` and can override the `wrangler.jsonc` flags. `.env` (from [.env.example](.env.example)) holds the operator keys the scripts in `scripts/` use for local, staging and production imports, plus an optional Cloudflare API token for Wrangler. The scripts load `.env` themselves, and shell variables take precedence. Each deployed Worker's `ADMIN_API_KEY` is a Worker secret, so a new production key is generated once, set with `pnpm exec wrangler secret put ADMIN_API_KEY --env production`, and written to `ECOPICK_PRODUCTION_ADMIN_API_KEY` in `.env`.
+Use the git-ignored root `.env` for local development and operator scripts. See [.env.example](.env.example). Set `ADMIN_API_KEY` for the local Worker and local imports. Each remote Worker keeps its own `ADMIN_API_KEY` secret. The deployment scripts use `ECOPICK_STAGING_ADMIN_API_KEY` and `ECOPICK_PRODUCTION_ADMIN_API_KEY` for the corresponding target only. Keep these separate from local keys. Existing script operators can still set `ECOPICK_LOCAL_ADMIN_API_KEY` to override the local script key. Shell settings take precedence.
 
 The website build goes to `dist/web`. The unpacked Manifest V3 extension goes to `dist/extension`. Load that directory from `chrome://extensions` for development. The standard extension build targets the production API.
+
+### AI shopping guidance · 0.5.0-alpha.1
+
+Add one line to the existing root `.env` (see [.env.example](.env.example)). Use a local test key for Pinaic. Keep it out of Chrome, `VITE_*`, source code and Wrangler vars.
+
+```dotenv
+PINAIC_API_KEY=replace_with_your_key
+```
+
+Run `pnpm dev:ai` and load or reload `dist/extension-preview` at `chrome://extensions`. The command builds the preview, applies migrations to the local D1 database in `.wrangler/cloud-review` and starts the Worker at `http://127.0.0.1:8791`. Restart after editing secrets. Use **Analyze with AI** in the side panel on a recognized product without a reviewed match. Only the preview has **Settings → Auto-analyze and submit for review**. It starts off each session. Successful automatic analyses send the selected product to the [local pending queue](http://127.0.0.1:8791/review). Set a separate `REVIEW_API_KEY` to access that queue. A manual analysis alone does not create a submission.
+
+Both `pnpm dev` and `pnpm dev:ai` explicitly load only `.env` as their settings file. To migrate older setups, copy local bindings from `.dev.vars` to `.env` once without overwriting existing values. The old file is ignored by these commands. The local `secrets.required` list filters operator credentials out of Worker bindings. Wrangler can warn about missing review or ENERGY STAR secrets even when AI is usable. Without a Pinaic key the AI route returns 503 and ordinary checks continue.
+
+The Worker calls `https://api.pinaic.com/v1/responses` over HTTPS using `gpt-6.1-terra`. Only category, brand, model and structured specs go to Pinaic. Suggestions are unverified, cached by product fingerprint for seven days and never used for scoring. A [local smoke test](docs/acceptance/2026-12-28-ai.md) received structured output from Pinaic. Verify the deployed environment separately.
+
+For Cloudflare, apply D1 migrations to the target database before deploying the Worker. In **Workers & Pages → ecopick-staging** or **ecopick → Settings → Variables and Secrets**, add a **Secret** named `PINAIC_API_KEY` separately in each target. The [Cloudflare secret commands](https://developers.cloudflare.com/workers/configuration/secrets/) below also deploy a Worker version. Run only the command for the intended environment.
+
+```sh
+pnpm exec wrangler secret put PINAIC_API_KEY --env staging
+pnpm exec wrangler secret put PINAIC_API_KEY --env production
+```
+
+The normal extension uses the production Worker. Start with staging and verify provider compatibility before enabling production. `AI_DAILY_LIMIT` caps uncached attempts per UTC day per database (default 25, zero disables AI). The remote configuration also limits requests by IP. An extension Origin check is not authentication. Set a provider spending limit before enabling a public endpoint.
 
 ### Discover products in Chrome
 
@@ -51,13 +73,13 @@ For the isolated browser check, make Playwright and Chromium available as descri
 
 The toolbar opens the [Chrome Side Panel](https://developer.chrome.com/docs/extensions/reference/api/sidePanel). **Submit for cloud review** asks to share one structured listing. The separate automatic submission switch applies only to the current panel session. It checks the active product again after a one-second delay. Local saves and usage preferences do not authorize uploads. Older local entries can be submitted individually from **Saved products**. Removing a local entry does not withdraw a cloud submission.
 
-For a local test, set a separate `REVIEW_API_KEY` in `.dev.vars` (see the example). Run:
+For a local test, set a separate `REVIEW_API_KEY` in `.env` (see the example). Run:
 
 ```sh
 pnpm build:preview
 pnpm build:extension:preview
 pnpm exec wrangler d1 migrations apply DB --local --persist-to .wrangler/cloud-review
-pnpm exec wrangler dev --local --ip 127.0.0.1 --port 8791 --persist-to .wrangler/cloud-review --assets dist/preview
+pnpm dev --local --ip 127.0.0.1 --port 8791 --persist-to .wrangler/cloud-review --assets dist/preview
 ```
 
 Load `dist/extension-preview` only. Open [the local review queue](http://127.0.0.1:8791/review) and enter the review key. This queue uses the main Worker and D1. The independent development app on port 8792 is optional for the existing air preview. A missing paper catalog does not prevent submission. The browser test `node tests/extension-check/chromium.mjs --cloud` uses a disposable local DB and the example review key on 8791. It creates synthetic review records, so give it a dedicated persistence path. See [acceptance notes](docs/acceptance/2026-12-19-cloud.md).
@@ -78,7 +100,7 @@ Download the complete **CSV (ZIP)** from [WaterSense](https://lookforwatersense.
 pnpm exec wrangler d1 migrations apply DB --local --persist-to .wrangler/epa-1225
 node --import tsx scripts/import-epa.ts .wrangler/epa-1225/inputs/WaterSense-Products.zip .wrangler/epa-1225/inputs/SaferChoice.json 2026-12-25 .wrangler/epa-1225
 pnpm build:preview
-pnpm exec wrangler dev --local --ip 127.0.0.1 --port 8791 --persist-to .wrangler/epa-1225 --assets dist/preview
+pnpm dev --local --ip 127.0.0.1 --port 8791 --persist-to .wrangler/epa-1225 --assets dist/preview
 ```
 
 Open `dist/EcoPick-EPA.html` for offline search or `/review` on the local Worker for pending ASINs. Import writes all candidate buckets in one local D1 batch and checks the count. A refresh replaces old hints without changing submissions or approved evidence. Refresh both downloads before the older date reaches 30 days. No shopper data is sent to EPA. The local HTML is a dated reference and does not update itself.
@@ -89,11 +111,11 @@ To refresh the shopper index, append `--extension` to the import command, then r
 
 ### Check a real product locally without quotes
 
-After building the site and setting up `.dev.vars`, start a separate local database for the reviewed paper sample. The production flag exercises the formal rules on your machine. All data stays in the local preview.
+After building the site and setting up `.env`, start a separate local database for the reviewed paper sample. The production flag exercises the formal rules on your machine. All data stays in the local preview.
 
 ```sh
 pnpm exec wrangler d1 migrations apply DB --local --persist-to .wrangler/paper-preview
-pnpm exec wrangler dev --local --ip 127.0.0.1 --port 8791 --persist-to .wrangler/paper-preview --var APP_ENV:production --var ENABLE_OFFICIAL_OFFERS:false
+pnpm dev --local --ip 127.0.0.1 --port 8791 --persist-to .wrangler/paper-preview --var APP_ENV:production --var ENABLE_OFFICIAL_OFFERS:false
 ```
 
 In another terminal, run `pnpm exec tsx scripts/import-real-catalog.ts http://127.0.0.1:8791 --approved`. This replaces the preview catalog. Open [the local checker](http://127.0.0.1:8791/) and paste `https://www.amazon.com/dp/B00154Z0L4`, `amazon.com/dp/B00154Z0L4` or `B00154Z0L4`. While the November 2026 evidence is valid, all three should return Boise ASPEN 30 (C, 27–37) with two A alternatives and no prices. The sample requires a new review when its evidence expires.
@@ -120,7 +142,7 @@ To test both categories on the website, run `pnpm dev:review`, open Air cleaners
 
 ```sh
 pnpm build:preview
-pnpm exec wrangler dev --local --ip 127.0.0.1 --port 8791 --assets dist/preview --persist-to .wrangler/paper-preview --var APP_ENV:production --var ENABLE_OFFICIAL_OFFERS:false
+pnpm dev --local --ip 127.0.0.1 --port 8791 --assets dist/preview --persist-to .wrangler/paper-preview --var APP_ENV:production --var ENABLE_OFFICIAL_OFFERS:false
 ```
 
 Paste `https://www.amazon.com/dp/B0BN2LZ9JH` into [the local checker](http://127.0.0.1:8791/). For unrecognized IDs only, this build sends the ASIN to the local review service. A candidate requires a snapshot fetched within 24 hours and a unique matching brand, exact model and valid barcode. Refresh the Air cleaners view to renew the snapshot. The regular site and extension builds do not query the review service.

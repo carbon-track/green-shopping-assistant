@@ -3,7 +3,7 @@ import { gtin } from '../../review/model';
 import type { AirSnapshot } from '../../review/air-model';
 
 export type AirInput = { identity: Identity } | { issue: string };
-export type AirDisplay = { issue: string; retry?: boolean } | {
+export type AirDisplay = { issue: string; retry?: boolean; unmatched?: boolean } | {
   id: string; name: string; annual: string; area: string; ief: string; smoke: string; updated: string;
 };
 
@@ -45,6 +45,7 @@ export function airDisplay(identity: Identity, snapshot: AirSnapshot | null, now
     return { issue: 'Refresh ENERGY STAR in the local review app.', retry: true };
   }
   const {status, candidates} = matchAir(identity, snapshot.models);
+  if (status === 'missing') return {issue:statusText.missing,unmatched:true};
   if (status !== 'candidate') return { issue: statusText[status] };
   const m = candidates[0];
   return { id:m.pd_id, name:m.brand_name + ' ' + m.model_number,

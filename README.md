@@ -20,7 +20,7 @@ Use the git-ignored root `.env` for local development and operator scripts. See 
 
 The website build goes to `dist/web`. The unpacked Manifest V3 extension goes to `dist/extension`. Load that directory from `chrome://extensions` for development. The standard extension build targets the production API.
 
-### AI shopping guidance · 0.5.0-alpha.3
+### AI shopping guidance · 0.5.0-alpha.5
 
 Add one line to the existing root `.env` (see [.env.example](.env.example)). Use a local test key for Pinaic. Keep it out of Chrome, `VITE_*`, source code and Wrangler vars.
 
@@ -30,11 +30,13 @@ PINAIC_API_KEY=replace_with_your_key
 
 Run `pnpm dev:ai` and load or reload `dist/extension-preview` at `chrome://extensions`. The command builds the preview, applies migrations to the local D1 database in `.wrangler/cloud-review` and starts the Worker at `http://127.0.0.1:8791`. Restart after editing secrets. Both builds start with **Settings → Auto-analyze with AI** on. The side panel waits two seconds after an eligible lookup miss and reconfirms the selected product. Turning it off persists across panel sessions and leaves the manual button available. Automatic submission is independent, starts off and requires separate confirmation. Use **Auto-submit new products** for collection and a separate `REVIEW_API_KEY` for the [local pending queue](http://127.0.0.1:8791/review).
 
-On Amazon.com, refresh the product tab after reloading the extension, then open the leaf and choose **View details →**. Check for **Local preview** in the AI settings to confirm the panel uses port 8791. The `/review` page displays existing submissions and cached suggestions. Opening it does not start an analysis. If a source or estimate is available for an unreviewed product, choose **Analyze with AI** to request a one-off explanation. Reviewed products, conflicting details and failed lookups remain blocked.
+On Amazon.com, refresh the product tab after reloading the extension, then open the leaf and choose **View details →**. Check for **Local preview** in the AI settings to confirm the panel uses port 8791. The `/review` page displays existing submissions and cached suggestions. Opening it does not start an analysis. If a source or estimate is available for an unreviewed product, choose **Analyze with AI** to request a one-off explanation. An exact reviewed match with public evidence also allows manual guidance. Conflicting details and failed lookups block analysis.
 
 Both `pnpm dev` and `pnpm dev:ai` explicitly load only `.env` as their settings file. To migrate older setups, copy local bindings from `.dev.vars` to `.env` once without overwriting existing values. The old file is ignored by these commands. The local `secrets.required` list filters operator credentials out of Worker bindings. Wrangler can warn about missing review or ENERGY STAR secrets even when AI is usable. Without a Pinaic key the AI route returns 503 and ordinary checks continue.
 
-The Worker calls `https://api.pinaic.com/v1/responses` over HTTPS using `gpt-6.1-terra`. Only category, brand, model and structured specs go to Pinaic. Suggestions are unverified, cached by identical model input for seven days and never used for scoring. A [local smoke test](docs/acceptance/2026-12-28-ai.md) received structured output from Pinaic. Verify the deployed environment separately.
+The Worker calls `https://api.pinaic.com/v1/responses` over HTTPS using `gpt-6.1-terra`. Structured analysis sends category, brand, model and standardized specs to Pinaic. If the category or identifying details are missing, general analysis uses a short listing title (140 characters) and the last Amazon breadcrumb (64 characters) after checking the ASIN. The same call returns a tentative category and shopping guidance. Suggestions are unverified and cached for seven days. General entries are scoped to the ASIN. Neither route changes scores.
+
+**Submit category for review** or separately enabled auto-submit checks the general input against the cache. The private **Category suggestions** queue keeps the product ID and model-proposed label, with timestamp and status. Accepting a suggestion does not publish any identity, source or rating. A [local smoke test](docs/acceptance/2026-12-28-ai.md) received structured output from Pinaic. Verify the deployed environment separately.
 
 For Cloudflare, apply D1 migrations to the target database before deploying the Worker. In **Workers & Pages → ecopick-staging** or **ecopick → Settings → Variables and Secrets**, add a **Secret** named `PINAIC_API_KEY` separately in each target. The [Cloudflare secret commands](https://developers.cloudflare.com/workers/configuration/secrets/) below also deploy a Worker version. Run only the command for the intended environment.
 
@@ -43,7 +45,7 @@ pnpm exec wrangler secret put PINAIC_API_KEY --env staging
 pnpm exec wrangler secret put PINAIC_API_KEY --env production
 ```
 
-The normal extension uses the production Worker. Apply migrations through 0007 and deploy the updated Worker before rolling out the client. The remote configuration also limits AI requests by IP to 5 per minute. Extension origins and client tokens are not authentication. Set a provider spending limit before enabling a public endpoint.
+The normal extension uses the production Worker. Apply migrations through 0008 and deploy the updated Worker before rolling out the client. The remote configuration also limits AI requests by IP to 5 per minute. Extension origins and client tokens are not authentication. Set a provider spending limit before enabling a public endpoint.
 
 ### Low-cost report collection
 
@@ -65,7 +67,7 @@ Share the side panel walkthrough in [English](https://ecopick.carbontrackapp.com
 
 Run `pnpm build:extension`, then load `dist/extension` as an unpacked extension at `chrome://extensions` (Developer mode). Reload existing Amazon.com tabs after installation. Click the toolbar icon on an English Amazon.com product page to open the native Chrome side panel. The leaf appears on Amazon.com product URLs even for unsupported categories. Click it or press Enter to see a compact product preview. Choose **View details** inside the preview to open the full panel. Hover to reveal a six-dot handle for vertical dragging. The handle also supports the up and down arrow keys. If the panel cannot connect, the preview stays open and lets you retry. Recognition reads the selected ASIN, title and labeled detail rows directly in the browser. It works without a catalog or API key.
 
-When the selected ASIN matches the details, the extension can display the listing title and the main Amazon product image. Thumbnails may load from Amazon's image CDN without a referrer. Titles and image URLs are kept out of saves, exports, submissions and telemetry. The Apple AirPods Pro 3 US model MFHP4LL/A can show [Apple’s launch report](https://www.apple.com/environment/pdf/products/airpods/Apple_AirPods_Pro_3_PER_Sept2025.pdf). The model reference does not verify the seller or produce a headphone grade.
+When the selected ASIN matches the details, the extension can display the listing title and the main Amazon product image. Thumbnails may load from Amazon's image CDN without a referrer. Titles and image URLs are kept out of saves, exports and telemetry. Only general analysis and its category submission use a shortened title. The Apple AirPods Pro 3 US model MFHP4LL/A can show [Apple’s launch report](https://www.apple.com/environment/pdf/products/airpods/Apple_AirPods_Pro_3_PER_Sept2025.pdf). The model reference does not verify the seller or produce a headphone grade.
 
 Across 20 electronics categories, the extension can estimate individual battery upkeep, cycle life, standby power or no-load power when the listing or a matching reference provides enough information. The side panel separates those estimates from manufacturer disclosures and third-party repair scores. See the [local checks and limitations](docs/acceptance/2026-12-25-electronics.md).
 

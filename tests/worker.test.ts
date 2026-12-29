@@ -27,6 +27,7 @@ class TestD1 {
     this.sqlite.exec(readFileSync(fileURLToPath(import.meta.resolve('../migrations/0001_catalog.sql')), 'utf8'));
     this.sqlite.exec(readFileSync(fileURLToPath(import.meta.resolve('../migrations/0006_report_index.sql')), 'utf8'));
     this.sqlite.exec(readFileSync(fileURLToPath(import.meta.resolve('../migrations/0007_ai_install_usage.sql')), 'utf8'));
+    this.sqlite.exec(readFileSync(fileURLToPath(import.meta.resolve('../migrations/0008_category_suggestions.sql')), 'utf8'));
   }
 
   prepare(sql: string, inputs: SQLInputValue[] = []) {
@@ -749,5 +750,80 @@ test('auto and manual share 30 attempts per installation, with independent quota
     assert.doesNotMatch(JSON.stringify(rows),/192\.0\.2\.43|ZZCLEAN/);
     database.sqlite.exec("UPDATE ai_install_usage SET day='2020-01-01'");
     assert.equal((await fetch(aiRequest({model:'Manual'}))).headers.get('X-EcoPick-Remaining'),'29');
+  } finally {globalThis.fetch=original;}
+});
+
+test('general analysis shares quota and cache, while category triage stays opt-in and private',async()=>{
+  const {fetch} = environment(aiEnv);
+  const original = globalThis.fetch;
+  const sample={asin:'ZZEXTRA001',category:'unknown',title:'Beechwood garden dibber',breadcrumb:'Garden Tools'};
+  const request=(changes={})=>{
+    const req=post('ai/analysis',{...sample,...changes});
+    req.headers.set('Origin','chrome-extension://'+'a'.repeat(32));
+    req.headers.set('X-EcoPick-Client',clientA);
+    req.headers.set('X-EcoPick-Auto','1');
+    return req;
+  };
+  const suggestions=async()=>((await (await fetch(listQueue(reviewer,'categories'))).json()) as any).suggestions;
+  let calls=0;
+  globalThis.fetch=async(url,init)=>{
+    calls++;
+    const body=await new Request(url,init).json() as any;
+    assert.deepEqual(JSON.parse(body.input),{title:sample.title,breadcrumb:sample.breadcrumb});
+    assert.ok(body.text.format.schema.required.includes('suggestedCategory'));
+    return Response.json({output_text:JSON.stringify({...advice,suggestedCategory:'Garden dibbers'})});
+  };
+  try {
+    for (const raw of [{title:''},{title:'a'.repeat(141)},{breadcrumb:'test@example.com'},
+      {title:'Visit https://example.com'},{title:'Garden '+sample.asin},{category:'other'},{url:'PRIVATE'},{specs:{}}])
+      assert.equal((await fetch(request(raw))).status,400);
+    assert.equal(calls,0);
+    assert.equal((await fetch(post('submissions',sample))).status,400);
+    const first=await fetch(request());
+    assert.equal(first.status,200);
+    assert.equal(first.headers.get('X-EcoPick-Remaining'),'0');
+    const result=await first.json() as any;
+    assert.equal(result.suggestedCategory,'Garden dibbers');
+    assert.equal(result.rating,undefined);
+    assert.deepEqual(await suggestions(),[]);
+    assert.equal((await (await fetch(request())).json() as any).cached,true);
+    assert.equal((await fetch(aiRequest())).status,429);
+    assert.equal((await fetch(request({title:'Steel dibber'}))).status,429);
+    assert.equal((await fetch(post('submissions',{...sample,suggestedCategory:'Fake'}))).status,400);
+    for (let i=0;i<2;i++) assert.equal((await fetch(post('submissions',sample))).status,200);
+    const rows=await suggestions();
+    assert.equal(rows.length,1);
+    assert.equal(rows[0].label,'Garden dibbers');
+    assert.deepEqual(Object.keys(rows[0]).sort(),['asin','created','label']);
+    assert.equal((await fetch(listQueue('invalid','categories'))).status,401);
+    const accept={kind:'category',asin:sample.asin,status:'accepted'};
+    assert.equal((await fetch(post('admin/submissions',accept,reviewer))).status,200);
+    assert.equal((await fetch(post('admin/submissions',accept,reviewer))).status,409);
+    assert.deepEqual(await suggestions(),[]);
+    assert.deepEqual(await (await fetch(post('matches',{asin:sample.asin}))).json(),{match:null});
+    assert.equal(calls,1);
+  } finally { globalThis.fetch=original; }
+});
+
+test('an exact reviewed source permits manual AI guidance only and keeps its evidence intact',async()=>{
+  const {fetch}=environment(aiEnv);
+  const original=globalThis.fetch;
+  const product={...observation,category:'t-shirt',specs:{cotton:100}};
+  const evidence=[{kind:'recycled-cotton',tier:'manufacturer',percent:100,url:'https://textile.example/record'}];
+  assert.ok((await fetch(post('submissions',product))).ok);
+  assert.ok((await fetch(post('admin/submissions',{asin:product.asin,status:'verified',revision:1,note:'Checked',evidence},reviewer))).ok);
+  let calls=0;
+  globalThis.fetch=async()=>{calls++; return Response.json({output_text:JSON.stringify(advice)});};
+  try {
+    const auto=aiRequest(product);
+    auto.headers.set('X-EcoPick-Auto','1');
+    assert.equal((await fetch(auto)).status,409);
+    assert.equal((await fetch(aiRequest({...product,model:'Different'}))).status,409);
+    assert.equal(calls,0);
+    assert.equal((await fetch(aiRequest(product))).status,200);
+    assert.equal(calls,1);
+    const {match}=await (await fetch(post('matches',{asin:product.asin}))).json() as any;
+    assert.equal(match.evidence[0].url,evidence[0].url);
+    assert.equal(match.ai,undefined);
   } finally {globalThis.fetch=original;}
 });

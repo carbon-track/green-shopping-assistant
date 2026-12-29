@@ -12,6 +12,7 @@ export interface PageState {
   key: string;
   asin: string;
   found: PageDiscovery;
+  general?: import('../../src/shared/ai').GeneralListing;
   claims: Claim[];
   preview?: Preview;
   checkingEPA?: boolean;

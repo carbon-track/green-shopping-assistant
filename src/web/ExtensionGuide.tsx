@@ -134,8 +134,8 @@ function AiGuide() {
   return <section className="wrap block split" id="ai">
     <div className="copy">
       <h2>{t('How ', '')}<em>{t('AI', 'AI')}</em>{t(' helps', ' 能帮你做什么')}</h2>
-      <p>{t('When EcoPick can’t match a product, Pico can explain its specs, suggest what to verify and help you compare similar options. AI suggestions are unverified. They never count toward a score or evidence coverage.',
-        '商品没有匹配结果时，Pico 可以解读规格、提示需要核实的细节，并建议如何比较同类商品。AI 建议未经核实，不计入分数或证据覆盖率。')}</p>
+      <p>{t('If a listing falls outside the catalog, Pico can suggest a category, flag missing details and help you compare similar products. AI suggestions are unverified. They never count toward a score or evidence coverage.',
+        '即使商品不在目录中，Pico 也可以建议品类、解释规格、指出缺失信息，帮你比较同类商品。AI 建议未经核实，不计入分数或证据覆盖率。')}</p>
       <details>
         <summary>{t('When does AI run?', '什么时候调用 AI？')}</summary>
         <p>{t('Auto-analysis is on by default. With the panel open, EcoPick waits two seconds and rechecks the selected option. A matching source, a complete rating or conflicting specs can stop the request.',
@@ -177,20 +177,20 @@ function Privacy() {
         <summary>{t('What leaves my browser?', '哪些信息会离开浏览器？')}</summary>
         <p>{t('This guide runs without product lookups or AI requests. The extension checks reviewed products by Amazon product ID. Paper checks may include size, weight, brightness and sheet count.',
           '浏览这份指南不会查询商品或调用 AI。扩展通过亚马逊商品编号查询已审核资料，纸品查询可能附带尺寸、纸重、亮度和张数。')}</p>
-        <p>{t('Saved products and the text used to detect claims stay in your browser. Thumbnails load from Amazon without a referrer. EcoPick doesn’t receive the page URL, title, image URL, account details or order history.',
-          '本机保存的商品和识别声明用的文本留在浏览器。缩略图直接从 Amazon 加载，不附带来源页。EcoPick 不接收页面链接、标题、图片网址、账户信息或订单记录。')}</p>
+        <p>{t('Saved products and the text used to detect claims stay in your browser. Thumbnails load from Amazon without a referrer. EcoPick doesn’t receive the page URL, image URL, account details or order history.',
+          '本机保存的商品和识别声明用的文本留在浏览器。缩略图直接从 Amazon 加载，不附带来源页。EcoPick 不接收页面链接、图片网址、账户信息或订单记录。')}</p>
       </details>
       <details>
         <summary>{t('What does the AI provider see?', 'AI 服务商能看到什么？')}</summary>
-        <p>{t('For AI analysis, EcoPick receives the product ID, category, brand, model, barcode and specs, plus a daily random ID to count requests. Pinaic receives only the category, brand, model and standardized specs.',
-          '分析时，EcoPick 会收到商品编号、品类、品牌、型号、条码、规格和每日随机生成的计数标识。Pinaic 仅收到品类、品牌、型号和标准化规格。')}</p>
+        <p>{t('For AI analysis, EcoPick receives the product ID, category, brand, model, barcode and specs, plus a daily random ID to count requests. For a recognized product, Pinaic receives category, brand, model and standardized specs. When the category or model is missing, EcoPick and Pinaic use a short product title (up to 140 characters) and the last Amazon category (up to 64). Pinaic doesn’t receive the product ID or daily ID.',
+          '分析时，EcoPick 会收到商品编号、品类、品牌、型号、条码、规格和每日随机生成的计数标识。已识别的商品会向 Pinaic 提供品类、品牌、型号和标准规格。品类或型号信息不全时，EcoPick 与 Pinaic 使用简短商品标题（最多 140 个字符）和 Amazon 最末级分类（最多 64 个字符）进行通用分析。Pinaic 不会收到商品编号和计数标识。')}</p>
         <p>{t('EcoPick caches suggestions for seven days. Reviewers can see them for matching submissions during that time.',
           'EcoPick 将建议缓存七天，期间审核员可在匹配的待审记录中查看建议。')}</p>
       </details>
       <details>
         <summary>{t('How does cloud review work?', '哪些商品会提交云端审核？')}</summary>
-        <p>{t('Saving and AI analysis never submit a product for review. Confirm “Submit for cloud review” to share its ID, category, brand, model, barcode and specs. Auto-submit starts off and needs separate consent each panel session.',
-          '本机保存和 AI 分析均不会触发审核。确认「Submit for cloud review」才会提交商品编号、品类、品牌、型号、条码和规格。自动提交默认关闭，每次侧栏会话都需要单独授权。')}</p>
+        <p>{t('With auto-submit off, choose “Submit for cloud review” to share the ID, category, brand, model, barcode and specs. For a suggested category, EcoPick rechecks the short title and Amazon category against its cache and stores only the product ID and suggestion for private review. Auto-submit starts off and needs separate consent each panel session.',
+          '未开启自动提交时，需确认「Submit for cloud review」才会提交商品编号、品类、品牌、型号、条码和规格。提交 AI 品类建议时，EcoPick 用短标题和 Amazon 分类核对缓存，审核队列仅保留商品编号和候选品类。自动提交默认关闭，每次侧栏会话都需要单独授权。')}</p>
         <p>{t('“Pending review” means EcoPick received the details. Approved identifiers and public evidence links can later appear for other shoppers.',
           '「Pending review」表示已收到资料。审核通过的标识和公开证据链接可供其他用户查看。')}</p>
       </details>

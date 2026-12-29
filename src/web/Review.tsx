@@ -16,9 +16,9 @@ function ReportSource({report:r}:{report:Report}) {
   </div>;
 }
 
-type Queue = {items:Submission[]; next:string|null;
+type Queue = {items:Submission[]; suggestions?:{asin:string;label:string;created:string}[]; next:string|null;
   aiUsage?:{day:string;daily:number;calls:number;automatic:number}};
-type Status = Submission['status'];
+type Status = Submission['status'] | 'categories';
 
 function EvidenceEditor({candidate}:{candidate?:Candidate}) {
   const [rows,setRows] = useState<ClaimSource[]>([]);
@@ -113,7 +113,7 @@ export default function Review() {
     </form> : <>
       <div className="controls">
         <select disabled={busy} aria-label="Status" value={status} onChange={e => void run(() => load(e.target.value as Status))}>
-          <option value="pending">Pending</option><option value="verified">Verified</option><option value="rejected">Rejected</option>
+          <option value="pending">Pending</option><option value="categories">Category suggestions</option><option value="verified">Verified</option><option value="rejected">Rejected</option>
         </select>
         <button disabled={busy} onClick={() => void run(() => load())}>Refresh</button>
         <button disabled={busy} onClick={() => { token.current=''; setQueue(null); setMessage(''); }}>Sign out</button>
@@ -139,10 +139,20 @@ export default function Review() {
         <small>{queue.aiUsage.automatic} automatic · {queue.aiUsage.calls-queue.aiUsage.automatic} manual</small>
         <small>{queue.aiUsage.daily} per installation · {queue.aiUsage.day} UTC</small>
       </div>}
-      <p>Verification shares identifiers and any public sources you add. Notes stay private.</p>
+      <p>{status==='categories' ? 'Accepted categories stay private for planning. Products remain unrated.' : 'Verification shares identifiers and any public sources you add. Notes stay private.'}</p>
     </>}
     <p role="status">{busy ? 'Working…' : message}</p>
-    {queue && !queue.items.length && <p>No products in this queue.</p>}
+    {queue?.suggestions?.map(s=><article key={s.asin}>
+      <small>AI category · Unverified · {s.created.slice(0,10)}</small>
+      <h2>{s.label}</h2>
+      <a href={'https://www.amazon.com/dp/'+s.asin} target="_blank" rel="noreferrer">{s.asin} ↗</a>
+      <div className="controls">{['accepted','dismissed'].map(decision=>
+        <button key={decision} disabled={busy} onClick={()=>void run(async()=>{
+          await api('submissions',{kind:'category',asin:s.asin,status:decision});
+          await load();
+        })}>{decision==='accepted'?'Accept category':'Dismiss'}</button>)}</div>
+    </article>)}
+    {queue && !queue.items.length && !queue.suggestions?.length && <p>No products in this queue.</p>}
     {queue?.items.map(({product:p,energy,updated,note,revision,evidence,candidate,ai,report,reviewedReport}) => <article key={p.asin+'-'+revision}>
       <small>{categories[p.category]} · {new Date(updated).toLocaleString()} · Revision {revision}</small>
       <h2>{[p.brand,p.model].filter(Boolean).join(' ') || categories[p.category]}</h2>

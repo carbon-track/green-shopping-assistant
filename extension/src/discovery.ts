@@ -94,10 +94,18 @@ function measure(rows: Row[], key: MetricKey, category: Category): number | unde
   return values.size === 1 && validMetric(key,value) ? value : undefined;
 }
 
-export function discover(title: string, rows: Row[], asin: string, hover = false): Discovery | null {
+export function amazonCategory(root:Document) {
+  const links = root.querySelectorAll('#wayfinding-breadcrumbs_feature_div a, #wayfinding-breadcrumbs_container a, #wayfinding-breadcrumbs_feature_div li .a-color-tier1');
+  return clean(links[links.length-1]?.textContent ?? '');
+}
+
+export function discover(title: string, rows: Row[], asin: string, hover = false, breadcrumb = ''): Discovery | null {
   const data: Row[] = rows.map(([k,v]) => [clean(k).toLowerCase(), clean(v)]);
   const values = (label: RegExp) => data.filter(([k,v]) => label.test(k) && v).map(([,v]) => v);
-  const category = identify(clean(title), values(/^(?:item type name|paper type)$/).join(' '));
+  const type = values(/^(?:item type name|paper type)$/).join(' ');
+  // A leaf can fill a gap, but cannot override a typed row or bypass accessory checks.
+  const category = identify(clean(title),type) ??
+    (!type && breadcrumb ? identify(clean(title),breadcrumb) : null);
   if (!category) return null;
   const issue = (message: string) => ({ category, issue: message });
   const ids = values(/^asin$/);

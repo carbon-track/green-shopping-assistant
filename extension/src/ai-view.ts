@@ -1,5 +1,4 @@
-import { AI_CLIENT_HEADER, AI_DAILY_DEFAULT, AI_MODEL, validClient, validGuidance, type AiResult } from '../../src/shared/ai';
-import type { Product } from '../../src/shared/products';
+import { AI_CLIENT_HEADER, AI_DAILY_DEFAULT, AI_MODEL, validClient, validGuidance, validCategoryLabel, type AiResult, type AnalysisInput } from '../../src/shared/ai';
 import { base } from './cloud';
 
 const preference = 'ecopick-auto-ai';
@@ -34,9 +33,10 @@ function element<K extends keyof HTMLElementTagNameMap>(tag:K,text:string) {
   return node;
 }
 
-function showResult(host:HTMLElement,{advice,generated}:AiResult) {
-  host.replaceChildren(element('h3','Pico · AI analysis'),element('small','Unverified · '+AI_MODEL+' · '+generated.slice(0,10)),
-    element('p',advice.insight));
+function showResult(host:HTMLElement,{advice,generated,suggestedCategory}:AiResult) {
+  host.replaceChildren(element('h3','Pico · AI analysis'),element('small','Unverified · '+AI_MODEL+' · '+generated.slice(0,10)));
+  if (suggestedCategory) host.append(element('b','Suggested category · '+suggestedCategory));
+  host.append(element('p',advice.insight));
   for (const [name,line] of [['What to check',advice.check],['Compare options',advice.compare]]) {
     const group = document.createElement('details');
     group.append(element('summary',name),element('p',line));
@@ -44,7 +44,7 @@ function showResult(host:HTMLElement,{advice,generated}:AiResult) {
   }
 }
 
-export function aiView(settings:HTMLElement,request:(auto:boolean)=>void) {
+export function aiView(settings:HTMLElement,request:(auto:boolean)=>void, onCategory:()=>void) {
   const host = document.querySelector<HTMLElement>('#ai')!;
   const toggle = settings.querySelector<HTMLInputElement>('#auto-ai')!;
   const quota = settings.querySelector<HTMLElement>('#ai-quota')!;
@@ -54,6 +54,7 @@ export function aiView(settings:HTMLElement,request:(auto:boolean)=>void) {
   let controller:AbortController|undefined;
   let pending:boolean|undefined;
   let manualReason:string|undefined;
+  let general = false;
   let done = false;
   let ready = false;
 
@@ -63,6 +64,7 @@ export function aiView(settings:HTMLElement,request:(auto:boolean)=>void) {
     controller = undefined;
     pending = undefined;
     manualReason = undefined;
+    general = false;
     done = false;
     host.hidden = true;
     host.replaceChildren();
@@ -78,7 +80,9 @@ export function aiView(settings:HTMLElement,request:(auto:boolean)=>void) {
   function start(auto:boolean) {
     if (host.hidden || done || controller || pending!==undefined || (auto && (!toggle.checked || manualReason))) return;
     clearTimeout(timer);
-    if (!auto && !confirm('Analyze this product with AI? '+disclosure)) return;
+    if (!auto && !confirm(general
+      ? 'Share the short product title and Amazon category with EcoPick and Pinaic for general guidance? EcoPick also receives the product ID and caches suggestions for seven days.'
+      : 'Analyze this product with AI? '+disclosure)) return;
     pending = auto;
     host.replaceChildren(element('strong','Checking selected product…'));
     request(auto);
@@ -88,7 +92,8 @@ export function aiView(settings:HTMLElement,request:(auto:boolean)=>void) {
     },3000);
   }
 
-  function offer(reason?:string) {
+  function offer(reason?:string,isGeneral=false) {
+    general = isGeneral;
     manualReason = reason;
     renderOffer();
   }
@@ -106,7 +111,7 @@ export function aiView(settings:HTMLElement,request:(auto:boolean)=>void) {
       const off = element('button','Turn off auto-analysis');
       off.className='ai-off';
       off.onclick=()=>toggle.click();
-      host.replaceChildren(element('strong','AI analysis with Pinaic starts in 2 seconds'),off);
+      host.replaceChildren(element('strong',general ? 'Pico will share the short title and category with Pinaic in 2 seconds' : 'AI analysis with Pinaic starts in 2 seconds'),off);
       timer = window.setTimeout(()=>start(true),2000);
     }
   }
@@ -115,7 +120,11 @@ export function aiView(settings:HTMLElement,request:(auto:boolean)=>void) {
     ready=true;
     toggle.disabled=false;
     toggle.checked=enabled;
-    if (pending===true && !enabled) reset();
+    if (pending===true && !enabled) {
+      const wasGeneral=general;
+      reset();
+      general=wasGeneral;
+    }
     else if (host.hidden || done || pending!==undefined) return;
     renderOffer();
   }
@@ -138,18 +147,17 @@ export function aiView(settings:HTMLElement,request:(auto:boolean)=>void) {
     };
   }
 
-  async function run(product:Product,auto:boolean) {
+  async function run(product:AnalysisInput,auto:boolean) {
     if (pending!==auto || controller || host.hidden || (auto && !toggle.checked)) return;
     clearTimeout(timer);
     const task = controller = new AbortController();
     host.replaceChildren(element('strong','Pico is analyzing the specs…'));
-    const {asin,category,brand,model,barcode,specs} = product;
     try {
       const token=await dailyClient();
       if (task.signal.aborted || (auto && !toggle.checked)) return;
       const res = await fetch(base+'ai/analysis',{
         method:'POST',headers:{'Content-Type':'application/json',[AI_CLIENT_HEADER]:token,...(auto ? {'X-EcoPick-Auto':'1'} : {})},
-        body:JSON.stringify({asin,category,brand,model,barcode,specs}),
+        body:JSON.stringify(product),
         credentials:'omit',redirect:'error',cache:'no-store',referrerPolicy:'no-referrer',
         signal:AbortSignal.any([task.signal,AbortSignal.timeout(30000)]),
       });
@@ -172,8 +180,10 @@ export function aiView(settings:HTMLElement,request:(auto:boolean)=>void) {
         throw new Error();
       }
       if (!validGuidance(data.advice) || !Number.isFinite(Date.parse(data.generated))) throw new Error();
+      if (data.suggestedCategory!==undefined && (product.category!=='unknown' || !validCategoryLabel(data.suggestedCategory))) throw new Error();
       showResult(host,data);
       done = true;
+      if (data.suggestedCategory) onCategory();
     } catch {
       if (!task.signal.aborted) renderOffer('Couldn’t analyze this product. Try again later.');
     } finally {

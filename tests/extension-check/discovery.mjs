@@ -574,21 +574,21 @@ export async function checkDiscovery({context, page, session, worker, expectLabe
   assert.equal(await side.locator('.score').count(),0);
   const before = calls.length;
   await visit('ZZBOOK0001','<h1 id="productTitle">Notebook cover</h1>','/gp/product/');
-  await side.getByText(/match this listing to a supported category/).waitFor({timeout:4000});
+  await side.getByText(/needs a matching ASIN/).waitFor({timeout:4000});
   assert.match(await side.locator('#item').innerText(),/ZZBOOK0001/);
   assert.equal(await side.locator('#actions').isVisible(),false);
   assert.equal(await side.locator('.score').count(),0);
   await visit('ZZBOOK0002','<main>Still loading</main>','/gp/aw/d/');
   await side.getByText(/details not detected/).waitFor({timeout:4000});
   await page.locator('main').evaluate(el=>{ el.innerHTML='<h1 id="productTitle">Book cover</h1>'; });
-  await side.getByText(/match this listing to a supported category/).waitFor({timeout:4000});
+  await side.getByText(/needs a matching ASIN/).waitFor({timeout:4000});
   assert.equal(calls.length,before);
   await side.close();
   await expectLabel(/Amazon product/);
   await expectNotice(false);
   await press(/^EcoPick/);
   await delay(300);
-  assert.match(await text(),/match this listing to a supported category/);
+  assert.match(await text(),/needs a matching ASIN/);
   assert.doesNotMatch(await text(),/Could not open the side panel/);
   await capturePopup('unsupported');
   await worker.evaluate(() => {
@@ -618,9 +618,9 @@ export async function checkDiscovery({context, page, session, worker, expectLabe
   assert.match(await text(),/Side panel not connected/);
   await worker.evaluate(() => { chrome.sidePanel.open = globalThis.nativeOpen; });
   await page.mouse.click(400,200);
-  assert.doesNotMatch(await text(),/match this listing to a supported category|Side panel not connected/);
+  assert.doesNotMatch(await text(),/needs a matching ASIN|Side panel not connected/);
   await press(/^EcoPick/);
-  assert.match(await text(),/match this listing to a supported category/);
+  assert.match(await text(),/needs a matching ASIN/);
   assert.doesNotMatch(await text(),/Side panel not connected/);
   await press(/Close EcoPick/);
   await visit('ZZBOOK0003','<main>Missing title</main>','/sample/dp/');
@@ -668,7 +668,7 @@ export async function checkDiscovery({context, page, session, worker, expectLabe
   await press(/^EcoPick/);
   await delay(450);
   assert.match(await text(),/Powerbeats Pro 2/);
-  assert.doesNotMatch(await text(),/match this listing to a supported category/);
+  assert.doesNotMatch(await text(),/needs a matching ASIN/);
   await capturePopup('beats-popup');
   await visit('ZZPHONE016',phone16);
   await expectLabel(/EcoPick · Smartphone/);
@@ -790,7 +790,7 @@ export async function checkDiscovery({context, page, session, worker, expectLabe
   await delay(350);
   await page.mouse.click(1230,leafY);
   await delay(350);
-  assert.match(await text(),/match this listing to a supported category/);
+  assert.match(await text(),/needs a matching ASIN/);
   assert.equal(await worker.evaluate(async () => (await chrome.runtime.getContexts({contextTypes:['SIDE_PANEL']})).length),0);
   await press(/View details in side panel/);
   await delay(1000);
@@ -861,6 +861,9 @@ export async function checkCloud({context,page,worker,calls,visit}) {
   assert.match(await side.locator('#analysis').innerText(),/Post-consumer share estimate/);
   await side.locator('#automatic').uncheck();
   await page.locator('h1').evaluate(el=>{el.textContent='Unrelated item';});
-  await side.getByText(/match this listing to a supported category/).waitFor();
+  await side.locator('#ai').getByText(/share the short title/).waitFor();
+  await side.locator('.ai-off').evaluate(el=>el.click());
+  await side.getByText('Analyze with AI',{exact:true}).waitFor();
+  assert.equal(calls.length,2);
   console.log('Toolbar behavior, side document, opt-in, D1 queue, review UI, reuse, tab and product changes passed.');
 }

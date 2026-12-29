@@ -6,6 +6,7 @@ import { InvalidInput } from './validation';
 import { findCandidate } from './candidates';
 import { findReport } from './reports';
 import type { ReviewedReport } from '../shared/reports';
+import { generalListing } from '../shared/ai';
 import { reviewHint } from './ai';
 import { energyMatch } from './energy';
 
@@ -25,18 +26,34 @@ function parseProduct(raw: unknown): Product {
   return raw;
 }
 
-export async function analysisCandidate(db:D1Database, raw:unknown) {
-  const product = parseProduct(raw);
+export async function analysisCandidate(db:D1Database, raw:unknown, auto:boolean) {
+  const product = generalListing(raw) ? raw : parseProduct(raw);
   const row = await db.prepare('SELECT status,payload,updated FROM submission WHERE asin=?').bind(product.asin).first<Row>();
   if (row) {
-    if (row.status !== 'pending') return null;
+    if (product.category==='unknown') return row.status==='pending' ? product : null;
+    if (row.status==='rejected' || (auto && row.status==='verified')) return null;
     const current = {...JSON.parse(row.payload),source:'amazon-us',status:'pending',savedAt:row.updated};
     if (reconcile(current,product,new Date().toISOString()) === 'conflict') return null;
+    if (row.status==='verified') {
+      const {match}=await approvedMatch(db,{asin:product.asin});
+      if (!match || !(match.energy || match.reviewedReport || match.evidence?.length)
+        || !current.brand || !product.brand || !((current.model && product.model) || (current.barcode && product.barcode))) return null;
+    }
   }
   return product;
 }
 
 export async function submit(db: D1Database, raw: unknown): Promise<Receipt> {
+  if (generalListing(raw)) {
+    // Only queue a model result from the current cache. The client cannot supply a label.
+    const label = (await reviewHint(db,raw))?.suggestedCategory;
+    if (!label) throw new InvalidInput('Analyze this listing before submitting a category.');
+    await db.prepare(`INSERT INTO category_suggestion(asin,label,created) VALUES(?,?,?)
+      ON CONFLICT(asin) DO NOTHING`).bind(raw.asin,label,new Date().toISOString()).run();
+    const row=await db.prepare('SELECT label,status FROM category_suggestion WHERE asin=?')
+      .bind(raw.asin).first<{label:string;status:string}>();
+    return {state:row?.label===label && row.status==='pending' ? 'pending':'conflict',energy:null};
+  }
   const product = parseProduct(raw);
   // Optimistic concurrency covers simultaneous first submissions, enrichments and reviewer decisions.
   for (let attempt = 0; attempt < 3; attempt++) {
@@ -64,6 +81,11 @@ export async function submit(db: D1Database, raw: unknown): Promise<Receipt> {
 export async function listSubmissions(db: D1Database, params: URLSearchParams) {
   const status = params.get('status') ?? 'pending';
   const after = params.get('after') ?? '';
+  if (status==='categories' && (!after || /^[A-Z0-9]{10}$/.test(after))) {
+    const {results}=await db.prepare("SELECT asin,label,created FROM category_suggestion WHERE status='pending' AND asin>? ORDER BY asin LIMIT 21")
+      .bind(after).all<{asin:string;label:string;created:string}>();
+    return {items:[],suggestions:results.slice(0,20),next:results.length>20 ? results[19].asin:null};
+  }
   if (!['pending','verified','rejected'].includes(status) || (after && !/^[A-Z0-9]{10}$/.test(after))) {
     throw new InvalidInput('Invalid queue filter.');
   }
@@ -80,6 +102,13 @@ export async function listSubmissions(db: D1Database, params: URLSearchParams) {
 }
 
 export async function decide(db: D1Database, raw: unknown) {
+  if ((raw as {kind?:unknown})?.kind==='category') {
+    const {asin,status}=raw as {asin:string;status:string};
+    if (typeof asin!=='string' || !/^[A-Z0-9]{10}$/.test(asin) || !['accepted','dismissed'].includes(status))
+      throw new InvalidInput('Invalid category decision.');
+    const result=await db.prepare("UPDATE category_suggestion SET status=? WHERE asin=? AND status='pending'").bind(status,asin).run();
+    return !!result.meta.changes;
+  }
   const {asin,revision,status,note} = (raw ?? {}) as Partial<Submission> & {asin?:string};
   if (typeof asin !== 'string' || !/^[A-Z0-9]{10}$/.test(asin) || !revision || !Number.isSafeInteger(revision)
     || !status || !['verified','rejected','pending'].includes(status) || typeof note !== 'string' || !note.trim()

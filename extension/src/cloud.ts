@@ -1,4 +1,4 @@
-import type { Product } from '../../src/shared/products';
+import type { AnalysisInput } from '../../src/shared/ai';
 import { energyUrl, type EnergyMatch, type Receipt } from '../../src/shared/submissions';
 import { publicSource } from '../../src/shared/claims';
 import { reportSummary, reportDataset, reportLicense } from '../../src/shared/reports';
@@ -15,9 +15,10 @@ async function post(path: 'submissions' | 'matches', data: unknown) {
   return response.json();
 }
 
-export async function lookup(p: Product): Promise<Receipt | null> {
+export async function lookup(p: AnalysisInput): Promise<Receipt | null> {
   const {match} = await post('matches',{asin:p.asin});
   if (!match) return null;
+  if (p.category==='unknown') return {state:'conflict',energy:null};
   if (match.asin !== p.asin || match.category !== p.category
     || (p.brand && match.brand && p.brand.toLowerCase() !== match.brand.toLowerCase())
     || (p.model && match.model && p.model.toLowerCase() !== match.model.toLowerCase())
@@ -26,8 +27,13 @@ export async function lookup(p: Product): Promise<Receipt | null> {
   return {state:'verified',reviewedReport:sameVariant ? match.reviewedReport : undefined,energy:sameVariant ? match.energy : null,evidence:sameVariant ? match.evidence : undefined};
 }
 
-export async function upload({asin,category,brand,model,barcode,specs}: Product): Promise<Receipt> {
-  const receipt = await post('submissions',{asin,category,brand,model,barcode,specs});
+export async function upload(product: AnalysisInput): Promise<Receipt> {
+  // Saved records also have local timestamps and state. Never include them in uploads.
+  const {asin,category}=product;
+  const body = product.category==='unknown'
+    ? {asin,category,title:product.title,breadcrumb:product.breadcrumb}
+    : {asin,category,brand:product.brand,model:product.model,barcode:product.barcode,specs:product.specs};
+  const receipt = await post('submissions',body);
   if (!Object.hasOwn(messages,receipt.state)) throw new Error('Invalid response');
   return receipt;
 }

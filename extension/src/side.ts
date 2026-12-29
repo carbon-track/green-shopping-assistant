@@ -1,4 +1,5 @@
 import './side.css';
+import type { AnalysisInput } from '../../src/shared/ai';
 import { aiView } from './ai-view';
 import { deviceProfile } from '../../src/shared/device-profile';
 import { picoView, scenery } from './pico';
@@ -6,7 +7,7 @@ import { picoCss } from './pico-style';
 import { productHeader, previewCss, previewChanged } from './product-preview';
 import { renderClaims, claimCss } from './claim-view';
 import type { Receipt } from '../../src/shared/submissions';
-import { categories, canSave, describeProduct, type Product } from '../../src/shared/products';
+import { categories, canSave, describeProduct } from '../../src/shared/products';
 import { disclosure, displayReceipt, energyDetails, lookup, upload } from './cloud';
 import { listingSummary, ratingError, reviewedAirScore, scoreCss } from './score';
 import { USAGE_CONSENT_KEY } from './usage';
@@ -57,11 +58,16 @@ let tabId: number | undefined;
 let privateTab = false;
 let connection = 0;
 let page: PageState | null = null;
-let selected: Product | undefined;
+let selected: AnalysisInput | undefined;
 let timer: number | undefined;
 let epoch = 0;
 const ai = aiView(settings,auto=>{
   if (selected && page) port?.postMessage({type:'confirm-ai',key:page.key,auto});
+},()=>{
+  if (selected?.category!=='unknown') return;
+  actions.hidden=false;
+  submit.disabled=false;
+  scheduleUpload();
 });
 
 function clear() {
@@ -78,6 +84,8 @@ function clear() {
   cloud.replaceChildren();
   notice.replaceChildren();
   local.disabled = false;
+  local.hidden = false;
+  submit.textContent = 'Submit for cloud review';
   submit.hidden = false;
   submit.disabled = true;
 }
@@ -98,7 +106,7 @@ function showClaims(current: PageState, receipt?: Receipt | null, offline = fals
   }
 }
 
-async function check(product: Product) {
+async function check(product: AnalysisInput) {
   const id = epoch;
   cloud.textContent = 'Checking reviewed products…';
   try {
@@ -107,10 +115,12 @@ async function check(product: Product) {
     if (page) showClaims(page,receipt);
     if (receipt) {
       displayReceipt(cloud,receipt);
-      ai.unavailable(receipt.state==='verified'
+      if (!page?.error && !page?.preview?.electronic?.conflict && (receipt.energy || receipt.reviewedReport || receipt.evidence?.length)) {
+        ai.offer('Reviewed source available · Manual analysis only.');
+      } else ai.unavailable(receipt.state==='verified'
         ? 'AI analysis skipped · Product already reviewed.'
         : 'AI analysis paused · Product details conflict.');
-      const airScore = reviewedAirScore(product,receipt);
+      const airScore = product.category!=='unknown' && reviewedAirScore(product,receipt);
       if (airScore) {
         analysis.querySelector('.unrated')?.remove();
         analysis.prepend(airScore);
@@ -124,12 +134,18 @@ async function check(product: Product) {
       if (view?.conflict) ai.unavailable('AI analysis paused · Product details conflict.');
       else if (page.error || (page.air && 'issue' in page.air && !page.air.unmatched)) {
         ai.unavailable('AI analysis paused · Refresh after resolving the product lookup.');
+      } else if (product.category==='unknown') {
+        cloud.replaceChildren();
+        const hasSource = page.candidate || page.preview?.report || (page.air && !('issue' in page.air));
+        ai.offer(hasSource || page.analysis?.rating ? 'Source or estimate available · Manual analysis only.' : undefined,true);
+        return;
       } else if (page.candidate || page.preview?.report || (page.air && !('issue' in page.air))) {
         ai.offer('Source found · Automatic analysis skipped.');
       } else if (page.analysis?.rating || (view && deviceProfile(product.category,view)?.overall)) {
         ai.offer('Estimate available · Automatic analysis skipped.');
       } else ai.offer();
     }
+    if (product.category==='unknown') return;
     cloud.textContent = 'No reviewed identity yet.';
     submit.disabled = false;
     scheduleUpload();
@@ -140,18 +156,20 @@ async function check(product: Product) {
     ai.unavailable(__AIR_PREVIEW__
       ? 'AI analysis paused · Check the local Worker on port 8791, then refresh.'
       : 'AI analysis paused · Product lookup unavailable. Refresh to retry.');
-    submit.disabled = false;
+    submit.disabled = product.category==='unknown';
   }
 }
 
 function requestUpload(auto: boolean) {
   if (!page || !selected || submit.hidden || submit.disabled || (auto && !automatic.checked)) return;
-  if (!auto && !confirm(disclosure)) return;
+  if (!auto && !confirm(selected.category==='unknown'
+    ? 'Submit this product ID and AI category for private review? EcoPick rechecks the short title and Amazon category against its cache.'
+    : disclosure)) return;
   // Re-read the selected variant after the consent dialog or auto-save delay.
   port?.postMessage({type:'confirm-product',key:page.key,auto});
 }
 
-async function send(product: Product, auto: boolean) {
+async function send(product: AnalysisInput, auto: boolean) {
   const allowed = () => !auto || automatic.checked;
   if (submit.disabled || submit.hidden || !allowed()) return;
   const id = epoch;
@@ -191,7 +209,9 @@ function render(next: PageState | null) {
     meta.textContent = 'Amazon.com · ' + asin;
     if (next.preview) item.replaceChildren(productHeader(next.preview,asin,'product' in found ? found.product : undefined));
     else item.replaceChildren(scenery(),heading,meta);
-    if ('issue' in found) item.append(found.issue);
+    if ('issue' in found) {
+      if (!next.general) item.append(found.issue);
+    }
     else {
       const p = found.product;
       const identity = [p.brand,p.model].filter(Boolean).join(' ');
@@ -218,7 +238,19 @@ function render(next: PageState | null) {
           cloud.textContent = 'AI and cloud review are off in incognito.';
           submit.hidden = true;
         }
-      } else item.append('Need a brand and model or barcode to save or analyze with AI.');
+      } else {
+        const missing = [!p.brand && 'brand', !p.model && !p.barcode && 'model or barcode'].filter(Boolean);
+        item.append('Missing for saving · '+(missing.join(' and ') || 'paper specifications'));
+        if (!next.general) item.append(' AI analysis needs a clear product title without contact details or links.');
+      }
+    }
+    if (next.general) {
+      if (privateTab) item.append('AI and cloud review are off in incognito.');
+      else {
+        selected=next.general;
+        local.hidden=true;
+        submit.textContent='Submit category for review';
+      }
     }
   }
   const finishedEPA = !changed && page?.checkingEPA && !next.checkingEPA;
@@ -230,7 +262,7 @@ function render(next: PageState | null) {
     if (next.analysis?.rating && !next.analysis.rating.provisional) {
       submit.hidden = true;
       cloud.textContent = 'Already rated.';
-      ai.unavailable('AI analysis skipped · Product already rated.');
+      ai.offer('Official rating available · Manual analysis only.',selected.category==='unknown');
     } else void check(selected);
   }
   if (next.saved) {
@@ -288,7 +320,7 @@ async function connect() {
 }
 
 automatic.onchange = () => {
-  if (automatic.checked && !confirm('While this side panel is open, send new products from active Amazon.com tabs to EcoPick for review? This includes ASIN, category, brand, model, barcode and specs. Approved identifiers can be reused.')) automatic.checked = false;
+  if (automatic.checked && !confirm('While this side panel is open, send new products from active Amazon.com tabs to EcoPick for review? This includes ASIN, category, brand, model, barcode and specs. For general analyses EcoPick checks the short title and Amazon category, then stores only the ID and AI category for review. Approved identifiers can be reused.')) automatic.checked = false;
   scheduleUpload();
 };
 local.onclick = () => port?.postMessage({type:'save',key:page?.key});

@@ -11,7 +11,8 @@ import { parsePaperHints, readSelectedVariant, resolveVariant, type ActiveVarian
 import type { PageDiscovery, PageState } from './side-state';
 import type { LookupReply } from './background';
 import { mountPanel, type Panel } from './panel';
-import { discover, readRows, type Product } from './discovery';
+import { generalListing, safeListingText } from '../../src/shared/ai';
+import { discover, amazonCategory, readRows, type Product } from './discovery';
 import { AUTO_SAVE, canSave, type SaveResult } from './records';
 import { airInput, type AirInput, type AirDisplay } from './air';
 import { displayedUsageEvents, USAGE_CONSENT_KEY, type UsageEvent } from './usage';
@@ -61,10 +62,10 @@ chrome.runtime.onConnect?.addListener(port => {
       },60000);
       return;
     }
-    if (message.type === 'confirm-ai' && current && document.visibilityState === 'visible') {
+    if (message.type === 'confirm-ai' && (current || state.general) && document.visibilityState === 'visible') {
       port.postMessage({type:'ai-confirmed',key:pageKey,auto:message.auto === true});
     }
-    if (message.type === 'confirm-product' && current && document.visibilityState === 'visible') {
+    if (message.type === 'confirm-product' && (current || state.general) && document.visibilityState === 'visible') {
       port.postMessage({type:'confirmed',key:pageKey,auto:message.auto === true});
     }
     if (message.type === 'save') void saveCurrent(false);
@@ -101,13 +102,19 @@ function syncPage() {
   const asin = variant?.asin ?? parsed.asin;
   const name = document.querySelector('#productTitle, #ebooksProductTitle, #title > h1')?.textContent?.trim() ?? '';
   const rows = name ? readRows(document) : [];
+  // Some listings expose the selected ASIN only on the main product form.
+  if (name && !rows.some(([k])=>k==='asin')) {
+    const field=document.querySelector<HTMLInputElement>('input#ASIN[name="ASIN"]');
+    if (field?.value) rows.push(['asin',field.value.trim()]);
+  }
   const hovered = document.querySelector('[id*="twister" i] [data-asin]:hover');
   const hover = !!hovered && hovered.getAttribute('data-asin')?.toUpperCase() !== asin;
+  const breadcrumb = amazonCategory(document);
   const found: PageDiscovery = selectedAsin === undefined
     ? {category:'unknown', issue:'Could not identify the selected variant. Choose a size or model and try again.'}
     : !name
       ? {category:'unknown', issue:'Product details not detected. Refresh the Amazon page and try again.'}
-      : discover(name, rows, asin, hover) ?? {category:'unknown', issue:'EcoPick couldn’t match this listing to a supported category. AI analysis is unavailable.'};
+      : discover(name, rows, asin, hover, breadcrumb) ?? {category:'unknown', issue:'To analyze this listing, EcoPick needs a matching ASIN in product details.'};
   let air: AirInput | null = null;
   if (__AIR_PREVIEW__ && found.category === 'air-cleaner') {
     air = 'issue' in found ? { issue: found.issue } : airInput(name, rows, asin);
@@ -117,6 +124,13 @@ function syncPage() {
   const hints = paper && 'product' in found ? parsePaperHints(name, new Map(rows)) : undefined;
   const stable = !hover && selectedAsin !== undefined && name && rows.some(([k]) => k === 'asin')
     && rows.every(([k,v]) => k !== 'asin' || v.toUpperCase() === asin);
+  const candidate = {asin,category:'unknown',title:name.replace(/\s+/g,' ').slice(0,140).trim(),
+    breadcrumb:safeListingText(breadcrumb) ? breadcrumb.slice(0,64).trim() : ''};
+  const needsGeneral = found.category==='unknown' || ('product' in found && !canSave(found.product));
+  const general = stable && needsGeneral && safeListingText(name) && generalListing(candidate) ? candidate : undefined;
+  if (stable && found.category==='unknown') found.issue = general
+    ? 'No category rating yet. Open details for general AI guidance.'
+    : 'AI analysis needs a clear product title without contact details or links.';
   // A model or barcode conflict blocks analysis, but the selected listing can still show its photo.
   const preview = stable
     ? listingPreview(name,'product' in found ? found.product : undefined,selectedImage(document,asin),rows) : undefined;
@@ -128,7 +142,7 @@ function syncPage() {
   const checkingEPA = !!(stable && 'product' in found && canSave(found.product) && candidateKey(found.product)
     && !(['flow','zones'] as const).some(key=>found.product.specs[key] === undefined
       && rows.some(([label])=>metrics[key].field.test(label))));
-  const nextKey = JSON.stringify([asin, found, air, hints, paper, claims, checkingEPA, !!preview, preview?.report,preview?.electronic]);
+  const nextKey = JSON.stringify([asin, found, general, air, hints, paper, claims, checkingEPA, !!preview, preview?.report,preview?.electronic]);
   if (!panel) {
     panel = mountPanel({
       retry() {
@@ -157,7 +171,7 @@ function syncPage() {
   requestId++;
   usageSession = null;
   current = 'product' in found ? found.product : null;
-  broadcast({key:pageKey,asin,found,claims,preview,checkingEPA,loading:paper || !!air});
+  broadcast({key:pageKey,asin,found,general,claims,preview,checkingEPA,loading:paper || !!air});
   panel.showDiscovery(asin, found, paper || !!air,preview);
   panel.showClaims(claims,{asin,category:found.category});
   scheduleSave();

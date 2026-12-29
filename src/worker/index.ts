@@ -257,10 +257,10 @@ export default {
           await limit(request,env.AI_RATE_LIMITER ?? env.API_RATE_LIMITER);
           const token = request.headers.get(AI_CLIENT_HEADER);
           if (!validClient(token)) return error(400,'invalid-client','Reload the updated EcoPick extension.');
-          const product = await analysisCandidate(env.DB,await readJson(request,2048));
-          if (!product) return error(409,'not-eligible','Refresh the current product.');
           const auto = request.headers.get('X-EcoPick-Auto')==='1';
-          if (auto && (await findReport(env.DB,product) || await findCandidate(env.DB,product) || await energyMatch(env.DB,product))) {
+          const product = await analysisCandidate(env.DB,await readJson(request,2048),auto);
+          if (!product) return error(409,'not-eligible','Refresh the current product.');
+          if (auto && product.category!=='unknown' && (await findReport(env.DB,product) || await findCandidate(env.DB,product) || await energyMatch(env.DB,product))) {
             return json({skipped:'source'});
           }
           const result = await analyzeMiss(env.DB,product,key,daily,token,auto);

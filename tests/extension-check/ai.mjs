@@ -29,6 +29,16 @@ for (const preview of [false,true]) {
       if (url.startsWith('chrome-extension://')) return route.continue();
       if (url.startsWith('https://www.amazon.com/dp/')) {
         const asin = url.slice(-10);
+        if (asin==='ZZEXTRA001' || asin==='ZZEXTRA002') {
+          const keys=asin.endsWith('2');
+          return route.fulfill({contentType:'text/html',body:`
+            <nav id="wayfinding-breadcrumbs_feature_div"><a>Private parent</a>
+            <a>${keys?'Gaming Keyboards':'Garden Tools'}</a></nav>
+            <h1 id="productTitle">${keys?'Acme K80':'Beechwood garden dibber'}</h1>
+            <input type="hidden" id="ASIN" name="ASIN" value="${asin}">
+            <table id="productDetails_detailBullets_sections1"><tr><th>Brand</th><td>Acme</td></tr>
+            <tr><th>Model</th><td>K80</td></tr><tr><th>Account</th><td>PRIVATE</td></tr></table>`});
+        }
         if (asin===keyboard) return route.fulfill({contentType:'text/html',body:`
           <h1 id="productTitle">Keychron K2 HE Wireless Magnetic Hall Effect Custom Keyboard 75% Layout</h1>
           <section id="twister"><button data-asin="${asin}" aria-checked="true">Black</button></section>
@@ -54,6 +64,10 @@ for (const preview of [false,true]) {
       }
       if (url===base+'ai/analysis') {
         requests.push({asin,client:await req.headerValue('x-ecopick-client'),body:req.postData(),origin:await req.headerValue('origin'),auto:await req.headerValue('x-ecopick-auto')});
+        if (asin==='ZZEXTRA001') return route.fulfill({json:{suggestedCategory:'Garden dibbers',advice:{
+          insight:'The title mentions wood but does not specify its origin.',
+          check:'Look for the wood source on the packaging.',
+          compare:'Compare tools with replaceable handles.'},generated:'2026-12-28T12:00:00Z',cached:false}});
         if (asin===keyboard) return route.fulfill({json:{advice:{
           insight:'The listing doesn’t specify keyboard battery access.',
           check:'Does the service manual show how to replace the battery?',
@@ -164,6 +178,27 @@ for (const preview of [false,true]) {
     });
     if (process.env.ECOPICK_CAPTURE) await side.screenshot({path:process.env.ECOPICK_CAPTURE+'-keyboard.png',animations:'disabled'});
     assert.deepEqual(uploads,[]);
+    await page.goto('https://www.amazon.com/dp/ZZEXTRA002');
+    await side.locator('#item').getByText(/Computer keyboard/).waitFor();
+    await side.locator('#ai h3').waitFor();
+    assert.equal(JSON.parse(requests.at(-1).body).category,'keyboard');
+    await page.goto('https://www.amazon.com/dp/ZZEXTRA001');
+    await side.locator('#ai').getByText(/Suggested category · Garden dibbers/).waitFor();
+    assert.equal(requests.length,11);
+    assert.equal(requests.at(-1).auto,'1');
+    assert.deepEqual(JSON.parse(requests.at(-1).body),{asin:'ZZEXTRA001',category:'unknown',
+      title:'Beechwood garden dibber',breadcrumb:'Garden Tools'});
+    assert.equal(await side.locator('.score').count(),0);
+    assert.equal(await side.locator('#local').isVisible(),false);
+    assert.deepEqual(uploads,[]);
+    if (process.env.ECOPICK_CAPTURE) await side.screenshot({path:process.env.ECOPICK_CAPTURE+'-general.png',animations:'disabled'});
+    await side.locator('#automatic').evaluate(el=>el.click());
+    await side.getByText(/Submitted · Pending review/).waitFor();
+    assert.deepEqual(uploads,['ZZEXTRA001']);
+    await page.locator('h1').evaluate(el=>el.textContent='Garden dibber customer@example.com');
+    await side.getByText(/without contact details/).waitFor();
+    assert.equal(await side.locator('#ai').isVisible(),false);
+    assert.equal(requests.length,11);
     console.log(preview?'Preview checks passed':'Standard checks passed');
   } finally { await context.close(); }
 }

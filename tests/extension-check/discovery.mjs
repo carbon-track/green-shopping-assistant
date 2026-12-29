@@ -300,9 +300,19 @@ export async function checkDiscovery({context, page, session, worker, expectLabe
   assert.equal(await side.locator('.repair-scale figcaption b').innerText(),'0/10');
   assert.equal(await side.locator('.repair-scale div i').count(),10);
   assert.equal(await coverage.innerText(),'65%');
+  const meter = side.getByRole('meter',{name:'Evidence coverage'});
+  assert.equal(await meter.getAttribute('aria-valuenow'),'65');
+  assert.equal(await meter.locator('span').count(),1);
+  assert.equal(await meter.evaluate(el=>Math.round(100*el.firstElementChild.getBoundingClientRect().width/el.getBoundingClientRect().width)),65);
+  assert.match(await side.locator('.profile-method').textContent(),/Carbon 25% \+ Repair 25% \+ Materials 15% = 65%/);
   assert.equal(await side.locator('.radar circle').count(),3);
+  assert.equal(await side.locator('.radar .measured.sector-fill').count(),2);
+  assert.equal(await side.locator('.radar circle[data-factor=repair]').getAttribute('cx'),'0');
+  assert.equal(await side.locator('.radar circle[data-factor=repair]').getAttribute('cy'),'0');
+  assert.equal(await side.locator('.radar circle:is([data-factor=life],[data-factor=energy])').count(),0);
   assert.equal(await side.locator('.radar .confirmed-range').count(),0);
   await side.locator('.axis-button[data-factor=repair]').click();
+  assert.equal(await side.locator('.radar circle.selected').getAttribute('data-factor'),'repair');
   assert.match(await side.locator('.factor-info').innerText(),/0.10/);
   await side.locator('.axis-button[data-factor=life]').focus();
   await side.keyboard.press('Enter');
@@ -310,6 +320,7 @@ export async function checkDiscovery({context, page, session, worker, expectLabe
   await side.locator('.axis-button[data-factor=carbon]').click();
   assert.match(await side.locator('.manufacturer-report a').getAttribute('href'),/^https:\/\/www\.apple\.com\/environment\//);
   await side.getByText('No reviewed identity yet.').waitFor({timeout:4000});
+  if (process.env.ECOPICK_CAPTURE) await side.locator('.device-profile').screenshot({path:process.env.ECOPICK_CAPTURE+'-coverage.png',animations:'disabled'});
   if (process.env.ECOPICK_CAPTURE) await side.screenshot({path:process.env.ECOPICK_CAPTURE+'-pods-side.png',fullPage:true,animations:'disabled'});
   await side.locator('#settings').evaluate(el=>el.open=true);
   await appearance.selectOption('pico');
@@ -435,6 +446,8 @@ export async function checkDiscovery({context, page, session, worker, expectLabe
   await visit('ZZPHONE016',phone16);
   await side.getByText('Five-factor estimate').waitFor({timeout:4000});
   assert.equal(await coverage.innerText(),'100%');
+  assert.equal(await meter.getAttribute('aria-valuenow'),'100');
+  assert.equal(await side.locator('.radar .measured.sector-fill').count(),0);
   assert.match(await side.locator('.score').first().innerText(),/63–80/);
   assert.equal(await side.locator('.confirmed-range,.possible').count(),2);
   await side.locator('.axis-button[data-factor=energy]').click();

@@ -1,7 +1,7 @@
-import {INDICATORS_V1, ELECTRONICS_V1, DEVICE_PROFILE_V1 as rule, type DeviceFactor, type FactorRange} from '../../src/worker/domain';
+import {INDICATORS_V1, ELECTRONICS_V1, DEVICE_PROFILE_V1 as rule, type FactorRange} from '../../src/worker/domain';
 import type {DeviceProfile} from '../../src/shared/device-profile';
+import {factors,labelCenters,radarBox,radarGeometry,radarViewBox} from '../../src/shared/radar';
 
-const factors = Object.keys(rule.weights) as DeviceFactor[];
 const names = {carbon:'Carbon',repair:'Repair',life:'Lifespan',materials:'Materials',energy:'Energy'};
 const needs = {
   carbon:'A life-cycle footprint with matching configuration, boundaries and reference.',
@@ -33,28 +33,16 @@ function radar(profile:DeviceProfile) {
   const plot = html('div','radar');
   plot.setAttribute('role','group');
   plot.setAttribute('aria-label','Factor scores and evidence');
-  const chart = svg('svg',{viewBox:'0 0 300 226','aria-hidden':'true'});
-  const [cx,cy] = [150,113];
-  const xy = (i:number,n:number)=>{
-    const a = i*2*Math.PI/5;
-    return [cx+.76*n*Math.sin(a),cy-.76*n*Math.cos(a)];
-  };
-  function polygon(level:(key:DeviceFactor)=>number,cls:string) {
-    const coords = factors.map((key,i)=>xy(i,level(key)).join(',')).join(' ');
-    chart.append(svg('polygon',{points:coords,class:cls}));
+  const chart = svg('svg',{viewBox:radarViewBox,class:'factor-plot','aria-hidden':'true'});
+  const {paths,dots}=radarGeometry(profile);
+  for (const {d,cls,factor} of paths) {
+    const path=svg('path',{d,class:cls});
+    if (factor) path.setAttribute('data-factor',factor);
+    chart.append(path);
   }
-  for (const level of [100,75,50,25]) polygon(()=>level,'grid-ring');
-  for (const [i,key] of factors.entries()) {
-    const [x,y] = xy(i,100);
-    chart.append(svg('line',{x1:cx,y1:cy,x2:x,y2:y,class:profile.values[key]?'axis':'axis missing'}));
-  }
-  if (profile.overall) {
-    polygon(key=>profile.values[key]!.max,'possible');
-    polygon(key=>profile.values[key]!.min,'confirmed-range');
-  }
+  for (const {factor,cx,cy} of dots) chart.append(svg('circle',{cx,cy,r:4.5,'data-factor':factor}));
   const info = html('div','factor-info');
   info.setAttribute('aria-live','polite');
-  const labels = [[150,16],[263,78],[224,201],[76,201],[37,78]];
   plot.append(chart);
   const buttons:HTMLButtonElement[] = [];
   const initial = Math.max(0,factors.findIndex(key=>profile.values[key]));
@@ -62,8 +50,8 @@ function radar(profile:DeviceProfile) {
     const key = factors[i];
     const result = profile.values[key];
     buttons.forEach((button,j)=>button.setAttribute('aria-pressed',String(i===j)));
-    for (const dot of chart.querySelectorAll('circle')) {
-      dot.classList.toggle('selected',dot.getAttribute('data-factor')===key);
+    for (const mark of chart.querySelectorAll('[data-factor]')) {
+      mark.classList.toggle('selected',mark.getAttribute('data-factor')===key);
     }
     const title = html('strong','',names[key]+' · '+rule.weights[key]+'% weight');
     info.replaceChildren(title,html('p','',result?.basis??needs[key]));
@@ -78,23 +66,15 @@ function radar(profile:DeviceProfile) {
   }
   for (const [i,key] of factors.entries()) {
     const result = profile.values[key];
-    const [left,top] = labels[i];
+    const [left,top] = labelCenters[i];
     const button = html('button','axis-button',names[key]);
     button.type = 'button';
-    button.style.left = left/3+'%';
-    button.style.top = top/226*100+'%';
+    button.style.left = 50+left/radarBox.width*100+'%';
+    button.style.top = (radarBox.centerY+top)/radarBox.height*100+'%';
     button.append(html('b','',result?points(result):'—'));
     button.setAttribute('aria-label',names[key]+(result?' '+points(result)+' out of 100':', missing evidence'));
     button.dataset.factor = key;
-    if (result) {
-      const [x,y] = xy(i,result.min);
-      if (!profile.overall) chart.append(svg('line',{x1:cx,y1:cy,x2:x,y2:y,class:'measured'}));
-      if (result.max>result.min) {
-        const [x2,y2] = xy(i,result.max);
-        chart.append(svg('line',{x1:x,y1:y,x2,y2,class:'bound'}));
-      }
-      chart.append(svg('circle',{cx:x,cy:y,r:5,'data-factor':key}));
-    }
+    button.classList.toggle('missing',!result);
     button.onclick = ()=>show(i);
     buttons.push(button);
     plot.append(button);
@@ -103,10 +83,14 @@ function radar(profile:DeviceProfile) {
   const wrap = html('div','factor-body');
   wrap.append(plot,info);
   const method = html('details','profile-method');
+  const weights=(present:boolean)=>factors.filter(key=>!!profile.values[key]===present)
+    .map(key=>names[key]+' '+rule.weights[key]+'%');
   method.append(html('summary','','How coverage works'),
-    html('p','',factors.map(key=>names[key]+' '+rule.weights[key]+'%').join(' · ')),
-    html('p','','Coverage adds the weights with data. It does not verify the listing. A dash means missing evidence. It never counts as zero. Scores run from 0 at the center to 100 at the edge.'),
-    html('p','','With all five factors, EcoPick adds weighted scores. Published limits give a range, shown with a dashed upper edge. Compare only similar devices tested on the same basis.'),
+    html('p','',weights(true).join(' + ')+' = '+profile.coverage+'%'));
+  if (!profile.overall) method.append(html('p','','Missing · '+weights(false).join(' · ')));
+  method.append(
+    html('p','','Coverage adds the weights of factors with data. A measured zero counts toward coverage. A dash means missing evidence. Scores run from 0 at the center to 100 at the edge.'),
+    html('p','','Separate sectors show available scores. With all five factors, EcoPick connects the points and calculates a weighted score. A dashed boundary marks the upper limit. Compare only similar devices tested on the same basis.'),
     html('p','',Object.entries(INDICATORS_V1.bands).map(([grade,n])=>grade+' ≥ '+n).join(' · ')+' · E below 20. Grade before rounding. The displayed range rounds outward.'),
     html('small','','EcoPick electronics profile '+rule.version+' · Listing unverified'));
   wrap.append(method);
@@ -119,13 +103,16 @@ export function profileView(profile:DeviceProfile) {
   const panel = html('div','device-profile');
   const head = html('div','coverage-head','Evidence coverage');
   head.append(html('b','',coverage+'%'));
-  const meter = html('div','factor-meter');
-  meter.setAttribute('aria-hidden','true');
-  for (const key of factors) {
-    const part = html('span',profile.values[key]?'covered':'');
-    part.style.flex = String(rule.weights[key]);
-    meter.append(part);
-  }
+  const meter = html('div','factor-meter coverage-track');
+  meter.setAttribute('role','meter');
+  meter.setAttribute('aria-label','Evidence coverage');
+  meter.setAttribute('aria-valuemin','0');
+  meter.setAttribute('aria-valuemax','100');
+  meter.setAttribute('aria-valuenow',String(coverage));
+  meter.setAttribute('aria-valuetext',coverage+'% by weight, '+status);
+  const fill=html('span','covered');
+  fill.style.width=coverage+'%';
+  meter.append(fill);
   panel.append(head,meter,html('p','factor-count',status+(overall?' · Weighted estimate':' · No overall score')));
   if (count>=2) panel.append(radar(profile));
   else {

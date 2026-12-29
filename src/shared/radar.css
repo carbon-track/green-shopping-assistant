@@ -1,0 +1,31 @@
+.coverage-track {
+  height: 8px;
+  border-radius: 8px;
+  background: #e3ede6;
+  overflow: hidden;
+}
+.coverage-track > span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg,#106344,#299361);
+  border-radius: inherit;
+}
+.factor-plot :is(path,circle) {
+  vector-effect: non-scaling-stroke;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.factor-plot .grid-ring { stroke: #d2e2d9; fill: #f1f7f3; }
+.factor-plot .ring-100 { stroke: #aacbbb; stroke-width: 1.25; }
+.factor-plot :is(.ring-75,.ring-25) { fill: #fbfdfb; }
+.factor-plot .axis { stroke: #abcdbb; }
+.factor-plot .axis.missing { stroke: #d2e2d9; }
+.factor-plot .axis.selected { stroke: #5d9c7c; stroke-width: 1.5; }
+.factor-plot .possible { fill: #9ce1af52; stroke: #488a68; stroke-width: 1.5; stroke-dasharray: 4 4; }
+.factor-plot .confirmed-range { fill: #39b57d55; stroke: #14754e; stroke-width: 2; }
+.factor-plot .measured { fill: #59bc8c75; stroke: #239265; stroke-width: 1.5; }
+.factor-plot .measured.selected { fill: #38af788c; stroke: #0f714b; }
+.factor-plot path.sector-fill { stroke: none; }
+.factor-plot path.sector-edge { fill: none; }
+.factor-plot circle { fill: #126644; stroke: white; stroke-width: 2; }
+.factor-plot circle.selected { stroke: #0a603f; fill: #fff; stroke-width: 3; }

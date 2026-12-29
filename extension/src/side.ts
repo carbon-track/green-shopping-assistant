@@ -1,3 +1,4 @@
+import '../../src/shared/radar.css';
 import './side.css';
 import type { AnalysisInput } from '../../src/shared/ai';
 import { aiView } from './ai-view';

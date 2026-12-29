@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { deviceProfile, type DeviceProfile } from '../shared/device-profile';
 import { electronics } from '../shared/electronics';
-import { DEVICE_PROFILE_V1 as rule, ELECTRONICS_V1, INDICATORS_V1, type DeviceFactor } from '../worker/domain';
+import { DEVICE_PROFILE_V1 as rule, ELECTRONICS_V1, INDICATORS_V1 } from '../worker/domain';
 import { picoSvg } from '../../extension/src/pico-art';
+import { factors, labelCenters, radarGeometry, radarViewBox } from '../shared/radar';
+import '../shared/radar.css';
 
 type Translate = (en: string, cn: string) => string;
-const factors = Object.keys(rule.weights) as DeviceFactor[];
 
 function example(name: string, model: string) {
   const phone = { category: 'smartphone', brand: 'Apple', model, asin: '', barcode: '', specs: {} } as const;
@@ -17,38 +18,19 @@ function example(name: string, model: string) {
 
 const phones = [example('iPhone 16 128 GB', 'A3081'), example('iPhone 17 256 GB', 'A3258')];
 
-function radarPoints(profile: DeviceProfile, boundary: 'min' | 'max' | number) {
-  return factors.map((key, i) => {
-    const radius = typeof boundary === 'number' ? boundary : profile.values[key]![boundary];
-    const angle = i * 2 * Math.PI / factors.length;
-    return [radius * Math.sin(angle), -radius * Math.cos(angle)];
-  });
-}
-
 function Radar({ profile, t }: { profile: DeviceProfile; t: Translate }) {
-  const { overall, values } = profile;
-  const axes = radarPoints(profile, 100);
+  const { paths, dots } = radarGeometry(profile);
   const names = factorNames(t);
-  return <svg className="radar" viewBox="-195 -147 390 294" aria-hidden="true">
-    {[100, 75, 50, 25].map(level => <polygon key={level} points={radarPoints(profile, level).join(' ')}
-      fill={level === 100 ? '#f4f9f6' : 'none'} stroke="#cadfd0" />)}
-    {axes.map(([x, y], i) => <line key={i} x2={x} y2={y} stroke="#b6cec1" strokeDasharray={values[factors[i]] ? undefined : '4 4'} />)}
-    {overall && <>
-      <polygon points={radarPoints(profile, 'max').join(' ')} fill="#ccedcd" stroke="#47845d" strokeDasharray="5 4" strokeWidth="2"/>
-      <polygon points={radarPoints(profile, 'min').join(' ')} fill="#8dd1a6" stroke="#16734e" strokeWidth="2"/>
-    </>}
-    {axes.map(([x, y], i) => {
-      const key = factors[i];
-      const value = values[key];
-      const min = (value?.min ?? 0) / 100;
-      const max = (value?.max ?? 0) / 100;
-      return <g key={key}>
-        {value && <>
-          {!overall && <line x2={x * max} y2={y * max} stroke="#237e51" strokeWidth="4" />}
-          <circle cx={x * min} cy={y * min} r="5" fill="#156544" stroke="white" strokeWidth="2" />
-        </>}
-        <text x={x * 1.48} y={y * 1.23 + 5} textAnchor="middle">{names[key]}</text>
-      </g>;
+  return <svg className="radar factor-plot" viewBox={radarViewBox} aria-hidden="true">
+    {paths.map(({d,cls},i)=><path key={i} className={cls} d={d}/>)}
+    {dots.map(({factor,cx,cy})=><circle key={factor} cx={cx} cy={cy} r="4.5"/>)}
+    {factors.map((key,i)=>{
+      const [x,y]=labelCenters[i];
+      const value=profile.values[key];
+      const points=!value ? '—' : value.min===value.max ? Math.round(value.min) : value.min+'–'+value.max;
+      return <text key={key} x={x} y={y-2} textAnchor="middle" fill={value ? 'currentColor' : '#63776c'}>
+        {names[key]}<tspan x={x} dy="16" fontSize="14">{points}</tspan>
+      </text>;
     })}
   </svg>;
 }
@@ -101,8 +83,7 @@ export function ElectronicsGuide({ t }: { t: Translate }) {
             <span className="mascot" aria-hidden="true" dangerouslySetInnerHTML={{ __html: picoSvg(overall ? 'thinking' : 'search') }} />
           </div>
           <div className="meter-label">{t('Evidence coverage', '证据覆盖率')}<b>{coverage}%</b></div>
-          <div className="meter" aria-hidden="true">{factors.map(key =>
-            <span key={key} className={values[key] && 'covered'} style={{ flex: rule.weights[key] }}/>)}</div>
+          <div className="meter coverage-track" aria-hidden="true"><span style={{width:coverage+'%'}}/></div>
           <small>{t('US example', '美版示例')} · {model} · {t('Listing unverified', '商品页待核实')}</small>
         </div>
         <Radar profile={profile} t={t} />

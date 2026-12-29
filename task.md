@@ -289,3 +289,9 @@
 - 在 `src/web/ExtensionGuide.tsx` 将地球按钮改为中英文选择菜单，勾选当前语言，保留路径、其他查询参数和章节锚点。支持 Escape、点外部和焦点移出收起。
 - 在 `src/web/extension-guide.css` 将悬停下划线限定到导航链接，首屏下滑按钮不再出现下划线。返回顶部图标改为单独上箭头。
 - 通过 `pnpm typecheck`、`pnpm test`（86 项）、独立目录 `pnpm build` 和 `pnpm build:preview`。隔离 Chrome 验证桌面和窄屏上的按钮悬停与按下、滚动、语言选择和键盘操作。未部署。
+
+## 2026-12-28 · 修复 · 识别 Keychron 磁轴键盘并恢复侧栏 AI 分析入口
+
+- 在 `extension/src/categories.ts` 补充定制、霍尔效应和布局等键盘标题用词，排除键盘配件、键鼠套装与乐器。在 `discovery.ts` 为缺少型号编号和 Model 的键盘读取 Model Name，保留变体与身份冲突检查。
+- `extension/src/content.ts` 在无法匹配品类时说明 AI 分析不可用。增加截图商品的 Chrome 自动分析回放，检查请求仅含允许的结构化字段且不提交审核。
+- 类型检查、87 项单元测试、独立目录构建、双版本扩展构建及隔离 Chrome 两版本 AI 回放、92 类商品回归通过。本地 Wrangler 8791 已启动，截图 ASIN 查询未命中审核库。AI 回复使用模拟数据，未调用付费模型或部署云端。

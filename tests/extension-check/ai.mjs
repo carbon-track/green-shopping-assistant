@@ -20,6 +20,7 @@ for (const preview of [false,true]) {
     const worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker');
     const page = context.pages()[0];
     const requests = [], uploads = [];
+    const keyboard = 'B0DCVPGB9N';
     const base = preview ? 'http://127.0.0.1:8791/api/v1/' : 'https://ecopick.carbontrackapp.com/api/v1/';
     const visit = n=>page.goto('https://www.amazon.com/dp/ZZLIGHT00'+n);
     await context.route('**/*',async route=>{
@@ -28,6 +29,12 @@ for (const preview of [false,true]) {
       if (url.startsWith('chrome-extension://')) return route.continue();
       if (url.startsWith('https://www.amazon.com/dp/')) {
         const asin = url.slice(-10);
+        if (asin===keyboard) return route.fulfill({contentType:'text/html',body:`
+          <h1 id="productTitle">Keychron K2 HE Wireless Magnetic Hall Effect Custom Keyboard 75% Layout</h1>
+          <section id="twister"><button data-asin="${asin}" aria-checked="true">Black</button></section>
+          <table id="productDetails_detailBullets_sections1">
+          <tr><th>ASIN</th><td>${asin}</td></tr><tr><th>Brand</th><td>Keychron</td></tr>
+          <tr><th>Model Name</th><td>K2 HE</td></tr><tr><th>Account</th><td>PRIVATE</td></tr></table>`});
         const pods = asin.endsWith('9');
         return route.fulfill({contentType:'text/html',body:`
           <h1 id="productTitle">${pods?'Apple AirPods Pro 3 Wireless Earbuds':'Soft white LED light bulb'}</h1>
@@ -47,6 +54,11 @@ for (const preview of [false,true]) {
       }
       if (url===base+'ai/analysis') {
         requests.push({asin,client:await req.headerValue('x-ecopick-client'),body:req.postData(),origin:await req.headerValue('origin'),auto:await req.headerValue('x-ecopick-auto')});
+        if (asin===keyboard) return route.fulfill({json:{advice:{
+          insight:'The listing doesn’t specify keyboard battery access.',
+          check:'Does the service manual show how to replace the battery?',
+          compare:'Compare the availability of spare switches for similar keyboards.'},
+          generated:'2026-12-28T12:00:00Z',cached:false}});
         if (asin.endsWith('6')) return route.fulfill({status:429,headers:{'X-EcoPick-Limit':'30','X-EcoPick-Remaining':'0'},json:{error:{code:'budget'}}});
         if (asin.endsWith('7') && requests.at(-1).auto) return route.fulfill({json:{skipped:'source'}});
         if (asin.endsWith('8')) return route.fulfill({status:503,json:{error:{code:'ai-disabled'}}});
@@ -142,6 +154,15 @@ for (const preview of [false,true]) {
     await side.locator('#ai h3').waitFor();
     assert.equal(requests.length,8);
     assert.equal(requests.at(-1).auto,null);
+    await page.goto('https://www.amazon.com/dp/'+keyboard);
+    await side.locator('#item').getByText(/Computer keyboard/).waitFor();
+    await side.locator('#ai').getByText(/keyboard battery access/).waitFor();
+    assert.equal(requests.length,9);
+    assert.equal(requests.at(-1).auto,'1');
+    assert.deepEqual(JSON.parse(requests.at(-1).body),{
+      asin:keyboard,category:'keyboard',brand:'Keychron',model:'K2 HE',barcode:'',specs:{},
+    });
+    if (process.env.ECOPICK_CAPTURE) await side.screenshot({path:process.env.ECOPICK_CAPTURE+'-keyboard.png',animations:'disabled'});
     assert.deepEqual(uploads,[]);
     console.log(preview?'Preview checks passed':'Standard checks passed');
   } finally { await context.close(); }

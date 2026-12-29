@@ -107,7 +107,7 @@ function syncPage() {
     ? {category:'unknown', issue:'Could not identify the selected variant. Choose a size or model and try again.'}
     : !name
       ? {category:'unknown', issue:'Product details not detected. Refresh the Amazon page and try again.'}
-      : discover(name, rows, asin, hover) ?? {category:'unknown', issue:'This product category is not supported yet.'};
+      : discover(name, rows, asin, hover) ?? {category:'unknown', issue:'EcoPick couldn’t match this listing to a supported category. AI analysis is unavailable.'};
   let air: AirInput | null = null;
   if (__AIR_PREVIEW__ && found.category === 'air-cleaner') {
     air = 'issue' in found ? { issue: found.issue } : airInput(name, rows, asin);

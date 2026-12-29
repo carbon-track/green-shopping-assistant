@@ -255,6 +255,27 @@ test('every documented category is recognized, measurable, saveable and covered 
   }
 });
 
+test('recognizes custom and Hall effect keyboards without accepting accessories or mixed variants', () => {
+  const title = 'Keychron K2 HE Wireless Magnetic Hall Effect Custom Keyboard 75% Layout';
+  const rows:Row[] = [['ASIN',baseAsin],['Brand','Keychron'],['Model Name','K2 HE']];
+  const board = discover(title,rows,baseAsin);
+  assert.ok(board && 'product' in board && validProduct(board.product));
+  assert.equal(board.category,'keyboard');
+  assert.equal(board.product.model,'K2 HE');
+  assert.ok('issue' in discover(title,rows,secondAsin)!);
+  assert.ok('issue' in discover(title,[...rows,['Model Name','K2 Pro']],baseAsin)!);
+  const numbered = discover(title,[...rows,['Item model number','K2H-01']],baseAsin);
+  assert.ok(numbered && 'product' in numbered && numbered.product.model==='K2H-01');
+  for (const name of [title+', 2.4 GHz/Bluetooth/Type-C, QMK Launcher, Rapid Trigger Gateron Magnetic Switch for Mac Windows Linux',
+    'Wireless Hall-Effect Keyboard','Hot-Swappable Keyboard','Gaming TKL Keyboard','Wireless 75% Keyboard']) {
+    assert.equal(listing(name).category,'keyboard',name);
+  }
+  for (const name of ['Case for '+title, 'Keycaps for '+title, 'Hall Effect Keyboard Switches',
+    'Custom Keyboard PCB', '75% Keyboard & Mouse Combo', 'Wireless MIDI Keyboard', 'Custom Keyboard Piano']) {
+    assert.equal(discover(name,rows,baseAsin),null,name);
+  }
+});
+
 test('daily goods and electronics reject parts, misleading units, mixed products and ambiguous details', () => {
   for (const title of ['USB cable for iPhone 15','Bathroom faucet aerator','Shower head hose','Showerhead combo',
     'Replacement filter for dehumidifier','Trash bag dispenser','Computer mouse pad','Gaming keyboard and mouse',

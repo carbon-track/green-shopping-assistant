@@ -108,6 +108,8 @@ export function discover(title: string, rows: Row[], asin: string, hover = false
   const brands = values(/^brand(?: name)?$/);
   const numbers = values(/^(?:item )?model number$/);
   const models = numbers.length ? numbers : values(/^model$/);
+  // Some keyboard listings expose only Model Name in Amazon's technical details.
+  if (category === 'keyboard' && !models.length) models.push(...values(/^model name$/));
   const codes = values(/^(?:upc|gtin|ean|global trade identification number)$/);
   const conflicts = (items: string[]) => items.some(s => /^(?:n\/?a|unknown|not applicable|none)$|:\/\//i.test(s) || s.length > 120 || s.toLowerCase() !== items[0].toLowerCase());
   if (conflicts(brands) || conflicts(models) || codes.some(code => !gtin(code) || gtin(code) !== gtin(codes[0]))) {

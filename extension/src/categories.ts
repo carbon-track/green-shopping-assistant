@@ -47,7 +47,8 @@ const rules: Record<Category,RegExp> = {
   microwave: /\bmicrowaves?\b(?![- ](?:safe|friendly|covers?|popcorn))/,
   blender: /\bblenders?\b/,
   mouse: /\b(?:computer|wireless|gaming|bluetooth|optical|ergonomic|wired|silent|usb|vertical|travel|trackball|pop|pebble|magic) (?:mice|mouse)\b|^(?:mouse|mice)$/,
-  keyboard: /\b(?:(?:wireless|mechanical|computer|bluetooth|gaming|wired|usb|ergonomic|compact|magic) keyboards?|keyboards? for (?:mac|pc)|pop icon keys|pebble keys 2)\b|^keyboards?$/,
+  // Keyboards often have several switch or layout descriptors between "wireless" and "keyboard".
+  keyboard: /\b(?:(?:wireless|mechanical|computer|bluetooth|gaming|wired|usb|ergonomic|compact|magic|magnetic|hall[- ]effect|custom|hot[- ]swappable|low[- ]profile|tenkeyless|tkl|qmk|\d{2,3}%) keyboards?|keyboards? for (?:mac|pc)|pop icon keys|pebble keys 2)\b|^keyboards?$/,
   laptop: /\b(?:laptops?|chromebooks?|notebook computers?|macbook (?:air|pro))\b/,
   tablet: /\b(?:tablets?|ipad(?: pro| air| mini)?|galaxy tab)\b/,
   smartphone: /\b(?:smart ?phones?|cell phones?|iphone (?:\d{1,2}e?|se|air)|(?:google )?pixel (?:[6-9]|10)a?|(?:samsung )?galaxy (?:s\d{2}|a\d{2}|z (?:flip|fold)\d+))\b/,
@@ -169,6 +170,7 @@ export function identify(title: string, type: string): Category | null {
   if (key === 'paper-towel' && /\b(?:cloth|washable|reusable)\b/.test(full)) return null;
   if (key === 'trash-bag' && /\b(?:holders?|racks?|storage box(?:es)?)\b/.test(full)) return null;
   if (key === 'mouse' && /\b(?:traps?|repellent|poison|rodent)\b/.test(full)) return null;
+  if (key === 'keyboard' && /\b(?:piano|midi|musical|synthesizer|keyboard (?:kits?|pcbs?|plates?|switch|stabilizers?)|(?:switches|foam|plates?|stabilizers?) for|replacement keyboards?|keyboard (?:and|&) mouse)\b/.test(full)) return null;
   if (key === 'monitor' && (/\b(?:baby|blood|heart|health|audio|security|patient|glucose|power monitor|air quality)\b/.test(full)
     || !(/\b(?:computer|gaming|desktop|portable|lcd|oled|ips|uhd|fhd|curved|[0-9]+[- ]?(?:hz|inch)|[48]k)\b|\d["″]/.test(full)
       || candidates.some(s => /^monitors?$/.test(s))))) return null;

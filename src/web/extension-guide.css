@@ -18,7 +18,7 @@ html { scroll-behavior: smooth; }
 .guide-site :where(a,button) { color: inherit; font: inherit; }
 .guide-site button { border: 0; background: none; cursor: pointer; }
 .guide-site a { text-decoration: none; }
-.guide-site a:hover { text-decoration: underline; text-underline-offset: 4px; }
+.guide-site nav a:hover { text-decoration: underline; text-underline-offset: 4px; }
 .guide-site :focus-visible { outline: 3px solid #2f845a; outline-offset: 4px; }
 .guide-site .wrap { width: min(88%, 1110px); margin-inline: auto; }
 .guide-site .skip { position: absolute; z-index: 2; top: -100px; padding: 1rem; background: white; }
@@ -37,7 +37,24 @@ html { scroll-behavior: smooth; }
   background: var(--leaf); color: var(--dark);
 }
 .guide-site :is(.language,.back-top) svg { width: 23px; }
-.guide-site .language:hover { background: #d1eac8; }
+.guide-site .language-picker { position: relative; z-index: 3; }
+.guide-site .language:is(:hover,[aria-expanded=true]) { background: #d1eac8; }
+.guide-site .languages {
+  position: absolute; top: calc(100% + 8px); right: 0; width: 10rem; padding: 6px;
+  background: #fefffa; border: 1px solid var(--line); border-radius: 18px;
+  box-shadow: 0 8px 28px #133c291a, 0 2px 6px #133c290a;
+}
+.guide-site .languages[inert] { visibility: hidden; opacity: 0; transform: translateY(-6px); }
+.guide-site .languages button {
+  display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 44px;
+  padding: 8px 13px; border-radius: 12px; outline-offset: -2px;
+}
+.guide-site .languages button:hover { background: #eff6eb; }
+.guide-site .languages [aria-pressed=true] { background: var(--leaf); color: var(--dark); }
+.guide-site .languages [aria-pressed=true]::after {
+  content: ''; width: 7px; height: 13px; border: solid currentColor; border-width: 0 2px 2px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
 .guide-site footer.wrap { min-height: 104px; }
 .guide-site .signature { display: flex; align-items: center; gap: 20px; }
 .guide-site .signature small { border-left: 1px solid #c8d9c8; padding-left: 20px; }
@@ -198,6 +215,7 @@ html { scroll-behavior: smooth; }
 @media (prefers-reduced-motion: no-preference) {
   .guide-site summary::after { transition: background-size .2s, background-color .2s, color .2s; }
   .guide-site :is(.language,.back-top) { transition: background-color .2s; }
+  .guide-site .languages { transition: opacity .16s, transform .16s, visibility .16s; }
   .guide-site .back-top svg { transition: transform .2s ease-out; }
   .guide-site .back-top:is(:hover,:focus-visible) svg { transform: translateY(-3px); }
   .guide-site h1 em { animation: underline 510ms 130ms ease-out backwards; }

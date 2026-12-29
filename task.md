@@ -283,3 +283,9 @@
 - 在 `src/web/ExtensionGuide.tsx` 和 `extension-guide.css` 为官网说明项添加双向滑动，支持中途反向、键盘操作和系统减少动态效果偏好。语言切换和返回顶部改用圆形图标按钮。
 - 官网页脚标志旁和扩展 `extension/side.html` 底部增加 Powered by CarbonTrack。侧栏署名随内容滚动，不遮挡设置。
 - 通过 `pnpm typecheck`、`pnpm test`（86 项）、独立目录 `pnpm build`、网站和扩展预览构建。隔离 Chrome 验证桌面与窄屏动画中间帧、快速切换、键盘与减少动态效果、双语导航、返回顶部和侧栏布局。未部署。
+
+## 2026-12-28 · 修复 · 官网语言选择和上下滚动按钮
+
+- 在 `src/web/ExtensionGuide.tsx` 将地球按钮改为中英文选择菜单，勾选当前语言，保留路径、其他查询参数和章节锚点。支持 Escape、点外部和焦点移出收起。
+- 在 `src/web/extension-guide.css` 将悬停下划线限定到导航链接，首屏下滑按钮不再出现下划线。返回顶部图标改为单独上箭头。
+- 通过 `pnpm typecheck`、`pnpm test`（86 项）、独立目录 `pnpm build` 和 `pnpm build:preview`。隔离 Chrome 验证桌面和窄屏上的按钮悬停与按下、滚动、语言选择和键盘操作。未部署。

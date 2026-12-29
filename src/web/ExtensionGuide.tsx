@@ -1,4 +1,4 @@
-import { useEffect, type MouseEvent } from 'react';
+import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { picoSvg, type Pose } from '../../extension/src/pico-art';
 import { leafPath, leafViewBox } from '../shared/brand';
 import { AI_DAILY_DEFAULT } from '../shared/ai';
@@ -17,6 +17,55 @@ function Pico({ pose }: { pose: Pose }) {
 
 function Brand() {
   return <a className="brand" href={zh ? '/?lang=zh' : '/'}><span className="brand-mark" />EcoPick</a>;
+}
+
+function LanguagePicker() {
+  const [open, setOpen] = useState(false);
+  const picker = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const label = t('Choose language', '选择语言');
+
+  useEffect(() => {
+    if (!open) return;
+    function dismiss(event: Event) {
+      if (!picker.current?.contains(event.target as Node)) setOpen(false);
+    }
+    document.addEventListener('pointerdown', dismiss);
+    document.addEventListener('focusin', dismiss);
+    return () => {
+      document.removeEventListener('pointerdown', dismiss);
+      document.removeEventListener('focusin', dismiss);
+    };
+  }, [open]);
+
+  function close() {
+    setOpen(false);
+    trigger.current?.focus();
+  }
+
+  function choose(chinese: boolean) {
+    close();
+    if (zh === chinese) return;
+    const url = new URL(location.href);
+    if (chinese) url.searchParams.set('lang', 'zh');
+    else url.searchParams.delete('lang');
+    location.assign(url);
+  }
+
+  return <div className="language-picker" ref={picker} onKeyDown={event => {
+    if (open && event.key === 'Escape') close();
+  }}>
+    <button className="language" ref={trigger} aria-label={label} title={label}
+      aria-controls="languages" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+        <circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4.1" ry="9.5"/><path d="M2.5 12h19"/>
+      </svg>
+    </button>
+    <div className="languages" id="languages" role="group" aria-label={label} inert={!open}>
+      <button lang="en" aria-pressed={!zh} onClick={() => choose(false)}>English</button>
+      <button lang="zh-CN" aria-pressed={zh} onClick={() => choose(true)}>简体中文</button>
+    </div>
+  </div>;
 }
 
 // Keep the native disclosure open until its last frame so closing can slide too.
@@ -163,13 +212,6 @@ export default function ExtensionGuide() {
     target?.scrollIntoView({ behavior: 'instant' });
   }, []);
 
-  function switchLanguage() {
-    const url = new URL(location.href);
-    if (zh) url.searchParams.delete('lang');
-    else url.searchParams.set('lang', 'zh');
-    location.assign(url);
-  }
-
   return <div className="guide-site" id="top">
     <a className="skip" href="#guide">{t('Skip to guide', '跳到使用指南')}</a>
     <header>
@@ -181,12 +223,7 @@ export default function ExtensionGuide() {
           <a href="#ai">{t('AI analysis', 'AI 分析')}</a>
           <a href="#privacy">{t('Privacy', '隐私')}</a>
         </nav>
-        <button className="language" onClick={switchLanguage} aria-label={t('Switch to Simplified Chinese', '切换到英文')}
-          title={t('Switch language', '切换语言')}>
-          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
-            <circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4.1" ry="9.5"/><path d="M2.5 12h19"/>
-          </svg>
-        </button>
+        <LanguagePicker />
       </div>
     </header>
     {import.meta.env.MODE === 'staging' && <p className="stage-notice">Staging preview</p>}
@@ -228,7 +265,7 @@ export default function ExtensionGuide() {
       </div>
       <a className="back-top" href="#top" aria-label={t('Back to top', '回到顶部')} title={t('Back to top', '回到顶部')}>
         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M5 4h14M12 20V8m-6 6 6-6 6 6"/>
+          <path d="M12 20V4m-7 7 7-7 7 7"/>
         </svg>
       </a>
     </footer>

@@ -11,7 +11,7 @@ const errors:Record<string,string> = {
   'global-budget':'EcoPick’s shared daily AI limit is reached. Resets at 00:00 UTC.',
   'budget':'Daily AI limit reached. Resets at 00:00 UTC.',
   'rate-limited':'Too many requests. Try again in a minute.',
-  'busy':'Already analyzing this product. Try again shortly.',
+  'analysis-ended':'The analysis ended without a result. Please try again.',
   'not-eligible':'Product details have changed or conflict. Refresh to check again.',
 };
 
@@ -45,7 +45,22 @@ function showResult(host:HTMLElement,{advice,generated,suggestedCategory}:AiResu
   }
 }
 
-export function aiView(settings:HTMLElement,request:(auto:boolean)=>void, onCategory:()=>void) {
+function pause(ms:number,signal:AbortSignal) {
+  return new Promise<void>((resolve,reject)=>{
+    signal.throwIfAborted();
+    const id=window.setTimeout(()=>{
+      signal.removeEventListener('abort',cancel);
+      resolve();
+    },ms);
+    function cancel() {
+      clearTimeout(id);
+      reject(signal.reason);
+    }
+    signal.addEventListener('abort',cancel,{once:true});
+  });
+}
+
+export function aiView(settings:HTMLElement,request:(auto:boolean)=>void, onCategory:()=>void,refreshPico:()=>void) {
   const host = document.querySelector<HTMLElement>('#ai')!;
   const toggle = settings.querySelector<HTMLInputElement>('#auto-ai')!;
   const quota = settings.querySelector<HTMLElement>('#ai-quota')!;
@@ -69,6 +84,7 @@ export function aiView(settings:HTMLElement,request:(auto:boolean)=>void, onCate
     done = false;
     host.hidden = true;
     host.replaceChildren();
+    refreshPico();
   }
 
   function unavailable(reason:string) {
@@ -152,17 +168,39 @@ export function aiView(settings:HTMLElement,request:(auto:boolean)=>void, onCate
     if (pending!==auto || controller || host.hidden || (auto && !toggle.checked)) return;
     clearTimeout(timer);
     const task = controller = new AbortController();
-    host.replaceChildren(element('strong','Pico is analyzing the specs…'));
+    const progress=element('div','');
+    progress.className='ai-working';
+    const copy=element('div','');
+    const status=element('strong',general ? 'Pico is analyzing the listing…' : 'Pico is analyzing the specs…');
+    const track=element('div','');
+    track.className='ai-track';
+    track.setAttribute('aria-hidden','true');
+    copy.append(status,track);
+    progress.append(copy);
+    host.replaceChildren(progress);
+    refreshPico();
     try {
       const token=await dailyClient();
       if (task.signal.aborted || (auto && !toggle.checked)) return;
-      const res = await fetch(base+'ai/analysis',{
+      const init:RequestInit={
         method:'POST',headers:{'Content-Type':'application/json',[AI_CLIENT_HEADER]:token,...(auto ? {'X-EcoPick-Auto':'1'} : {})},
         body:JSON.stringify(product),
         credentials:'omit',redirect:'error',cache:'no-store',referrerPolicy:'no-referrer',
-        signal:AbortSignal.any([task.signal,AbortSignal.timeout(30000)]),
-      });
-      const data = await res.json();
+      };
+      let res=await fetch(base+'ai/analysis',{...init,signal:AbortSignal.any([task.signal,AbortSignal.timeout(30000)])});
+      let data=await res.json();
+      if (task.signal.aborted) return;
+      if (res.status===409 && data?.error?.code==='busy') {
+        status.textContent='Waiting for Pico’s analysis…';
+        // Poll only the read-only endpoint. Even if the original job fails, never start another one.
+        const signal=AbortSignal.any([task.signal,AbortSignal.timeout(46000)]);
+        for (let delay=1000;;delay=Math.min(4000,delay+1000)) {
+          await pause(delay,signal);
+          res=await fetch(base+'ai/analysis/status',{...init,signal});
+          data=await res.json();
+          if (res.status!==202 || data?.pending!==true) break;
+        }
+      }
       if (task.signal.aborted) return;
       const remaining=res.headers.get('X-EcoPick-Remaining');
       const limit=res.headers.get('X-EcoPick-Limit');
@@ -185,10 +223,11 @@ export function aiView(settings:HTMLElement,request:(auto:boolean)=>void, onCate
       showResult(host,data);
       done = true;
       if (data.suggestedCategory) onCategory();
-    } catch {
-      if (!task.signal.aborted) renderOffer('Couldn’t analyze this product. Try again later.');
+    } catch (err) {
+      if (!task.signal.aborted) renderOffer(err instanceof DOMException && err.name==='TimeoutError'
+        ? 'The analysis timed out. Please try again.' : 'Couldn’t analyze this product. Try again later.');
     } finally {
-      if (controller===task) { controller = undefined; pending = undefined; }
+      if (controller===task) { controller = undefined; pending = undefined; refreshPico(); }
     }
   }
   return {reset,offer,unavailable,run};

@@ -32,16 +32,32 @@ async function fingerprint(p:AnalysisInput) {
   return Array.from(new Uint8Array(hash),byte=>byte.toString(16).padStart(2,'0')).join('');
 }
 
-async function readCache(db:D1Database,id:string):Promise<AiResult|undefined> {
+async function readCache(db:D1Database,id:string):Promise<AiResult|'pending'|undefined> {
   const row = await db.prepare('SELECT payload FROM ai_guidance WHERE fingerprint=? AND expires>?')
     .bind(id,Date.now()).first<{payload:string|null}>();
-  if (!row?.payload) return;
+  if (!row) return;
+  if (row.payload===null) return 'pending';
   const value = JSON.parse(row.payload);
   if (validGuidance(value.advice) && (value.suggestedCategory===undefined || validCategoryLabel(value.suggestedCategory))) return {...value,cached:true};
 }
 
 export async function reviewHint(db:D1Database,p:AnalysisInput) {
-  return readCache(db,await fingerprint(p));
+  const cached=await readCache(db,await fingerprint(p));
+  return cached==='pending' ? undefined : cached;
+}
+
+async function withRemaining(db:D1Database,result:AiResult,daily:number,token:string) {
+  const day=new Date().toISOString().slice(0,10);
+  const usage=await db.prepare('SELECT calls FROM ai_install_usage WHERE day=? AND token=?')
+    .bind(day,token).first<{calls:number}>();
+  return {...result,remaining:Math.max(0,daily-(usage?.calls??0))};
+}
+
+// A waiter never takes over an expired lease or starts a second paid attempt.
+export async function analysisStatus(db:D1Database,p:AnalysisInput,daily:number,token:string) {
+  const cached=await readCache(db,await fingerprint(p));
+  if (cached==='pending' || !cached) return cached;
+  return withRemaining(db,cached,daily,token);
 }
 
 // Log only controlled diagnostics. Upstream errors can include product data or credentials.
@@ -86,11 +102,8 @@ export async function analyzeMiss(db:D1Database,p:AnalysisInput,key:string,daily
   const now = Date.now();
   const day = new Date(now).toISOString().slice(0,10);
   const cached = await readCache(db,id);
-  if (cached) {
-    const usage = await db.prepare('SELECT calls FROM ai_install_usage WHERE day=? AND token=?')
-      .bind(day,token).first<{calls:number}>();
-    return {...cached,remaining:Math.max(0,daily-(usage?.calls??0))};
-  }
+  if (cached==='pending') return 'busy';
+  if (cached) return withRemaining(db,cached,daily,token);
   // A short, atomic reservation collapses concurrent misses across Worker isolates.
   const lease = crypto.randomUUID();
   const lock = await db.prepare(`INSERT INTO ai_guidance(fingerprint,lease,expires) VALUES(?,?,?)

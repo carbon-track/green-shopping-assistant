@@ -69,7 +69,7 @@ const ai = aiView(settings,auto=>{
   actions.hidden=false;
   submit.disabled=false;
   scheduleUpload();
-});
+},pico.refresh);
 
 function clear() {
   epoch++;

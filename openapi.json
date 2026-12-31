@@ -23,9 +23,30 @@
           "200": { "description": "Suggestions or a source match. No rating or submission.", "headers": { "X-EcoPick-Limit": { "schema": { "type": "integer" } }, "X-EcoPick-Remaining": { "schema": { "type": "integer" } } }, "content": { "application/json": { "schema": { "oneOf": [ { "$ref": "#/components/schemas/AiResult" }, { "type": "object", "required": ["skipped"], "properties": { "skipped": { "enum": ["source"] } } } ] } } } },
           "400": { "description": "Invalid observation" },
           "403": { "description": "Expected a Chrome extension origin" },
-          "409": { "description": "Ineligible product or analysis in progress" },
+          "409": { "description": "Only error.code busy indicates an in-progress analysis. Check /api/v1/ai/analysis/status with the same input. Do not resubmit the analysis." },
           "429": { "description": "Rate or daily limit reached" },
           "502": { "description": "Provider failed or response was invalid" },
+          "503": { "description": "AI disabled or service unavailable" }
+        }
+      }
+    },
+    "/api/v1/ai/analysis/status": {
+      "post": {
+        "operationId": "analysisStatus",
+        "summary": "Read an existing analysis without starting a model call or using AI quota.",
+        "parameters": [
+          { "in": "header", "name": "X-EcoPick-Client", "required": true, "schema": { "type": "string", "format": "uuid" } },
+          { "in": "header", "name": "X-EcoPick-Auto", "schema": { "type": "string", "enum": ["1"] } }
+        ],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "oneOf": [{ "$ref": "#/components/schemas/Observation" }, { "$ref": "#/components/schemas/GeneralListing" }] } } } },
+        "responses": {
+          "200": { "description": "Cached guidance with the requesting installation's remaining quota.", "headers": { "X-EcoPick-Limit": { "schema": { "type": "integer" } }, "X-EcoPick-Remaining": { "schema": { "type": "integer" } } }, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AiResult" } } } },
+          "202": { "description": "Still in progress.", "content": { "application/json": { "schema": { "type": "object", "required": ["pending"], "properties": { "pending": { "const": true } } } } } },
+          "400": { "description": "Invalid observation or client token" },
+          "403": { "description": "Expected a Chrome extension origin" },
+          "409": { "description": "Ineligible product" },
+          "410": { "description": "No active job or valid cached result" },
+          "429": { "description": "API rate limit reached" },
           "503": { "description": "AI disabled or service unavailable" }
         }
       }

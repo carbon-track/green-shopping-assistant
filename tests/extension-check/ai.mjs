@@ -19,7 +19,7 @@ for (const preview of [false,true]) {
     context.setDefaultTimeout(6500);
     const worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker');
     const page = context.pages()[0];
-    const requests = [], uploads = [];
+    const requests = [], uploads = [], polls = [];
     const keyboard = 'B0DCVPGB9N';
     const base = preview ? 'http://127.0.0.1:8791/api/v1/' : 'https://ecopick.carbontrackapp.com/api/v1/';
     const visit = n=>page.goto('https://www.amazon.com/dp/ZZLIGHT00'+n);
@@ -62,17 +62,23 @@ for (const preview of [false,true]) {
         const match = asin.endsWith('4') ? {asin,category:'led-bulb',brand:'Example',model:'M-001',barcode:'',energy:null} : null;
         return route.fulfill({json:{match}});
       }
+      if (url===base+'ai/analysis/status') {
+        polls.push({asin,client:await req.headerValue('x-ecopick-client'),body:req.postData()});
+        if (asin!==keyboard) return route.fulfill({status:410,json:{error:{code:'analysis-ended'}}});
+        if (polls.length===1) return route.fulfill({status:202,json:{pending:true}});
+        return route.fulfill({headers:{'X-EcoPick-Limit':'30','X-EcoPick-Remaining':'28'},json:{advice:{
+          insight:'The listing doesn’t specify keyboard battery access.',
+          check:'Does the service manual show how to replace the battery?',
+          compare:'Compare the availability of spare switches for similar keyboards.'},
+          generated:'2026-12-28T12:00:00Z',cached:true}});
+      }
       if (url===base+'ai/analysis') {
         requests.push({asin,client:await req.headerValue('x-ecopick-client'),body:req.postData(),origin:await req.headerValue('origin'),auto:await req.headerValue('x-ecopick-auto')});
         if (asin==='ZZEXTRA001') return route.fulfill({json:{suggestedCategory:'Garden dibbers',advice:{
           insight:'The title mentions wood but does not specify its origin.',
           check:'Look for the wood source on the packaging.',
           compare:'Compare tools with replaceable handles.'},generated:'2026-12-28T12:00:00Z',cached:false}});
-        if (asin===keyboard) return route.fulfill({json:{advice:{
-          insight:'The listing doesn’t specify keyboard battery access.',
-          check:'Does the service manual show how to replace the battery?',
-          compare:'Compare the availability of spare switches for similar keyboards.'},
-          generated:'2026-12-28T12:00:00Z',cached:false}});
+        if (asin===keyboard || asin.endsWith('0')) return route.fulfill({status:409,json:{error:{code:'busy'}}});
         if (asin.endsWith('6')) return route.fulfill({status:429,headers:{'X-EcoPick-Limit':'30','X-EcoPick-Remaining':'0'},json:{error:{code:'budget'}}});
         if (asin.endsWith('7') && requests.at(-1).auto) return route.fulfill({json:{skipped:'source'}});
         if (asin.endsWith('8')) return route.fulfill({status:503,json:{error:{code:'ai-disabled'}}});
@@ -111,6 +117,7 @@ for (const preview of [false,true]) {
     if (process.env.ECOPICK_CAPTURE) await side.screenshot({path:process.env.ECOPICK_CAPTURE+'-'+(preview?'preview':'standard')+'.png',fullPage:true,animations:'disabled'});
     await visit(2);
     await side.getByText(/Pico is analyzing/).waitFor();
+    await side.locator('#ai .pico[data-pose=loading]').waitFor();
     await visit(3);
     await side.locator('.ai-off').evaluate(el=>el.click());
     await side.waitForFunction(async()=>(await chrome.storage.local.get('ecopick-auto-ai'))['ecopick-auto-ai']===false);
@@ -170,7 +177,21 @@ for (const preview of [false,true]) {
     assert.equal(requests.at(-1).auto,null);
     await page.goto('https://www.amazon.com/dp/'+keyboard);
     await side.locator('#item').getByText(/Computer keyboard/).waitFor();
+    await side.getByText(/Waiting for Pico/).waitFor();
+    assert.equal(await button.count(),0);
+    assert.equal(await side.locator('.pico').count(),1);
+    assert.equal(await side.locator('#ai .pico-dots circle').count(),3);
+    assert.ok(await side.locator('.ai-working').evaluate(el=>el.getAnimations({subtree:true}).some(a=>a.animationName==='ai-sway')));
+    if (process.env.ECOPICK_CAPTURE) await side.screenshot({path:process.env.ECOPICK_CAPTURE+'-waiting.png'});
+    await side.emulateMedia({reducedMotion:'reduce'});
+    assert.equal(await side.locator('.ai-working').evaluate(el=>el.getAnimations({subtree:true}).length),0);
+    await side.emulateMedia({reducedMotion:'no-preference'});
     await side.locator('#ai').getByText(/keyboard battery access/).waitFor();
+    assert.equal(await side.locator('.ai-working').count(),0);
+    assert.equal(await side.locator('.pico').count(),1);
+    assert.match(await side.locator('#ai-quota').textContent(),/28 of 30/);
+    assert.equal(polls.length,2);
+    assert.ok(polls.every(p=>p.body===requests.at(-1).body && p.client===requests.at(-1).client));
     assert.equal(requests.length,9);
     assert.equal(requests.at(-1).auto,'1');
     assert.deepEqual(JSON.parse(requests.at(-1).body),{
@@ -199,6 +220,19 @@ for (const preview of [false,true]) {
     await side.getByText(/without contact details/).waitFor();
     assert.equal(await side.locator('#ai').isVisible(),false);
     assert.equal(requests.length,11);
+    await side.locator('#automatic').evaluate(el=>el.click());
+    await visit(0);
+    await side.getByText(/Waiting for Pico/).waitFor();
+    await toggle.evaluate(el=>el.click());
+    await button.waitFor();
+    await delay(1200);
+    assert.equal(polls.length,2);
+    assert.equal(await button.innerText(),'Analyze with AI');
+    await button.evaluate(el=>el.click());
+    await side.getByText(/ended without a result/).waitFor();
+    assert.equal(polls.length,3);
+    assert.equal(await button.innerText(),'Retry AI analysis');
+    assert.equal(requests.length,13);
     console.log(preview?'Preview checks passed':'Standard checks passed');
   } finally { await context.close(); }
 }

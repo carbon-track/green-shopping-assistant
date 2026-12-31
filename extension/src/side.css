@@ -156,9 +156,25 @@ body[data-appearance=pico] {background:#fbfef8;--gutter:16px}
 #ai details {border-top:1px solid #c9decc}
 #ai summary {padding:9px 0 2px;cursor:pointer;font-weight:650}
 #ai details p {padding:5px 0}
+#ai:has(.ai-working) {padding:10px 15px}
+.ai-working {display:flex;align-items:center;gap:12px;min-height:60px}
+.ai-working>div {flex:1;min-width:0}
+.ai-working .pico {order:-1;width:clamp(48px,18vw,72px)}
+.ai-working strong {display:block;line-height:1.35}
+.ai-track {margin-top:9px;height:5px;overflow:hidden;border-radius:8px;background:#cce5d4}
+.ai-track::after {content:"";display:block;width:38%;height:100%;border-radius:inherit;background:linear-gradient(90deg,#64ab73,#166340)}
 @media(prefers-reduced-motion:no-preference) {
-  #ai strong {animation:ai-pulse 1.2s ease-in-out infinite alternate}
-  @keyframes ai-pulse {to {opacity:.58}}
+  .ai-track::after {animation:ai-scan 1.4s ease-in-out infinite alternate}
+  .ai-working .pico>g {transform-origin:56px 90px;animation:ai-sway 2.4s ease-in-out infinite}
+  .ai-working .pico .pico-leaf {animation:ai-leaf 2.4s ease-in-out infinite}
+  .ai-working .pico[data-pose=loading] .pico-dots {animation:none}
+  .ai-working .pico-dots circle {animation:ai-think 1.5s ease-in-out infinite}
+  .ai-working .pico-dots circle:nth-child(2) {animation-delay:.18s}
+  .ai-working .pico-dots circle:nth-child(3) {animation-delay:.36s}
+  @keyframes ai-scan {from {transform:translateX(-70%)} to {transform:translateX(233%)}}
+  @keyframes ai-sway {45% {transform:translateY(-3px) rotate(-4deg)} 75% {transform:rotate(2deg)}}
+  @keyframes ai-leaf {35% {transform:rotate(-15deg)} 68% {transform:rotate(8deg)}}
+  @keyframes ai-think {0%,65%,100% {opacity:.3} 32% {opacity:1;transform:translateY(-4px)}}
 }
 #ai .ai-off {background:none;min-height:32px;padding:5px;font-size:13px}
 #ai .ai-off::before {content:none}

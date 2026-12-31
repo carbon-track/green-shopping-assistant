@@ -528,7 +528,12 @@ test('AI only accepts valid extension misses and respects server gates',async()=
 });
 
 test('AI deduplicates requests, minimizes provider input, separates advice from evidence and caps spend',async()=>{
-  const {fetch,database} = environment(aiEnv);
+  const {fetch,database,env} = environment(aiEnv);
+  const status=(model=observation.model)=>{
+    const initial=aiRequest({model});
+    initial.headers.set('X-EcoPick-Client',clientB);
+    return fetch(new Request(api('ai/analysis/status'),initial));
+  };
   const original = globalThis.fetch;
   const calls:Request[] = [];
   let release!:()=>void;
@@ -546,10 +551,21 @@ test('AI deduplicates requests, minimizes provider input, separates advice from 
     await Promise.race([started,first]);
     assert.equal(calls.length,1);
     assert.equal((await fetch(aiRequest())).status,409);
+    env.AI_RATE_LIMITER={limit:async()=>({success:false})};
+    assert.equal((await status('Another model')).status,410);
+    assert.equal((await status()).status,202);
+    assert.deepEqual(await (await status()).json(),{pending:true});
+    assert.equal(database.sqlite.prepare('SELECT COUNT(*) n FROM ai_guidance').get()?.n,1);
     release();
     const result = await (await first).json() as any;
     assert.deepEqual(result.advice,advice);
     assert.equal(result.cached,false);
+    const ready=await status();
+    assert.equal(ready.status,200);
+    assert.equal(ready.headers.get('X-EcoPick-Remaining'),'1');
+    assert.deepEqual(await ready.json(),{...result,cached:true});
+    assert.equal(database.sqlite.prepare('SELECT SUM(calls) n FROM ai_install_usage').get()?.n,1);
+    env.AI_RATE_LIMITER=undefined;
     const req = calls[0];
     assert.equal(req.url,'https://api.pinaic.com/v1/responses');
     assert.equal(req.redirect,'manual');
@@ -572,9 +588,35 @@ test('AI deduplicates requests, minimizes provider input, separates advice from 
     assert.deepEqual(item.evidence,[]);
     assert.deepEqual(await (await fetch(post('matches',{asin:observation.asin}))).json(),{match:null});
     database.sqlite.exec('UPDATE ai_guidance SET expires=0');
+    assert.equal((await status()).status,410);
+    assert.equal(calls.length,1);
     assert.equal((await fetch(aiRequest())).status,429);
     assert.equal((await (await fetch(listQueue())).json() as any).items[0].ai,undefined);
   } finally { release(); globalThis.fetch = original; }
+});
+
+test('analysis status is read-only, rejects ineligible callers and stops after a failed job',async()=>{
+  const {fetch,env,database}=environment(aiEnv);
+  const status=()=>new Request(api('ai/analysis/status'),aiRequest());
+  const original=globalThis.fetch;
+  let calls=0;
+  globalThis.fetch=async()=>{calls++;return new Response(null,{status:503});};
+  try {
+    const noClient=status();
+    noClient.headers.delete('X-EcoPick-Client');
+    assert.equal((await fetch(noClient)).status,400);
+    assert.equal((await fetch(post('ai/analysis/status',observation))).status,403);
+    env.API_RATE_LIMITER={limit:async()=>({success:false})};
+    assert.equal((await fetch(status())).status,429);
+    env.API_RATE_LIMITER=undefined;
+    assert.equal((await fetch(status())).status,410);
+    assert.equal(calls,0);
+    assert.equal((await fetch(aiRequest())).status,502);
+    assert.equal((await fetch(status())).status,410);
+    assert.equal(calls,1);
+    assert.equal(database.sqlite.prepare('SELECT SUM(calls) n FROM ai_install_usage').get()?.n,1);
+    assert.equal(database.sqlite.prepare('SELECT COUNT(*) n FROM ai_guidance').get()?.n,0);
+  } finally {globalThis.fetch=original;}
 });
 
 test('AI failures stay private, release reservations and count against the daily limit',async()=>{

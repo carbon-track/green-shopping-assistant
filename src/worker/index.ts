@@ -1,6 +1,6 @@
 import { datasets, type EnergyCategory } from '../shared/submissions';
 import { AI_CLIENT_HEADER, AI_DAILY_DEFAULT, validClient } from '../shared/ai';
-import { analyzeMiss } from './ai';
+import { analysisStatus, analyzeMiss } from './ai';
 import { usageToday } from './budget';
 import { researchNext } from './research';
 import { reviewStats, analysisCandidate, approvedMatch, decide, listSubmissions, submit } from './submissions';
@@ -231,7 +231,7 @@ export default {
       catch (cause) { console.error('ENERGY STAR sync failed',category,cause instanceof EnergySourceError ? cause.message : 'Internal error'); }
     }
   },
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx?:ExecutionContext): Promise<Response> {
     const { pathname } = new URL(request.url);
     if (pathname !== '/api' && !pathname.startsWith('/api/')) {
       return env.ASSETS?.fetch(request) ?? new Response('Not found.', { status: 404 });
@@ -262,8 +262,10 @@ export default {
         case `${API_ROOT}/analyses`:
           allowMethod(request, 'POST');
           return await runAnalysis(request, env);
+        case `${API_ROOT}/ai/analysis/status`:
         case `${API_ROOT}/ai/analysis`: {
           allowMethod(request,'POST');
+          const checking=pathname.endsWith('/status');
           const key = env.PINAIC_API_KEY?.trim();
           const {daily,globalLimit}=limits(env);
           if (!key || !daily) {
@@ -272,16 +274,23 @@ export default {
           if (!/^chrome-extension:\/\/[a-p]{32}$/.test(request.headers.get('Origin') ?? '')) {
             return error(403,'extension-only','Open the EcoPick side panel.');
           }
-          await limit(request,env.AI_RATE_LIMITER ?? env.API_RATE_LIMITER);
+          await limit(request,checking ? env.API_RATE_LIMITER : env.AI_RATE_LIMITER ?? env.API_RATE_LIMITER);
           const token = request.headers.get(AI_CLIENT_HEADER);
           if (!validClient(token)) return error(400,'invalid-client','Reload the updated EcoPick extension.');
           const auto = request.headers.get('X-EcoPick-Auto')==='1';
           const product = await analysisCandidate(env.DB,await readJson(request,2048),auto);
           if (!product) return error(409,'not-eligible','Refresh the current product.');
-          if (auto && product.category!=='unknown' && (await findReport(env.DB,product) || await findCandidate(env.DB,product) || await energyMatch(env.DB,product))) {
+          if (!checking && auto && product.category!=='unknown' && (await findReport(env.DB,product) || await findCandidate(env.DB,product) || await energyMatch(env.DB,product))) {
             return json({skipped:'source'});
           }
-          const result = await analyzeMiss(env.DB,product,key,daily,token,auto,globalLimit);
+          const job = checking
+            ? analysisStatus(env.DB,product,daily,token)
+            : analyzeMiss(env.DB,product,key,daily,token,auto,globalLimit);
+          // A panel refresh may disconnect the first caller while another panel waits for its result.
+          if (!checking) ctx?.waitUntil(job);
+          const result = await job;
+          if (!result) return error(410,'analysis-ended','The previous analysis ended without a result.');
+          if (result==='pending') return json({pending:true},202);
           if (result === 'global-budget') return error(429,'global-budget','Shared daily AI limit reached.');
           if (result === 'busy') return error(409,'busy','Analysis is already in progress.');
           if (result === 'budget') return error(429,'budget','Daily analysis limit reached.',{

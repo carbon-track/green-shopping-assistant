@@ -54,17 +54,18 @@ export function picoView(scope:HTMLElement, settings:HTMLElement) {
     scope.dataset.appearance = current;
     select.value = current;
     const stage = scope.querySelector('.scenery');
+    const working = scope.querySelector('#ai .ai-working');
     const old = scope.querySelector('.pico');
-    if (!stage || current === 'nature') {
+    if ((!stage && !working) || current === 'nature') {
       old?.remove();
       return;
     }
     // Never borrow a recommendation's grade for the current product.
     const score = scope.querySelector<HTMLElement>('.score[data-expression]:not(.candidate *)');
     const report = scope.querySelector('.manufacturer-report');
-    const pose = timer !== undefined ? 'saved' : (score?.dataset.expression as Pose | undefined)
+    const pose = working ? 'loading' : timer !== undefined ? 'saved' : (score?.dataset.expression as Pose | undefined)
       ?? (report || scope.querySelector('.epa-reference,.device-source') ? 'report' : base);
-    const parent = current === 'pico' ? score ?? report ?? scope.querySelector('.unrated') ?? stage : stage;
+    const parent = working ?? (current === 'pico' ? score ?? report ?? scope.querySelector('.unrated') : null) ?? stage!;
     if (old?.parentElement === parent && old.getAttribute('data-pose') === pose) return;
     old?.remove();
     parent.append(vector(picoSvg(pose)));

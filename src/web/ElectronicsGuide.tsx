@@ -12,8 +12,11 @@ function example(name: string, model: string) {
   const phone = { category: 'smartphone', brand: 'Apple', model, asin: '', barcode: '', specs: {} } as const;
   const view = electronics(phone, name, []);
   const profile = view && deviceProfile(phone.category, view);
-  if (!profile || !view?.supporting) throw new Error('Invalid guide example ' + name);
-  return { name, model, profile, report: view.supporting };
+  const { footprintKg, recycled, chargingReductionMin } = view?.supporting ?? {};
+  if (!profile?.values.carbon || footprintKg === undefined || !recycled || chargingReductionMin === undefined) {
+    throw new Error('Incomplete guide example ' + name);
+  }
+  return { name, model, profile, carbon: footprintKg, carbonScore: profile.values.carbon.min, recycled, energy: chargingReductionMin };
 }
 
 const phones = [example('iPhone 16 128 GB', 'A3081'), example('iPhone 17 256 GB', 'A3258')];
@@ -44,25 +47,31 @@ function factorNames(t: Translate) {
 
 export function ElectronicsGuide({ t }: { t: Translate }) {
   const [index, setIndex] = useState(0);
-  const { model, profile, report } = phones[index];
+  const { model, profile, carbon, carbonScore, recycled, energy } = phones[index];
   const ref = rule.referenceKg.smartphone;
   const { overall, coverage, values } = profile;
   const names = factorNames(t);
   const basis = {
-    carbon: t(`Apple reports ${report.footprintKg} kg CO₂e over this model’s life cycle. The US 128 GB iPhone 16 sets the ${ref} kg reference.`,
-      `Apple 披露的这款手机生命周期排放量为 ${report.footprintKg} kg CO₂e。以美版 128 GB iPhone 16 的 ${ref} kg 为基准。`)
-      + ` 100 × ${ref} ÷ (${ref} + ${report.footprintKg})`,
-    repair: t('Multiply the provisional iFixit teardown score by ten. Battery maintenance alone can’t tell us how easy the whole device is to repair.',
-      '将 iFixit 拆解时的暂定维修分乘以 10。仅有电池维护信息，无法判断整机是否容易维修。'),
-    life: t('A battery designed to retain 80% capacity after 1,000 full cycles earns 100 points. If cycle data is missing, seven years of security updates earns 100. Both scales are proportional and capped at 100.',
-      '电池完整循环 1,000 次后仍能保持 80% 容量得 100 分。缺少循环数据时，按安全更新年限计算，7 年得 100 分。两者均按比例计分，上限 100 分。'),
-    materials: t('Each percentage point of recycled material by device weight earns one point. Packaging is excluded. A minimum disclosure leaves a range.',
-      '按设备重量计算，再生材料每占 1% 得 1 分，包装不计入。只披露下限时显示区间。'),
-    energy: t('For these phones, each percentage point below the US charger energy limit earns one point. This measures charging only.',
-      '这两款手机以美国充电器能耗标准为基准，低于限值的每个百分点得 1 分。仅衡量充电能耗。'),
+    carbon: t(`Apple estimates that this phone produces ${carbon} kg of CO₂e over its lifetime, including packaging. We use the US 128 GB iPhone 16 (${ref} kg) as a benchmark. A smaller footprint earns a higher score.`,
+      `据 Apple 估算，这款手机整个生命周期的碳排放量为 ${carbon} 千克 CO₂e，包含包装。我们以美版 128 GB iPhone 16 的 ${ref} 千克为基准。碳足迹越小，分数越高。`)
+      + ` 100 × ${ref} ÷ (${ref} + ${carbon}) ${Number.isInteger(carbonScore) ? '=' : '≈'} ${Math.round(carbonScore)}`,
+    repair: values.repair
+      ? t(`iFixit’s preliminary repairability score was ${values.repair.min / 10} out of 10. We multiply that by 10 to get ${values.repair.min} out of 100.`,
+        `iFixit 拆解这款手机后，给出的初步可维修性评分是 ${values.repair.min / 10} 分（满分 10 分），换算成百分制就是 ${values.repair.min} 分。`)
+      : t('We don’t have an independent repairability score for this model. Battery replacement is only one part of a phone repair assessment.',
+        '我们还没有这款手机的独立维修性评分。只知道电池是否容易更换，还不足以判断整机是否容易维修。'),
+    life: t('This battery gets 100 points because it’s designed to retain 80% of its capacity after 1,000 full charge cycles under ideal conditions. If cycle data is missing, we use years of security updates instead. Seven years of updates is worth 100 points.',
+      '按 Apple 的设计目标，在理想条件下，这款电池经过 1,000 次完整充电循环后仍能保留 80% 的初始容量，达到满分标准。如果没有循环寿命数据，就按安全更新支持年限评分，满 7 年得满分。'),
+    materials: recycled.lowerBound
+      ? t(`Apple says recycled materials make up more than ${recycled.percent}% of the phone’s weight, excluding packaging. We count one point per percentage point. Since Apple gives only a minimum, we show a range.`,
+        `Apple 披露，按手机重量计算，再生材料占比超过 ${recycled.percent}%，不含包装。每个百分点计 1 分。由于只公布了下限，这一项显示为分数区间。`)
+      : t(`Recycled materials account for ${recycled.percent}% of the phone’s weight, excluding packaging. Each percentage point earns one point.`,
+        `按手机重量计算，再生材料占比为 ${recycled.percent}%，不含包装。每个百分点计 1 分。`),
+    energy: t(`Apple reports that charging this phone uses at least ${energy}% less energy than the US battery charger standard allows. Each percentage point below the limit earns one point. This score covers charging only.`,
+      `据 Apple 披露，这款手机的充电能耗比美国电池充电器标准规定的上限至少低 ${energy}%。每低一个百分点计 1 分。这项分数只反映充电能耗。`),
   };
   return <section id="method" className="wrap block scoring">
-    <h2>{t('How we score ', '怎样给')}<em>{t('electronics', '电子产品')}</em>{t('', '评分')}</h2>
+    <h2>{t('How we score ', '如何为')}<em>{t('electronics', '电子产品')}</em>{t('', '评分')}</h2>
     <div className="split">
       <div className="panel-sample">
         <div className="switch" role="group" aria-label={t('Example phone', '示例手机')}>
@@ -71,7 +80,7 @@ export function ElectronicsGuide({ t }: { t: Translate }) {
         <div aria-live="polite">
           <div className="score-scene">
             <div>
-              <strong>{t('Five-factor estimate', '五维综合估算')}</strong>
+              <strong>{t('Five-factor estimate', '五项综合估分')}</strong>
               {overall ? <>
                 <div className="range"><b>{overall.grade}</b>{overall.min}–{overall.max}<small>/ 100</small></div>
                 <small>{t('Possible grades', '可能等级')} {overall.grade}–{overall.upperGrade}</small>
@@ -84,14 +93,19 @@ export function ElectronicsGuide({ t }: { t: Translate }) {
           </div>
           <div className="meter-label">{t('Evidence coverage', '证据覆盖率')}<b>{coverage}%</b></div>
           <div className="meter coverage-track" aria-hidden="true"><span style={{width:coverage+'%'}}/></div>
-          <small>{t('US example', '美版示例')} · {model} · {t('Listing unverified', '商品页待核实')}</small>
+          <small>{t('US model', '美版型号')} · {model} · {t('Unverified listing', '商品页信息待核实')}</small>
         </div>
         <Radar profile={profile} t={t} />
       </div>
       <div className="copy">
-        <h3>{t('Coverage comes first', '先看覆盖率')}</h3>
-        <p>{t('Coverage adds up the weights of factors with data. The iPhone 17 example lacks a repair score, leaving 75% coverage. EcoPick shows an overall score only when all five factors have data. A dash means missing evidence, never zero.',
-          '把有数据的维度权重相加，就是覆盖率。iPhone 17 示例缺少维修性资料，覆盖率只有 75%。横线表示缺少证据，缺项不记零分。五项齐全才计算综合分。')}</p>
+        <h3>{t('What does coverage mean?', '证据覆盖率怎么看？')}</h3>
+        <p>{t('We add up the weights of the factors we can score. A zero counts toward coverage. A dash means we don’t have enough evidence.',
+          '把有数据的各项权重相加，就是证据覆盖率。某项得了零分，也算有数据。横线表示这一项还缺资料。')}</p>
+        <p>{overall
+          ? t('This iPhone 16 gets an overall score because we have data for all five factors. Switch to the iPhone 17 to see why a missing repair score matters.',
+            '这款 iPhone 16 的五项资料齐全，可以计算综合分。切换到 iPhone 17，看看缺一项时会有什么不同。')
+          : t(`In this iPhone 17 example, we’re missing a repairability score. Repair accounts for ${rule.weights.repair}%, so coverage is ${coverage}%. The chart shows the other four scores separately. We need all five to calculate an overall score.`,
+            `这款 iPhone 17 缺少维修性评分，这一项占 ${rule.weights.repair}%，所以覆盖率是 ${coverage}%。图中分别显示其余四项的分数，五项齐全后才能计算综合分。`)}</p>
         {factors.map(key => {
           const value = values[key];
           const source = value?.source;
@@ -106,16 +120,17 @@ export function ElectronicsGuide({ t }: { t: Translate }) {
           </details>;
         })}
         <details>
-          <summary>{t('How do ranges and grades work?', '区间和等级怎么算？')}</summary>
-          <p>{t('Multiply each score by its weight and add the results. For ranges, sum the lower and upper ends separately. The solid shape shows the lower estimate and the dashed edge shows the upper limit.',
-            '各项分数乘以权重后相加。遇到区间，分别计算上下限。雷达图实线区域表示估算下限，虚线轮廓表示可能上限。')}</p>
-          {overall && <p>{t('For the iPhone 16, the minimum scores give a B. The limits on materials and charging efficiency leave room for an A.',
-            '以 iPhone 16 为例，按各项下限计算得 B 级。再生材料和充电能效只披露了下限，实际等级可能达到 A。')}</p>}
-          <p>{t('The grade uses the lower end before rounding. Displayed scores round outward. Compare similar devices measured on the same basis.',
-            '按未取整的下限分档，显示时向外取整。只比较衡量标准相同的同类设备。')}</p>
+          <summary>{t('Why do some scores show a range?', '为什么有的分数是一个区间？')}</summary>
+          <p>{t('Sometimes a manufacturer gives only a minimum or maximum. The solid line on the chart shows the lowest score the data supports. The dashed line shows the highest possible score.',
+            '厂商有时只公布上限或下限。图上的实线表示现有资料能支持的最低分，虚线表示可能达到的最高分。')}</p>
+          <p>{t('We calculate a weighted average at each end of the range. The lower end determines the grade before rounding. We round the displayed range outward to include all possible scores.',
+            '每项得分乘以对应权重，再相加就是综合分。遇到区间，上下限分别计算。等级按取整前的下限确定。显示分数时，下限向下取整，上限向上取整。')}</p>
+          {overall && <p>{t(`For this iPhone 16, the range is ${overall.min}–${overall.max}. The lower score earns a ${overall.grade}. An ${overall.upperGrade} is possible because Apple reports only the minimum recycled content and energy savings during charging.`,
+            `这款 iPhone 16 得分为 ${overall.min}–${overall.max}，按下限评为 ${overall.grade} 级。Apple 只公布了再生材料占比和充电节能幅度的下限，因此实际得分有可能达到 ${overall.upperGrade} 级。`)}</p>}
+          <p>{t('Compare similar devices tested under the same conditions.', '只比较测试条件相同的同类设备。')}</p>
           <div className="bands">{Object.entries(INDICATORS_V1.bands).map(([grade, n]) =>
             <span key={grade}>{grade} ≥ {n}</span>)}<span>E &lt; {INDICATORS_V1.bands.D}</span></div>
-          <small>{t('Electronics rule', '电子产品规则')} {rule.version}</small>
+          <small>{t('Electronics scoring method', '电子产品评分规则')} {rule.version}</small>
         </details>
       </div>
     </div>

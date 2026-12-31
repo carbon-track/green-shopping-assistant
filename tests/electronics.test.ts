@@ -19,6 +19,34 @@ function inspect(name:string,brand='Example',model='X-1',extras:Row[]=[]) {
   return {view,score,product:found.product,preview};
 }
 
+test('renewed iPhone comparison is presentation only and requires an unambiguous configuration',()=>{
+  const name='Apple iPhone 16, 256GB, Ultramarine - Unlocked (Renewed)';
+  const {view,product,preview}=inspect(name,'Apple','',[['UPC','724129023718'],['Screen Size','6.1 in']]);
+  assert.ok(preview.launchReference);
+  const {view:launchView,...configuration}=preview.launchReference;
+  assert.deepEqual(configuration,{name:'iPhone 16 · 256 GB',model:'A3081',used:true});
+  assert.equal(launchView.supporting?.footprintKg,61);
+  assert.deepEqual(launchView,inspect('Apple iPhone 16 256GB','Apple','A3081').view);
+  assert.equal(product.model,'');
+  assert.equal(product.barcode,'724129023718');
+  assert.equal(view.reference,undefined);
+  assert.equal(view.supporting,undefined);
+  assert.deepEqual(deviceProfile(product.category,view),{values:{},coverage:0,count:0,overall:undefined});
+  assert.equal(inspect('Apple iPhone 16 Plus 256 GB','Apple','').preview.launchReference?.model,'A3082');
+  const max=inspect('Apple iPhone 16 Pro Max','Apple','A3084',[['Condition','Used'],['Storage Capacity','1 TB']]).preview.launchReference;
+  assert.equal(max?.name,'iPhone 16 Pro Max · 1 TB');
+  assert.equal(max?.view.supporting?.footprintKg,97);
+  for (const alt of [
+    inspect(name,'Other',''),inspect(name,'Apple','A3083'),
+    inspect(name+' A3084','Apple',''),
+    inspect(name,'Apple','',[['Storage Capacity','128 GB']]),
+    inspect(name,'Apple','',[['Model Name','iPhone 16 Plus']]),
+    inspect('Apple iPhone 16 (Renewed)','Apple',''),
+    inspect('Apple iPhone 16 64GB (Renewed)','Apple',''),
+    inspect('Apple iPhone 16 256GB','Apple','A3081'),
+  ]) assert.equal(alt.preview.launchReference,undefined);
+});
+
 test('EarPods wired model and connector must agree, never apply the AirPods reference',()=>{
   for (const [model,plug] of [['MWU53AM/A','3.5mm'],['MWTY3AM/A','Lightning'],['MYQY3AM/A','USB-C']]) {
     const title='Apple EarPods Headphones with '+plug+' Plug';
@@ -247,6 +275,10 @@ test('scoped replay of 33 electronic configurations, including all 13 iPhone 16 
       const title = 'Apple iPhone '+version+' '+['128GB','256GB','512GB','1TB'][index];
       cases.push([title,'Apple',model,100]);
       assert.equal(inspect(title,'Apple',model).view.supporting?.footprintKg,kg);
+      const renewed=inspect(title+' (Renewed)','Apple','');
+      assert.equal(renewed.preview.launchReference?.model,model,title);
+      assert.equal(renewed.preview.launchReference?.view.supporting?.footprintKg,kg,title);
+      assert.equal(deviceProfile('smartphone',renewed.view)?.coverage,0,title);
     });
   }
   assert.equal(cases.length,33);

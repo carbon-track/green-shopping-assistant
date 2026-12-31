@@ -5,7 +5,7 @@ import { aiView } from './ai-view';
 import { deviceProfile } from '../../src/shared/device-profile';
 import { picoView, scenery } from './pico';
 import { picoCss } from './pico-style';
-import { productHeader, previewCss, previewChanged } from './product-preview';
+import { launchReferenceChanged, productHeader, previewCss, previewChanged } from './product-preview';
 import { renderClaims, claimCss } from './claim-view';
 import type { Receipt } from '../../src/shared/submissions';
 import { categories, canSave, describeProduct } from '../../src/shared/products';
@@ -194,10 +194,13 @@ function render(next: PageState | null) {
   if (!next) return clear();
   const {found,asin} = next;
   const changed = page?.key !== next.key;
-  const summary = changed && 'product' in found && found.category !== 'copy-paper' && !next.loading && !next.air && !next.error
+  const refreshSummary = changed || launchReferenceChanged(next.preview,page?.preview);
+  const summary = refreshSummary && 'product' in found && found.category !== 'copy-paper' && !next.loading && !next.air && !next.error
     ? listingSummary(found.product,true,next.preview) : null;
   if (!changed && next.preview && previewChanged(next.preview,page?.preview)) {
     item.querySelector('.product-header')?.replaceWith(productHeader(next.preview,asin,'product' in found ? found.product : undefined));
+    // Refresh a display-only comparison without restarting lookup, saving or AI.
+    if (summary && !next.analysis) analysis.replaceChildren(summary.wrap);
     pico.refresh();
   }
   if (changed) {

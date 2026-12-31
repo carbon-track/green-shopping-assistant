@@ -1,4 +1,4 @@
-import { electronics, type ElectronicView } from '../../src/shared/electronics';
+import { electronics, phoneLaunchReference, type ElectronicView } from '../../src/shared/electronics';
 import { scenery } from './pico';
 import { categories, type Product } from '../../src/shared/products';
 import { MANUFACTURER_REPORTS_V1 } from '../../src/worker/domain';
@@ -10,6 +10,7 @@ export interface Preview {
   imageFallback?: string;
   report?: 'airpods-pro-3';
   electronic?:ElectronicView;
+  launchReference?:ReturnType<typeof phoneLaunchReference>;
 }
 
 const selected = '#main-image-container :is(.selected, [aria-selected="true"]) img';
@@ -85,8 +86,12 @@ export function imageReader() {
   };
 }
 
+export function launchReferenceChanged(a?:Preview,b?:Preview) {
+  return a?.launchReference?.name!==b?.launchReference?.name || a?.launchReference?.model!==b?.launchReference?.model || a?.launchReference?.used!==b?.launchReference?.used;
+}
+
 export function previewChanged(a?:Preview,b?:Preview) {
-  return a?.title !== b?.title || a?.image !== b?.image || a?.imageFallback !== b?.imageFallback;
+  return a?.title !== b?.title || a?.image !== b?.image || a?.imageFallback !== b?.imageFallback || launchReferenceChanged(a,b);
 }
 
 export function listingPreview(raw:string, product?:Product, photo?:Pick<Preview,'image'|'imageFallback'>, rows:[string,string][]=[]): Preview {
@@ -96,7 +101,8 @@ export function listingPreview(raw:string, product?:Product, photo?:Pick<Preview
     && /^(?:apple )?airpods pro 3\b/i.test(title)
     && !/\b(?:refurbished|renewed|replacement|bundle|used|pre-owned|multipack|pack of|pro [124]|max)\b/i.test(title);
   const electronic = product && electronics(product,title,rows,report);
-  return electronic?.airPodsReport ? {title:'Apple AirPods Pro 3',...photo,report:'airpods-pro-3',electronic} : {title:title.slice(0,220),...photo,electronic};
+  const launchReference = product && electronic?.missing && !electronic.conflict ? phoneLaunchReference(product,title,rows) : undefined;
+  return electronic?.airPodsReport ? {title:'Apple AirPods Pro 3',...photo,report:'airpods-pro-3',electronic} : {title:title.slice(0,220),...photo,electronic,launchReference};
 }
 
 export function productHeader(preview:Preview,asin:string,p?:Product) {

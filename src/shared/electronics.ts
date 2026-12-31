@@ -78,8 +78,43 @@ const phoneReports:Record<string,{name:string;pdf:string;recycled:number;energy:
 };
 const excluded = /\b(?:refurbished|renewed|used|remanufactured|open[- ]box|pre[- ]owned|bundles?|multipack|replacement|compatible with|replica|aftermarket|pack of \d+|\d+[- ]pack)\b/i;
 
+function phoneCapacity(title:string,data:Row[]) {
+  const size = (n:string,unit:string)=>Number(n)*(unit.toLowerCase()==='tb'?1024:1);
+  const storage = [...title.matchAll(/\b(\d+)\s*(gb|tb)\b/gi)].map(m=>size(m[1],m[2]));
+  for (const [k,v] of data) {
+    if (/^(?:memory storage capacity|storage capacity|internal storage)$/.test(k)) {
+      const parsed = v.match(/^(\d+)\s*(gb|tb)$/i);
+      storage.push(parsed ? size(parsed[1],parsed[2]) : NaN);
+    }
+  }
+  return storage.every(n=>n===storage[0]) ? storage[0] : undefined;
+}
+
+// Keep US launch evidence separate from the listing, including its model identifier.
+export function phoneLaunchReference(p:Product,title:string,rows:Row[]) {
+  if (p.category!=='smartphone' || p.brand.toLowerCase()!=='apple') return;
+  const version=title.match(/^(?:apple )?iphone (16(?: pro max| pro| plus)?)(?=[ ,(-]|$)/i);
+  if (!version || /\+|\b(?:iphone|pro|max|plus|mini|air|se|galaxy|pixel|bundles?|replacement|replica|case|protector|pack|multipack|compatible|aftermarket|international|global)\b/i.test(title.slice(version[0].length))) return;
+  const data:Row[]=rows.map(([label,value])=>[label.trim().toLowerCase(),value.trim()]);
+  const capacity=phoneCapacity(title,data);
+  const entry=Object.entries(phoneReports).find(([,r])=>r.name.toLowerCase()===version[1].toLowerCase());
+  if (!entry || !capacity || !entry[1].kg[capacity]) return;
+  const [model,report]=entry;
+  if (title.match(/\bA\d{4}\b/gi)?.some(code=>code.toUpperCase()!==model)) return;
+  const family='iPhone '+report.name;
+  const matches=(value:string)=>!value || value.toUpperCase()===model || value.replace(/^apple /i,'').toLowerCase()===family.toLowerCase();
+  if (!matches(p.model) || data.some(([k,v])=>k==='model name' && !matches(v))) return;
+  const used=/\b(?:renewed|refurbished|used|remanufactured|open[- ]box|pre[- ]owned)\b/i.test(title)
+    || data.some(([k,v])=>/^(?:condition|item condition)$/.test(k) && !/^new$/i.test(v));
+  if (!used && p.model) return;
+  const name=family+' · '+(capacity===1024?'1 TB':capacity+' GB');
+  const view=electronics({category:p.category,brand:p.brand,model,specs:{}},name,[]);
+  if (!view?.supporting || !view.teardown || !view.reference) return;
+  return {name,model,used,view};
+}
+
 type Lookup = Pick<ElectronicView,'airPodsReport'|'reference'|'supporting'|'teardown'|'conflict'> & {input?:ElectronicInput};
-function modelReference(p:Product, title:string, report:boolean, data:Row[]):Lookup {
+function modelReference(p:Pick<Product,'category'|'brand'|'model'>, title:string, report:boolean, data:Row[]):Lookup {
   const brand = p.brand.toLowerCase();
   const model = p.model.toUpperCase();
   if (!model || !brand || excluded.test(title) || excluded.test(model)) return {};
@@ -143,17 +178,9 @@ function modelReference(p:Product, title:string, report:boolean, data:Row[]):Loo
         const version = title.match(/^(?:apple )?iphone (1[67]e?(?: (?:pro max|pro|plus))?)\b/i);
         if (!version || version[1].toLowerCase()!==report.name.toLowerCase()
           || /^\s*\+|\b(?:pro|max|plus|mini)\b/i.test(title.slice(version[0].length))) return {conflict:true};
-        const size = (n:string,unit:string)=>Number(n)*(unit.toLowerCase()==='tb'?1024:1);
-        const storage = [...title.matchAll(/\b(\d+)\s*(gb|tb)\b/gi)].map(m=>size(m[1],m[2]));
-        for (const [k,v] of data) {
-          if (/^(?:memory storage capacity|storage capacity|internal storage)$/.test(k)) {
-            const parsed = v.match(/^(\d+)\s*(gb|tb)$/i);
-            storage.push(parsed ? size(parsed[1],parsed[2]) : NaN);
-          }
-        }
-        const capacity = storage[0];
-        const kg = report.kg[capacity];
-        if (kg && storage.every(n=>n===capacity)) {
+        const capacity = phoneCapacity(title,data);
+        if (capacity && report.kg[capacity]) {
+          const kg = report.kg[capacity];
           const latest = model==='A3258';
           const unit = capacity===1024 ? '1 TB' : capacity+' GB';
           result.supporting = source('Apple · Environmental report','https://www.apple.com/environment/pdf/products/iphone/'+report.pdf+'.pdf',
@@ -240,7 +267,7 @@ function reading(rows:Row[],label:RegExp,pattern:RegExp) {
   return values.every(n=>n===values[0]) ? values[0] : NaN;
 }
 
-export function electronics(p:Product,title:string,rows:Row[],report=false):ElectronicView|undefined {
+export function electronics(p:Pick<Product,'category'|'brand'|'model'|'specs'>,title:string,rows:Row[],report=false):ElectronicView|undefined {
   if (!Object.hasOwn(electronicTips,p.category)) return;
   const category = p.category as ElectronicsCategory;
   const view:ElectronicView = {tip:electronicTips[category],indicators:[],facts:[]};

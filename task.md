@@ -347,3 +347,10 @@
 - 在 `src/web/ExtensionGuide.tsx` 将中英文标题改为「把环保放进购物车。」和「Make your cart a little greener.」，介绍聚焦商品环保评分和商家说法的依据。
 - 调整 `src/web/extension-guide.css` 的标题字号和中文介绍换行，避免手机上拆开「购物车」或「环保评分」。
 - 通过 `pnpm typecheck`、`pnpm test`（95 项）、独立目录 `pnpm build` 和 `pnpm build:preview`。隔离 Chrome 验证了 10 种屏宽的中英文首屏、语言切换和隐私直达链接。未部署。
+
+## 2026-12-31 · 修复 · 按商品规格显示翻新 iPhone 的五维参考图
+
+- 在 `src/shared/electronics.ts` 和扩展商品预览中区分在售商品与美版新机。翻新或缺少型号的 iPhone 16 系列在版本、容量明确且没有可用结果时单列新机参考图。切换容量更新图表，冲突或不支持时撤下，不改商品评分、证据覆盖率或 AI 资格。
+- 移除独立演示入口、弹窗与默认样本。`extension/src/profile-view.ts` 只依据当前商品匹配结果展示参考图，已有一项五维数据时也直接展示雷达图。修复窄栏分数换行，更新 `docs/spec.md`。
+- 隔离 Chrome 加载正式扩展，匿名读取 Amazon B0DHJ2ZNKR 的公开 HTML，确认 256 GB 翻新机自动展示同规格美版新机的五维参考图。测试屏蔽了页面脚本、外部资源和云端请求，未调用付费模型，未部署。
+- 通过 `pnpm typecheck`、`node --import tsx --test tests/*.test.ts`（96 项，含 13 种 iPhone 16 配置）、独立目录 `pnpm build`、正式与预览扩展构建及 Chrome 92 类商品回归。模拟页面验证了 280 像素窄栏、来源切换、容量变化和无效容量撤图。

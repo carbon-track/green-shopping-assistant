@@ -1,5 +1,6 @@
 import {INDICATORS_V1, ELECTRONICS_V1, DEVICE_PROFILE_V1 as rule, type FactorRange} from '../../src/worker/domain';
-import type {DeviceProfile} from '../../src/shared/device-profile';
+import {deviceProfile,type DeviceProfile} from '../../src/shared/device-profile';
+import type {Preview} from './product-preview';
 import {factors,labelCenters,radarBox,radarGeometry,radarViewBox} from '../../src/shared/radar';
 
 const names = {carbon:'Carbon',repair:'Repair',life:'Lifespan',materials:'Materials',energy:'Energy'};
@@ -29,7 +30,7 @@ function svg(tag:string,attrs:Record<string,string|number>) {
 }
 
 // A missing observation has no radius. A measured zero belongs at the origin.
-function radar(profile:DeviceProfile) {
+function radar(profile:DeviceProfile,launchReference=false) {
   const plot = html('div','radar');
   plot.setAttribute('role','group');
   plot.setAttribute('aria-label','Factor scores and evidence');
@@ -54,7 +55,10 @@ function radar(profile:DeviceProfile) {
       mark.classList.toggle('selected',mark.getAttribute('data-factor')===key);
     }
     const title = html('strong','',names[key]+' · '+rule.weights[key]+'% weight');
-    info.replaceChildren(title,html('p','',result?.basis??needs[key]));
+    const basis=launchReference && key==='carbon' && result?.source?.footprintKg
+      ? result.source.footprintKg+' kg CO₂e over the model’s life cycle, including packaging. The comparison baseline is '+rule.referenceKg.smartphone+' kg CO₂e (US iPhone 16, 128 GB).'
+      : result?.basis;
+    info.replaceChildren(title,html('p','',basis??needs[key]));
     if (result?.source) {
       const source = result.source;
       const link = html('a','',source.name);
@@ -82,6 +86,7 @@ function radar(profile:DeviceProfile) {
   show(initial);
   const wrap = html('div','factor-body');
   wrap.append(plot,info);
+  if (launchReference) return wrap;
   const method = html('details','profile-method');
   const weights=(present:boolean)=>factors.filter(key=>!!profile.values[key]===present)
     .map(key=>names[key]+' '+rule.weights[key]+'%');
@@ -114,11 +119,25 @@ export function profileView(profile:DeviceProfile) {
   fill.style.width=coverage+'%';
   meter.append(fill);
   panel.append(head,meter,html('p','factor-count',status+(overall?' · Weighted estimate':' · No overall score')));
-  if (count>=2) panel.append(radar(profile));
+  if (count>=1) panel.append(radar(profile));
   else {
     const more = html('details','profile-more');
     more.append(html('summary','','View five factors'),radar(profile));
     panel.append(more);
   }
   return panel;
+}
+
+// This chart uses only a known US launch configuration. Keep it out of listing
+// coverage, estimates, reminder badges, review submissions and AI eligibility.
+export function launchChart({name,model,used,view}:NonNullable<Preview['launchReference']>) {
+  const profile=deviceProfile('smartphone',view);
+  if (!profile?.overall) return;
+  const card=html('div','reference-chart');
+  card.append(html('small','reference-label','US launch model · '+model),html('h3','',name),
+    html('p','reference-note',used
+      ? 'New phone reference only. This pre-owned unit is unrated.'
+      : 'New phone reference only. The listing’s model number is unconfirmed.'),
+    radar(profile,true));
+  return card;
 }

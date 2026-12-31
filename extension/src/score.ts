@@ -1,5 +1,5 @@
 import { deviceProfile } from '../../src/shared/device-profile';
-import { profileView, points } from './profile-view';
+import { launchChart, profileView, points } from './profile-view';
 import { scoreBlock, scoreDetails } from './score-block';
 import { electronicSummary, electronicsCss } from './electronic-view';
 import { appleReport, type Preview } from './product-preview';
@@ -65,6 +65,13 @@ export function listingSummary(product: Product, full = false,preview?:Preview) 
       wrap.append(scoreBlock(low,points(overall),'Five-factor estimate',note,low!==high));
     }
     const hasResult = !view.conflict && !!(view.indicators.length || view.reference || preview.report);
+    if (full && !hasResult && !view.conflict && preview.launchReference) {
+      const chart=launchChart(preview.launchReference);
+      if (chart) {
+        wrap.append(chart);
+        return {wrap,facts,hasResult};
+      }
+    }
     const showProfile = full && hasResult && profile;
     if (showProfile && profile.count>=2) wrap.append(profileView(profile));
     if (overall && full) {

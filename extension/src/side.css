@@ -135,8 +135,9 @@ body[data-appearance=pico] {background:#fbfef8;--gutter:16px}
 .radar {position:relative;aspect-ratio:300/256;width:100%;max-width:360px;margin:12px auto}
 .radar svg {width:100%;height:100%;display:block;overflow:visible}
 .radar .axis-button {position:absolute;transform:translate(-50%,-50%);border-radius:11px;padding:4px 0;
-  border:none;width:22%;font-size:clamp(11px,3.65vw,13px);background:transparent;line-height:1.16;color:#415c4e}
+  border:none;width:22%;min-width:max-content;font-size:clamp(11px,3.65vw,13px);background:transparent;line-height:1.16;color:#415c4e}
 .axis-button b {display:block;font-size:1.16em;font-weight:760;color:#143d2b}
+.radar .axis-button:is([data-factor=materials],[data-factor=life]) {width:30%}
 .radar .axis-button.missing,.radar .axis-button.missing b {color:#63776c}
 .radar .axis-button:focus-visible {outline:2px solid #21724d;outline-offset:2px}
 .radar .axis-button:hover {background:#f1f6ef}
@@ -147,6 +148,14 @@ body[data-appearance=pico] {background:#fbfef8;--gutter:16px}
 #analysis .device-profile details {border:0;padding:0}
 #analysis .device-profile details summary {font-size:14px}
 #analysis .profile-method p {font-size:13px}
+main:has(#analysis .reference-chart) #item {order:-2}
+#analysis:has(.reference-chart) {order:-1}
+main:has(#analysis .reference-chart) #ai:has(.ai-off) {order:-1}
+.reference-chart {color:#133e2c;font-variant-numeric:tabular-nums}
+.reference-chart .reference-label {display:block;color:#22684b;font-weight:650;letter-spacing:.2px}
+.reference-chart h3 {margin:3px 0;font-size:18px;letter-spacing:-.4px}
+.reference-note {font-size:13px;line-height:1.4;color:#435e51}
+.reference-chart .radar {max-width:315px}
 
 #ai {background:linear-gradient(130deg,#eff8e8,#e2f4ed);border:1px solid #cde5d1;border-radius:16px;padding:14px;gap:8px}
 #ai:has(> small:only-child) {background:none;border:0;padding:0 4px}

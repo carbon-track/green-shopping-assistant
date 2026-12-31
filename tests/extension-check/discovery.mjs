@@ -472,6 +472,35 @@ export async function checkDiscovery({context, page, session, worker, expectLabe
   await side.getByText('Five-factor estimate').waitFor({state:'detached',timeout:4000});
   assert.equal(await coverage.innerText(),'20%');
   assert.equal(await side.locator('.confirmed-range,.possible').count(),0);
+  assert.ok(await side.locator('.device-profile .radar').isVisible());
+  const renewed=rows('B0DHJ2ZNKR','Apple iPhone 16, 256GB, Ultramarine - Unlocked (Renewed)','UPC','724129023718')
+    .replace('Example','Apple').replace('Item model number','Screen Size').replace('M-B0DHJ2ZNKR','6.1 in');
+  await visit('B0DHJ2ZNKR',renewed);
+  const reference=side.locator('#analysis .reference-chart');
+  await reference.getByText(/61 kg CO₂e/).waitFor({timeout:4000});
+  assert.match(await reference.innerText(),/pre-owned unit is unrated/);
+  assert.equal(await reference.locator('.radar circle').count(),5);
+  assert.equal(await side.locator('#analysis .score,.coverage-head').count(),0);
+  await side.evaluate(()=>window.scrollTo(0,0));
+  await captureSide('renewed');
+  if (process.env.ECOPICK_CAPTURE) await side.locator('#analysis').screenshot({
+    path:process.env.ECOPICK_CAPTURE+'-reference.png',animations:'disabled',
+  });
+  await side.setViewportSize({width:280,height:690});
+  assert.ok(await side.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  assert.ok(await reference.locator('.axis-button').evaluateAll(buttons=>buttons.length===5 && buttons.every(b=>b.offsetHeight<42)));
+  assert.equal(await reference.locator('.confirmed-range,.possible').count(),2);
+  if (process.env.ECOPICK_CAPTURE) await side.locator('#analysis').screenshot({
+    path:process.env.ECOPICK_CAPTURE+'-reference-narrow.png',animations:'disabled',
+  });
+  await side.setViewportSize({width:340,height:760});
+  await reference.locator('[data-factor=repair].axis-button').click();
+  assert.match(await reference.locator('.factor-info').innerText(),/iFixit/);
+  await page.locator('#productTitle').evaluate(el=>el.textContent=el.textContent.replace('256GB','512GB'));
+  await reference.getByText(/74 kg CO₂e/).waitFor({timeout:4000});
+  await page.locator('#productTitle').evaluate(el=>el.textContent=el.textContent.replace('512GB','64GB'));
+  await reference.waitFor({state:'detached',timeout:4000});
+  assert.equal(await side.locator('#analysis .radar').count(),0);
   await visit('ZZPOWER001',rows('ZZPOWER001','4K Smart TV','Standby Power','500 mW'));
   await side.getByText(/2.92 kWh\/year/).waitFor({timeout:4000});
   await appearance.selectOption('pico',{force:true});

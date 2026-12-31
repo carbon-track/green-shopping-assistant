@@ -256,9 +256,9 @@ export default function ExtensionGuide() {
     <main onClick={slideDetails}>
       <section className="hero">
         <div className="intro wrap">
-          <h1>{t('How green is it, ', '这件商品，')}<em>{t('really?', '真的环保吗？')}</em></h1>
-          <p>{t('Use EcoPick for Chrome to check environmental claims and see how products score without leaving Amazon.com.',
-            '逛亚马逊美国站时，用 EcoPick 的 Chrome 扩展查看评分，核实商家的环保说法。')}</p>
+          <h1>{t('Make your cart ', '把')}<em>{t('a little greener.', '环保')}</em>{t('', '放进购物车。')}</h1>
+          <p>{t('Use EcoPick on Amazon.com to see how products score and which green claims hold up.',
+            '逛亚马逊美国站时，用 EcoPick 看环保评分，查查商家的说法有没有依据。')}</p>
           <a className="action" href="#guide">{t('See how it works', '看看怎么用')}
             <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 4v16m-7-7 7 7 7-7"/></svg>
           </a>

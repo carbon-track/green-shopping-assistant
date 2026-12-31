@@ -68,7 +68,7 @@ html { scroll-behavior: smooth; }
   font-family: Georgia, "Times New Roman", serif; letter-spacing: -.062em; font-weight: 400;
   line-height: 1.08; text-wrap: balance; color: #1a3428;
 }
-.guide-site h1 { font-size: clamp(3.5rem, 7vw, 6.1rem); }
+.guide-site h1 { font-size: clamp(3.5rem, 7vw, 5.8rem); }
 .guide-site em { color: #386a42; white-space: nowrap; }
 .guide-site h1 em { background: linear-gradient(#d8eb9f 0 0) no-repeat left 90% / 100% .12em; }
 .guide-site .intro p {
@@ -167,6 +167,7 @@ html { scroll-behavior: smooth; }
 .guide-site .suggestions .mascot { position: absolute; right: 4%; top: -52px; width: 115px; }
 .guide-site:lang(zh) :is(h1,h2) { font-family: "Songti SC", STSong, serif; font-weight: 600; letter-spacing: -.04em; line-height: 1.25; }
 .guide-site:lang(zh) h1 { font-size: clamp(3rem, 6.4vw, 5.5rem); }
+.guide-site:lang(zh) .intro p { word-break: keep-all; }
 .guide-site:lang(zh) h2 { font-size: clamp(2rem, 4vw, 3.3rem); }
 @media (max-width: 950px) {
   .guide-site .wrap { width: 91%; }
@@ -207,7 +208,7 @@ html { scroll-behavior: smooth; }
   .guide-site small { font-size: .78rem; }
   .guide-site .suggestions { padding: 24px 19px 10px; }
   .guide-site .suggestions .mascot { width: 88px; top: -37px; }
-  .guide-site:lang(zh) h1 { font-size: 12vw; text-wrap: wrap; }
+  .guide-site:lang(zh) h1 { font-size: min(3rem, 9.8vw); }
   .guide-site:lang(zh) h2 { font-size: 8.1vw; }
 }
 @media (prefers-reduced-motion: no-preference) {

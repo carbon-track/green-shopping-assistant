@@ -336,3 +336,14 @@
 - 更新 `index.html`、`src/web/ExtensionGuide.tsx` 的标题、首屏、操作指南与隐私说明，说明 Pico 通用建议、等待已有分析、每日额度、品类审核和厂商报告搜索。
 - `src/web/ElectronicsGuide.tsx` 按当前示例解释五项评分、证据覆盖率、缺项和区间，沿用现有机型资料和评分规则。
 - 通过 `pnpm typecheck`、`pnpm test`（95 项）、独立目录 `pnpm build` 和 `pnpm build:preview`。隔离 Chrome 验证中英文五种屏宽、语言和机型切换、展开说明与隐私直达链接。未调用真实模型，未部署。
+
+## 2026-12-31 · 文档 · 调整官网英文首屏标题和介绍
+
+- 在 `src/web/ExtensionGuide.tsx` 更新英文标题和介绍，用原有绿色斜体突出「the planet」，让「in mind.」在窄屏上保持同一行。中文文案保持不变。
+- 通过 `pnpm typecheck`、`pnpm test`（95 项）、独立目录 `pnpm build` 和 `pnpm build:preview`。隔离 Chrome 检查了中英文在 320–1440 像素间的 10 种屏宽、语言切换与隐私直达链接。未部署。
+
+## 2026-12-31 · 文档 · 统一官网中英文首屏的购物车主题
+
+- 在 `src/web/ExtensionGuide.tsx` 将中英文标题改为「把环保放进购物车。」和「Make your cart a little greener.」，介绍聚焦商品环保评分和商家说法的依据。
+- 调整 `src/web/extension-guide.css` 的标题字号和中文介绍换行，避免手机上拆开「购物车」或「环保评分」。
+- 通过 `pnpm typecheck`、`pnpm test`（95 项）、独立目录 `pnpm build` 和 `pnpm build:preview`。隔离 Chrome 验证了 10 种屏宽的中英文首屏、语言切换和隐私直达链接。未部署。

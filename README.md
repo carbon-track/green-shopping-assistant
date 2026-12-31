@@ -20,7 +20,7 @@ Use the git-ignored root `.env` for local development and operator scripts. See 
 
 The website build goes to `dist/web`. The unpacked Manifest V3 extension goes to `dist/extension`. Load that directory from `chrome://extensions` for development. The standard extension build targets the production API.
 
-### AI shopping guidance · 0.5.0-alpha.5
+### AI shopping guidance · 0.5.0-beta.1
 
 Add one line to the existing root `.env` (see [.env.example](.env.example)). Use a local test key for Pinaic. Keep it out of Chrome, `VITE_*`, source code and Wrangler vars.
 
@@ -45,17 +45,25 @@ pnpm exec wrangler secret put PINAIC_API_KEY --env staging
 pnpm exec wrangler secret put PINAIC_API_KEY --env production
 ```
 
-The normal extension uses the production Worker. Apply migrations through 0008 and deploy the updated Worker before rolling out the client. The remote configuration also limits AI requests by IP to 5 per minute. Extension origins and client tokens are not authentication. Set a provider spending limit before enabling a public endpoint.
+The normal extension uses the production Worker. Apply migrations through 0009 and deploy the updated Worker before rolling out the client. The remote configuration also limits AI requests by IP to 5 per minute. Extension origins and client tokens are not authentication. Set a provider spending limit before enabling a public endpoint.
 
 ### Low-cost report collection
 
 Each installation gets 30 uncached attempts per UTC day by default, shared between manual and automatic requests. `AI_DAILY_LIMIT` now controls the per-installation limit, with 0 disabling AI. Remove overrides from older builds to use the new default. The earlier separate automatic cap is retired. Cached suggestions and skipped source matches do not spend a slot. Upstream failures do. Settings shows remaining calls after a response. The admin view reports totals across installations separately from the individual limit.
 
-A Chrome profile stores a daily random UUID, with no hardware identifier. Reinstallation, clearing extension storage or using a different profile creates a separate allowance. D1 uses the token and UTC date, and scheduled cleanup removes prior dates. The token is never sent to Pinaic. These limits do not cap total spending across users. To collect without model calls, turn off **Auto-analyze with AI** and enable **Auto-submit new products**.
+A Chrome profile stores a daily random UUID, with no hardware identifier. Reinstallation, clearing extension storage or using a different profile creates a separate allowance. D1 uses the token and UTC date, and scheduled cleanup removes prior dates. The token is never sent to Pinaic. The shared UTC limit `AI_GLOBAL_DAILY_LIMIT` defaults to 120 new provider requests per environment, including scheduled searches. Zero or invalid values block new requests but allow cache hits while guidance is enabled. This counts requests, not currency. Use provider billing controls for a monetary ceiling. To collect without model calls, turn off **Auto-analyze with AI** and enable **Auto-submit new products**.
 
 In [local review](http://127.0.0.1:8791/review), use **Sync product reports** for the first snapshot and to refresh a local installation. The deployed scheduled handler checks for a refresh every 12 hours. A D1 reservation permits one data request per week after success, with a one-day delay after failure. This uses public data and no LLM. A search never sends product identifiers to the data source.
 
 The separate report index is adapted from [Boavizta environmental footprint data](https://github.com/Boavizta/environmental-footprint-data) under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/), with individual contents under [DbCL 1.0](https://opendatacommons.org/licenses/dbcl/1-0/). The index transformation in [reports.ts](src/worker/reports.ts) selects manufacturer sources for five categories. Match candidates by exact brand, model and category. Check the underlying report for configuration and market before separately accepting a reference. Identity approval alone publishes no report. No new data enters a score. See [local checks](docs/acceptance/2026-12-28-reports.md).
+
+### Manufacturer discovery and review
+
+Open `/review` with the environment's review key. Select a queue by count, or choose **AI reports** to see pending listings with manufacturer candidates. The dashboard distinguishes listings from unique models and separates automatic, manual and research calls. Index size is the last imported snapshot. Attached reports count saved verification snapshots, including ones that may have aged out of public display.
+
+`AI_RESEARCH_DAILY_LIMIT=0` keeps discovery off. Only enable it after confirming the provider's search capability, price and budget. The existing twice-daily cron examines at most one eligible model per run and requests at most one search tool call. New clients disclose the purpose when submitting. Earlier records stay excluded unless resubmitted with permission. The search receives only category, brand and model. An exact existing manufacturer report takes precedence. A failed attempt uses one shared slot and one search slot. No search runs on page load or dashboard refresh.
+
+The Pinaic Responses integration requires filtered web search and returned source URLs. No source, no candidate. Only check the publication box after verifying scope, units, date and model against the original report. A reviewer may verify identity alone. See [the beta checks](docs/acceptance/2026-12-31-beta.md).
 
 ### EcoPick leaf artwork
 

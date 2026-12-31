@@ -8,7 +8,7 @@ import { airPodsRepair } from '../shared/electronics';
 // One public, product-independent request. Never fetch a URL from a listing, CSV or model.
 const source = 'https://api.github.com/repos/Boavizta/environmental-footprint-data/contents/boavizta-data-us.csv?ref=main';
 const day = 86400000;
-const hosts = new Map(Object.entries({
+export const hosts = new Map(Object.entries({
   Apple:['www.apple.com'], Google:['www.gstatic.com'], Samsung:['www.samsung.com'],
   Dell:['www.delltechnologies.com','i.dell.com','corporate.delltechnologies.com'],
   HP:['h20195.www2.hp.com'], Lenovo:['www.lenovo.com','static.lenovo.com'],
@@ -127,7 +127,11 @@ export async function findReport(db:D1Database,p:Product):Promise<ReportCandidat
     if (row) report=JSON.parse(row.payload)[key];
   }
   if (!report) return;
-  const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify([rule.version,report])));
+  return reportCandidate(report,rule.version);
+}
+
+export async function reportCandidate(report:Report,version:string):Promise<ReportCandidate> {
+  const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify([version,report])));
   const id=Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('');
   return {...report,id};
 }

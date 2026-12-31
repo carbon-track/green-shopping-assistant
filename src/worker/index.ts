@@ -1,7 +1,9 @@
 import { datasets, type EnergyCategory } from '../shared/submissions';
 import { AI_CLIENT_HEADER, AI_DAILY_DEFAULT, validClient } from '../shared/ai';
 import { analyzeMiss } from './ai';
-import { analysisCandidate, approvedMatch, decide, listSubmissions, submit } from './submissions';
+import { usageToday } from './budget';
+import { researchNext } from './research';
+import { reviewStats, analysisCandidate, approvedMatch, decide, listSubmissions, submit } from './submissions';
 import { findReport, syncReports } from './reports';
 import { findCandidate } from './candidates';
 import { EnergySourceError, energyMatch, syncEnergy } from './energy';
@@ -24,6 +26,8 @@ interface Env {
   ENABLE_SUBMISSIONS?: string | boolean;
   PINAIC_API_KEY?: string;
   AI_DAILY_LIMIT?: string;
+  AI_GLOBAL_DAILY_LIMIT?: string;
+  AI_RESEARCH_DAILY_LIMIT?: string;
   AI_RATE_LIMITER?: RateLimiter;
   API_RATE_LIMITER?: RateLimiter;
   ADMIN_RATE_LIMITER?: RateLimiter;
@@ -61,6 +65,15 @@ function aiDailyLimit(env:Env) {
   const max = Number(env.AI_DAILY_LIMIT ?? AI_DAILY_DEFAULT);
   return env.PINAIC_API_KEY?.trim() && isEnabled(env.ENABLE_SUBMISSIONS)
     && Number.isSafeInteger(max) && max>0 && max<=1000 ? max : 0;
+}
+
+function limits(env:Env) {
+  const daily=aiDailyLimit(env);
+  const global=Number(env.AI_GLOBAL_DAILY_LIMIT??120);
+  const research=Number(env.AI_RESEARCH_DAILY_LIMIT??0);
+  const globalLimit=daily && Number.isSafeInteger(global) && global>0 ? global : 0;
+  const researchLimit=Number.isSafeInteger(research) && research>0 ? Math.min(research,globalLimit) : 0;
+  return {daily,globalLimit,researchLimit};
 }
 
 function isStaging(env: Env): boolean {
@@ -208,6 +221,11 @@ export default {
     ]);
     try { await syncReports(env.DB); }
     catch { console.warn('Report refresh failed. Previous snapshot retained.'); }
+    const {researchLimit,globalLimit}=limits(env);
+    if (researchLimit) {
+      try { await researchNext(env.DB,env.PINAIC_API_KEY!.trim(),researchLimit,globalLimit); }
+      catch { console.warn('Manufacturer search failed.'); }
+    }
     for (const category of Object.keys(datasets) as EnergyCategory[]) {
       try { await syncEnergy(env.DB,category,fetch,env.ENERGY_STAR_APP_TOKEN); }
       catch (cause) { console.error('ENERGY STAR sync failed',category,cause instanceof EnergySourceError ? cause.message : 'Internal error'); }
@@ -247,7 +265,7 @@ export default {
         case `${API_ROOT}/ai/analysis`: {
           allowMethod(request,'POST');
           const key = env.PINAIC_API_KEY?.trim();
-          const daily = aiDailyLimit(env);
+          const {daily,globalLimit}=limits(env);
           if (!key || !daily) {
             return error(503,'ai-disabled','AI analysis is unavailable.');
           }
@@ -263,7 +281,8 @@ export default {
           if (auto && product.category!=='unknown' && (await findReport(env.DB,product) || await findCandidate(env.DB,product) || await energyMatch(env.DB,product))) {
             return json({skipped:'source'});
           }
-          const result = await analyzeMiss(env.DB,product,key,daily,token,auto);
+          const result = await analyzeMiss(env.DB,product,key,daily,token,auto,globalLimit);
+          if (result === 'global-budget') return error(429,'global-budget','Shared daily AI limit reached.');
           if (result === 'busy') return error(409,'busy','Analysis is already in progress.');
           if (result === 'budget') return error(429,'budget','Daily analysis limit reached.',{
             'X-EcoPick-Limit':String(daily),'X-EcoPick-Remaining':'0',
@@ -281,22 +300,18 @@ export default {
           await limit(request,env.API_RATE_LIMITER);
           const body = await readJson(request,2048);
           if (pathname.endsWith('/matches')) return json(await approvedMatch(env.DB,body));
-          const receipt = await submit(env.DB,body);
+          const receipt = await submit(env.DB,body,request.headers.get('X-EcoPick-Research')==='1');
           return json(receipt,receipt.state === 'conflict' ? 409 : 200);
         }
         case `${API_ROOT}/admin/submissions`: {
           await requireAdmin(request,env,true);
           if (request.method === 'GET') {
-            const queue = await listSubmissions(env.DB,new URL(request.url).searchParams);
-            const daily = aiDailyLimit(env);
-            if (!daily) return json(queue);
-            const day = new Date().toISOString().slice(0,10);
-            // Include attempts made before migration 0007 on the transition day.
-            const usage = await env.DB.prepare(`SELECT SUM(calls) calls,SUM(automatic) automatic FROM (
-              SELECT calls,automatic FROM ai_install_usage WHERE day=?
-              UNION ALL SELECT calls,automatic FROM ai_budget WHERE day=?)`).bind(day,day)
-              .first<{calls:number;automatic:number}>();
-            return json({...queue,aiUsage:{day,daily,calls:usage?.calls??0,automatic:usage?.automatic??0}});
+            const params=new URL(request.url).searchParams;
+            const queue=await listSubmissions(env.DB,params);
+            const {daily,globalLimit,researchLimit}=limits(env);
+            const stats=params.get('dashboard')==='1' ? await reviewStats(env.DB) : undefined;
+            const aiUsage=daily || stats ? await usageToday(env.DB,daily,globalLimit,researchLimit) : undefined;
+            return json({...queue,stats,aiUsage});
           }
           allowMethod(request,'POST');
           return await decide(env.DB, await readJson(request,4096))

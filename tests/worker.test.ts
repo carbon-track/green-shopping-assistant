@@ -28,6 +28,7 @@ class TestD1 {
     this.sqlite.exec(readFileSync(fileURLToPath(import.meta.resolve('../migrations/0006_report_index.sql')), 'utf8'));
     this.sqlite.exec(readFileSync(fileURLToPath(import.meta.resolve('../migrations/0007_ai_install_usage.sql')), 'utf8'));
     this.sqlite.exec(readFileSync(fileURLToPath(import.meta.resolve('../migrations/0008_category_suggestions.sql')), 'utf8'));
+    this.sqlite.exec(readFileSync(fileURLToPath(import.meta.resolve('../migrations/0009_report_research.sql')), 'utf8'));
   }
 
   prepare(sql: string, inputs: SQLInputValue[] = []) {
@@ -825,5 +826,173 @@ test('an exact reviewed source permits manual AI guidance only and keeps its evi
     const {match}=await (await fetch(post('matches',{asin:product.asin}))).json() as any;
     assert.equal(match.evidence[0].url,evidence[0].url);
     assert.equal(match.ai,undefined);
+  } finally {globalThis.fetch=original;}
+});
+
+const optedIn=(product=indexedPhone)=>{
+  const req=post('submissions',product);
+  req.headers.set('X-EcoPick-Research','1');
+  return req;
+};
+const officialUrl='https://www.gstatic.com/example-report.pdf';
+const fields={model:'Pixel 7',url:officialUrl,date:'2024-01',kg:70,recycled:22,repair:0};
+function searched(values:object={},url=officialUrl) {
+  return Response.json({status:'completed',output:[
+    {type:'web_search_call',status:'completed',action:{sources:[{url}]}},
+    {type:'message',content:[{type:'output_text',text:JSON.stringify({...fields,...values})}]},
+  ]});
+}
+
+test('default global cap of 120 includes legacy attempts, prevents a race across installations and still serves cached guidance',async()=>{
+  const {fetch,database,env}=environment(aiEnv);
+  database.sqlite.prepare('INSERT INTO ai_budget(day,calls) VALUES(?,119)').run(new Date().toISOString().slice(0,10));
+  const original=globalThis.fetch;
+  let calls=0;
+  globalThis.fetch=async()=>{calls++;return Response.json({output_text:JSON.stringify(advice)});};
+  try {
+    const a=autoRequest({model:'Model A'}),b=aiRequest({model:'Model B'});
+    b.headers.set('X-EcoPick-Client',clientB);
+    const results=await Promise.all([fetch(a),fetch(b)]);
+    assert.deepEqual(results.map(r=>r.status).sort(),[200,429]);
+    const blocked=results.find(r=>r.status===429)!;
+    assert.equal((await blocked.json() as any).error.code,'global-budget');
+    assert.equal(blocked.headers.get('X-EcoPick-Remaining'),null);
+    const {aiUsage}=await (await fetch(listQueue())).json() as any;
+    assert.deepEqual([aiUsage.calls,aiUsage.globalLimit],[120,120]);
+    env.AI_GLOBAL_DAILY_LIMIT='invalid';
+    const cached=await fetch(aiRequest({model:results[0].ok?'Model A':'Model B'}));
+    assert.equal((await cached.json() as any).cached,true);
+    const newRequest=aiRequest({model:'Model C'});
+    newRequest.headers.set('X-EcoPick-Client',crypto.randomUUID());
+    assert.equal((await fetch(newRequest)).status,429);
+    assert.equal(calls,1);
+  } finally {globalThis.fetch=original;}
+});
+
+test('manufacturer research is opt-in, one search per model, private until separately checked per ASIN',async()=>{
+  const {researchNext}=await import('../src/worker/research');
+  const {fetch,env,database}=environment({...aiEnv,AI_RESEARCH_DAILY_LIMIT:'1',AI_GLOBAL_DAILY_LIMIT:'1'});
+  const dashboard=async(status='pending')=>(await (await fetch(listQueue(reviewer,status+'&dashboard=1'))).json()) as any;
+  const search=()=>researchNext(env.DB,'mock-only',1,1);
+  assert.equal((await fetch(listQueue('wrong','pending&dashboard=1'))).status,401);
+  await fetch(post('submissions',indexedPhone));
+  assert.equal(await search(),'idle');
+  await fetch(optedIn());
+  await fetch(optedIn({...indexedPhone,asin:'ZZPHONE102',model:'PIXEL 7'}));
+  assert.equal((await dashboard()).stats.waiting,1);
+  assert.equal(await researchNext(env.DB,'mock-only',0,1),'disabled');
+  const original=globalThis.fetch,requests:Request[]=[];
+  globalThis.fetch=async(url,init)=>{requests.push(new Request(url,init));return searched();};
+  try {
+    const results=await Promise.all([search(),search()]);
+    assert.ok(results.includes('candidate'));
+    assert.equal(requests.length,1);
+    const req=requests[0];
+    assert.equal(req.url,'https://api.pinaic.com/v1/responses');
+    const body=await req.json() as any;
+    assert.deepEqual(Object.keys(JSON.parse(body.input)).sort(),['brand','category','model']);
+    assert.equal(body.max_tool_calls,1);
+    assert.deepEqual(body.tools[0].filters.allowed_domains,['www.gstatic.com']);
+    assert.equal(await search(),'idle');
+    const {items,stats,aiUsage}=await dashboard('reports');
+    assert.deepEqual([stats.candidates,stats.pending,aiUsage.research,aiUsage.calls],[1,2,1,0]);
+    assert.equal(items.length,2);
+    const report=items[0].report;
+    assert.equal(report.repair.score,0);
+    assert.equal(report.id,items[1].report.id);
+    const lookup=async()=>(await (await fetch(post('matches',{asin:indexedPhone.asin}))).json() as any).match;
+    assert.equal(await lookup(),null);
+    assert.equal((await fetch(aiRequest())).status,429);
+    assert.equal(database.sqlite.prepare('SELECT * FROM ai_install_usage').get(),undefined);
+    const review=(revision:number,status:string,reportId?:string)=>fetch(post('admin/submissions',{
+      asin:indexedPhone.asin,note:'checked',revision,status,reportId},reviewer));
+    assert.equal((await review(1,'verified','f'.repeat(64))).status,409);
+    assert.equal((await review(1,'verified')).status,200);
+    assert.equal((await lookup()).reviewedReport,undefined);
+    await review(2,'pending');
+    assert.equal((await review(3,'verified',report.id)).status,200);
+    const match=await lookup();
+    assert.equal(match.reviewedReport.kg,70);
+    assert.equal(match.rating,undefined);
+    assert.equal((await dashboard()).stats.published,1);
+    assert.equal((await dashboard('reports')).items.length,1);
+    await review(4,'pending');
+    database.sqlite.exec('UPDATE report_research SET retry_at=0');
+    assert.equal((await review(5,'verified',report.id)).status,409);
+    assert.equal(await lookup(),null);
+    assert.equal(requests.length,1);
+  } finally {globalThis.fetch=original;}
+});
+
+test('search rejects unsupported tools, unrelated domains, wrong models, fabricated links and invalid metrics',async()=>{
+  const {researchNext}=await import('../src/worker/research');
+  const original=globalThis.fetch;
+  const bad='https://www.gstatic.com.example.org/file.pdf';
+  try {
+    for (const response of [Response.json({output_text:JSON.stringify(fields)}),searched({url:bad},bad),
+      searched({model:'Pixel 7 Pro'}),searched({date:'2024-02-31'}),searched({url:officialUrl+'?other'}),
+      searched({kg:0}),searched({repair:11}),searched({recycled:101}),new Response(null,{status:503})]) {
+      const {env,fetch}=environment(aiEnv);
+      await fetch(optedIn());
+      let calls=0;
+      globalThis.fetch=async()=>{calls++;return response;};
+      assert.equal(await researchNext(env.DB,'mock-only',1,2),'failed');
+      assert.equal(await researchNext(env.DB,'mock-only',1,2),'idle');
+      const data=await (await fetch(listQueue(reviewer,'pending&dashboard=1'))).json() as any;
+      assert.equal(data.stats.failed,1);
+      assert.equal(data.items[0].report,undefined);
+      await fetch(optedIn({...indexedPhone,asin:'ZZPHONE555',model:'Pixel 8'}));
+      assert.equal(await researchNext(env.DB,'mock-only',1,2),'budget');
+      assert.equal(calls,1);
+    }
+  } finally {globalThis.fetch=original;}
+});
+
+test('free report matches and unsupported manufacturers never trigger paid searches',async()=>{
+  const {syncReports}=await import('../src/worker/reports');
+  const {researchNext}=await import('../src/worker/research');
+  const {env,fetch,database}=environment(aiEnv);
+  await fetch(optedIn({...indexedPhone,brand:'Other'}));
+  assert.equal(await researchNext(env.DB,'mock-only',1,1),'idle');
+  await syncReports(env.DB,async()=>new Response(reportsCsv));
+  await fetch(optedIn({...indexedPhone,asin:'ZZPHONE108'}));
+  assert.equal(await researchNext(env.DB,'mock-only',1,1),'indexed');
+  assert.equal(database.sqlite.prepare('SELECT * FROM ai_budget').get(),undefined);
+});
+
+test('scheduled discovery is off by default, shares the daily cap and respects no-match cooldown',async()=>{
+  const {fetch,env,database}=environment({...aiEnv,AI_GLOBAL_DAILY_LIMIT:'1'});
+  const original=globalThis.fetch;
+  let attempts=0;
+  globalThis.fetch=async url=>{
+    const u=new URL(String(url));
+    if (u.host==='api.github.com') return new Response(reportsCsv);
+    if (u.host==='api.pinaic.com') {
+      attempts++;
+      return searched({url:'',model:'',date:'',kg:null,recycled:null,repair:null});
+    }
+    return Response.json(u.pathname.startsWith('/api/views/') ? {id:u.pathname.split('/').at(-1),rowsUpdatedAt:1700000000}
+      : u.search.includes('count(*)') ? [{total:'1'}] : [{pd_id:'1234567',brand_name:observation.brand,
+        model_number:observation.model,upc:observation.barcode,markets:'United States',display_type:'Computer Monitor'}]);
+  };
+  try {
+    await fetch(optedIn({...indexedPhone,model:'Pixel 8'}));
+    const tick=()=>worker.scheduled({} as ScheduledController,env);
+    await tick();
+    assert.equal(attempts,0);
+    env.AI_RESEARCH_DAILY_LIMIT='2';
+    await tick();
+    await tick();
+    assert.equal(attempts,1);
+    const data=await (await fetch(listQueue(reviewer,'pending&dashboard=1'))).json() as any;
+    assert.equal(data.stats.missing,1);
+    assert.equal(data.aiUsage.researchLimit,1);
+    assert.equal(data.stats.indexed,506);
+    assert.equal(data.items[0].report,undefined);
+    assert.equal((await fetch(aiRequest())).status,429);
+    database.sqlite.exec("UPDATE ai_budget SET day='2020-01-01'");
+    await tick();
+    assert.equal(attempts,1);
+    assert.equal(database.sqlite.prepare('SELECT * FROM ai_budget').get(),undefined);
   } finally {globalThis.fetch=original;}
 });

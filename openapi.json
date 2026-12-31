@@ -33,6 +33,7 @@
     "/api/v1/submissions": {
       "post": {
         "operationId": "submitObservation",
+        "parameters": [{ "name": "X-EcoPick-Research", "in": "header", "schema": { "type": "string", "enum": ["1"] }, "description": "After disclosure, permit manufacturer searches for the submitted category, brand and model. Ignored for general category suggestions." }],
         "summary": "Submit a listing or queue a cached general category for private review after consent.",
         "requestBody": { "required": true, "content": { "application/json": { "schema": { "oneOf": [{ "$ref": "#/components/schemas/Observation" }, { "$ref": "#/components/schemas/GeneralListing" }] } } } },
         "responses": {
@@ -75,11 +76,12 @@
       "get": {
         "operationId": "listSubmissions", "security": [{ "reviewKey": [] }],
         "parameters": [
-          { "name": "status", "in": "query", "schema": { "type": "string", "enum": ["pending","verified","rejected","categories"], "default": "pending" } },
+          { "name": "status", "in": "query", "schema": { "type": "string", "enum": ["pending","verified","rejected","categories","reports"], "default": "pending" } },
+          { "name": "dashboard", "in": "query", "schema": { "type": "string", "enum": ["1"] }, "description": "Include aggregate review statistics." },
           { "name": "after", "in": "query", "schema": { "$ref": "#/components/schemas/Asin" } }
         ],
         "responses": {
-          "200": { "description": "Review queue in ASIN order", "content": { "application/json": { "schema": { "type": "object", "properties": { "suggestions": { "type": "array", "maxItems": 20, "items": { "type": "object", "required": ["asin","label","created"], "properties": { "asin": { "$ref": "#/components/schemas/Asin" }, "label": { "type": "string" }, "created": { "type": "string", "format": "date-time" } } } }, "aiUsage": { "$ref": "#/components/schemas/AiUsage" }, "next": { "type": ["string","null"] }, "items": { "type": "array", "maxItems": 20, "items": { "type": "object", "properties": { "product": { "$ref": "#/components/schemas/Observation" }, "ai": { "$ref": "#/components/schemas/AiResult" }, "report": { "$ref": "#/components/schemas/ReportCandidate" }, "reviewedReport": { "$ref": "#/components/schemas/ReviewedReport" }, "candidate": { "$ref": "#/components/schemas/EpaCandidate" }, "revision": { "type": "integer" }, "status": { "type": "string" }, "note": { "type": "string" }, "updated": { "type": "string", "format": "date-time" }, "evidence": { "type": "array", "maxItems": 5, "items": { "$ref": "#/components/schemas/ReviewedClaim" } }, "energy": { "$ref": "#/components/schemas/Energy" } } } } } } } } },
+          "200": { "description": "Review queue in ASIN order", "content": { "application/json": { "schema": { "type": "object", "properties": { "suggestions": { "type": "array", "maxItems": 20, "items": { "type": "object", "required": ["asin","label","created"], "properties": { "asin": { "$ref": "#/components/schemas/Asin" }, "label": { "type": "string" }, "created": { "type": "string", "format": "date-time" } } } }, "stats": { "$ref": "#/components/schemas/ReviewStats" }, "aiUsage": { "$ref": "#/components/schemas/AiUsage" }, "next": { "type": ["string","null"] }, "items": { "type": "array", "maxItems": 20, "items": { "type": "object", "properties": { "product": { "$ref": "#/components/schemas/Observation" }, "ai": { "$ref": "#/components/schemas/AiResult" }, "research": { "enum": ["waiting","running","candidate","missing","failed","indexed"] }, "report": { "$ref": "#/components/schemas/ReportCandidate" }, "reviewedReport": { "$ref": "#/components/schemas/ReviewedReport" }, "candidate": { "$ref": "#/components/schemas/EpaCandidate" }, "revision": { "type": "integer" }, "status": { "type": "string" }, "note": { "type": "string" }, "updated": { "type": "string", "format": "date-time" }, "evidence": { "type": "array", "maxItems": 5, "items": { "$ref": "#/components/schemas/ReviewedClaim" } }, "energy": { "$ref": "#/components/schemas/Energy" } } } } } } } } },
           "401": { "description": "Invalid review key" }
         }
       },
@@ -230,17 +232,27 @@
           "barcode": { "type": "string", "description": "Single check-digit-valid GTIN or empty" }
         }
       },
+      "ReviewStats": {
+        "type": "object", "properties": {
+          "pending": { "type": "integer" }, "verified": { "type": "integer" }, "rejected": { "type": "integer" },
+          "categories": { "type": "integer" }, "indexed": { "type": "integer" }, "fetched": { "type": ["integer","null"] },
+          "published": { "type": "integer" }, "waiting": { "type": "integer" }, "candidates": { "type": "integer" },
+          "failed": { "type": "integer" }, "missing": { "type": "integer" }
+        }
+      },
       "AiUsage": {
         "type": "object", "required": ["day","daily","calls","automatic"],
         "properties": {
           "day": { "type": "string", "format": "date" }, "daily": { "type": "integer" }, "calls": { "type": "integer" },
-          "automatic": { "type": "integer" }
+          "automatic": { "type": "integer" }, "research": { "type": "integer" },
+          "globalLimit": { "type": "integer" }, "researchLimit": { "type": "integer" }
         }
       },
       "Report": {
-        "type": "object", "required": ["name","origin","url","kg","date"],
+        "type": "object", "required": ["name","origin","url","date"],
+        "anyOf": [{ "required": ["kg"] }, { "required": ["recycled"] }, { "required": ["repair"] }],
         "properties": {
-          "origin": { "enum": ["Apple","Boavizta"] }, "name": { "type": "string" }, "url": { "type": "string", "format": "uri" },
+          "origin": { "enum": ["Apple","Boavizta","Manufacturer"] }, "name": { "type": "string" }, "url": { "type": "string", "format": "uri" },
           "date": { "type": "string" }, "kg": { "type": "number" }, "recycled": { "type": "number" },
           "repair": { "type": "object", "properties": { "score": { "type": "number" }, "url": { "type": "string", "format": "uri" } } }
         }

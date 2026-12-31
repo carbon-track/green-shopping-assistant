@@ -8,7 +8,7 @@ export const base = __AIR_PREVIEW__ ? 'http://127.0.0.1:8791/api/v1/' : 'https:/
 
 async function post(path: 'submissions' | 'matches', data: unknown) {
   const response = await fetch(base + path, {
-    method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data),
+    method:'POST', headers:{'Content-Type':'application/json',...(path==='submissions' ? {'X-EcoPick-Research':'1'} : {})}, body:JSON.stringify(data),
     credentials:'omit', redirect:'error', cache:'no-store', referrerPolicy:'no-referrer', signal:AbortSignal.timeout(8000),
   });
   if (!response.ok && response.status !== 409) throw new Error('Cloud unavailable');
@@ -60,7 +60,7 @@ export function displayReceipt(host: HTMLElement, receipt: Receipt) {
       return a;
     };
     box.append(link(report.url,report.name+' ↗'),' · '+report.date,document.createElement('br'),reportSummary(report));
-    if (report.repair && publicSource(report.repair.url)) box.append(' · ',link(report.repair.url,'iFixit ↗'));
+    if (report.repair && report.repair.url!==report.url && publicSource(report.repair.url)) box.append(' · ',link(report.repair.url,report.origin==='Manufacturer'?'Manufacturer ↗':'iFixit ↗'));
     if (report.origin==='Boavizta') box.append(document.createElement('br'),link(reportDataset,'Boavizta'),' · ',link(reportLicense,'ODbL 1.0'));
     box.append(document.createElement('br'),'Reviewed '+report.checkedAt.slice(0,10));
     host.append(box);
@@ -78,4 +78,4 @@ export function energyDetails(energy: EnergyMatch) {
   return box;
 }
 
-export const disclosure = 'Send this ASIN, category, brand, model, barcode and specs to EcoPick for review? Approved identifiers can be reused by other shoppers.';
+export const disclosure = 'Send this ASIN, category, brand, model, barcode and specs to EcoPick for review? EcoPick may search manufacturer reports via Pinaic using category, brand and model. Approved identifiers can be reused by other shoppers.';

@@ -321,7 +321,7 @@ async function connect() {
 }
 
 automatic.onchange = () => {
-  if (automatic.checked && !confirm('While this side panel is open, send new products from active Amazon.com tabs to EcoPick for review? This includes ASIN, category, brand, model, barcode and specs. For general analyses EcoPick checks the short title and Amazon category, then stores only the ID and AI category for review. Approved identifiers can be reused.')) automatic.checked = false;
+  if (automatic.checked && !confirm('While this side panel is open, send new products from active Amazon.com tabs to EcoPick for review? This includes ASIN, category, brand, model, barcode and specs. EcoPick may search manufacturer reports via Pinaic using category, brand and model. For general analyses EcoPick checks the short title and Amazon category, then stores only the ID and AI category for review. Approved identifiers can be reused.')) automatic.checked = false;
   scheduleUpload();
 };
 local.onclick = () => port?.postMessage({type:'save',key:page?.key});

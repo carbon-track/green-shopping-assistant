@@ -148,8 +148,8 @@ function AiGuide() {
       </details>
       <details>
         <summary>{t('What counts toward the daily limit?', '每天的额度怎么算？')}</summary>
-        <p>{t(`By default, each installation gets ${AI_DAILY_DEFAULT} new AI requests per day, shared across automatic and manual use. Failed model calls count. Cached suggestions and skipped matches are free. The limit resets at 00:00 UTC.`,
-          `每次安装默认每天可发起 ${AI_DAILY_DEFAULT} 次新请求，手动和自动共用。模型调用失败也占用额度，复用缓存或匹配到资料后跳过调用不扣额度。每天 UTC 00:00 重置。`)}</p>
+        <p>{t(`By default, each installation gets ${AI_DAILY_DEFAULT} new AI requests per day, shared across automatic and manual use. A shared service limit may apply sooner. Failed model calls count. Cached suggestions and skipped matches are free. The limit resets at 00:00 UTC.`,
+          `每次安装默认每天可发起 ${AI_DAILY_DEFAULT} 次新请求，手动和自动共用。全站额度可能提前用完。模型调用失败也占用额度，复用缓存或匹配到资料后跳过调用不扣额度。每天 UTC 00:00 重置。`)}</p>
       </details>
     </div>
     <aside className="suggestions">
@@ -191,6 +191,8 @@ function Privacy() {
         <summary>{t('How does cloud review work?', '哪些商品会提交云端审核？')}</summary>
         <p>{t('With auto-submit off, choose “Submit for cloud review” to share the ID, category, brand, model, barcode and specs. For a suggested category, EcoPick rechecks the short title and Amazon category against its cache and stores only the product ID and suggestion for private review. Auto-submit starts off and needs separate consent each panel session.',
           '未开启自动提交时，需确认「Submit for cloud review」才会提交商品编号、品类、品牌、型号、条码和规格。提交 AI 品类建议时，EcoPick 用短标题和 Amazon 分类核对缓存，审核队列仅保留商品编号和候选品类。自动提交默认关闭，每次侧栏会话都需要单独授权。')}</p>
+        <p>{t('For products submitted with permission, EcoPick may use Pinaic to search manufacturer reports by category, brand and model. A reviewer must check the exact product and figures before sharing a report.',
+          '经你确认提交后，EcoPick 可通过 Pinaic 按品类、品牌和型号查找厂商报告。审核员核对具体规格和数据后才能公开报告。')}</p>
         <p>{t('“Pending review” means EcoPick received the details. Approved identifiers and public evidence links can later appear for other shoppers.',
           '「Pending review」表示已收到资料。审核通过的标识和公开证据链接可供其他用户查看。')}</p>
       </details>

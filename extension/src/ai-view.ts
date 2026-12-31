@@ -8,6 +8,7 @@ const errors:Record<string,string> = {
   'ai-disabled':'AI analysis is unavailable on this server.',
   'ai-unavailable':'The AI provider couldn’t return a usable answer. Try again later.',
   'invalid-client':'Reload the EcoPick extension and try again.',
+  'global-budget':'EcoPick’s shared daily AI limit is reached. Resets at 00:00 UTC.',
   'budget':'Daily AI limit reached. Resets at 00:00 UTC.',
   'rate-limited':'Too many requests. Try again in a minute.',
   'busy':'Already analyzing this product. Try again shortly.',
@@ -172,8 +173,8 @@ export function aiView(settings:HTMLElement,request:(auto:boolean)=>void, onCate
       }
       if (!res.ok) {
         const code = data?.error?.code;
-        if (code==='budget') {
-          unavailable(errors.budget);
+        if (code==='budget' || code==='global-budget') {
+          unavailable(errors[code]);
           return;
         }
         if (Object.hasOwn(errors,code)) return renderOffer(errors[code]);

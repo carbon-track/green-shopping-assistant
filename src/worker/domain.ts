@@ -122,6 +122,9 @@ export const CANDIDATES_V1 = { version:'1.0.0', maxAgeDays:30 } as const;
 // Reviewed manufacturer references are informational only. They never enter a score.
 export const REPORT_REFERENCES_V1 = {version:'1.0.0',indexMaxAgeDays:30,refreshDays:7} as const;
 
+// Private discovery candidates only. Published reports still require explicit review.
+export const REPORT_DISCOVERY_V1 = {version:'1.0.0',candidateDays:30,missDays:30,failureDays:7} as const;
+
 // Shopper-facing references are informational only, separate from reviewed claims.
 export const SHOPPING_REFERENCES_V1 = { version:'1.0.0', indexVersion:CANDIDATES_V1.version } as const;
 

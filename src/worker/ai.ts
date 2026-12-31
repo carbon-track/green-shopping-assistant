@@ -1,7 +1,8 @@
 import { AI_MODEL, topics, validGuidance, validCategoryLabel, type AiResult, type AnalysisInput } from '../shared/ai';
 import { categories, describeProduct } from '../shared/products';
+import { reserveAnalysis } from './budget';
 
-const endpoint = 'https://api.pinaic.com/v1/responses';
+export const endpoint = 'https://api.pinaic.com/v1/responses';
 const ttl = 7*86400000;
 function instructions(general:boolean) {
   return [
@@ -80,7 +81,7 @@ async function generate(p:AnalysisInput,key:string) {
   return {advice};
 }
 
-export async function analyzeMiss(db:D1Database,p:AnalysisInput,key:string,daily:number,token:string,auto:boolean) {
+export async function analyzeMiss(db:D1Database,p:AnalysisInput,key:string,daily:number,token:string,auto:boolean,globalLimit:number) {
   const id = await fingerprint(p);
   const now = Date.now();
   const day = new Date(now).toISOString().slice(0,10);
@@ -98,10 +99,11 @@ export async function analyzeMiss(db:D1Database,p:AnalysisInput,key:string,daily
   if (!lock.meta.changes) return 'busy';
   try {
     // Reserve before calling Pinaic. Concurrent tabs cannot spend the same final slot.
-    const slot = await db.prepare(`INSERT INTO ai_install_usage(day,token,calls,automatic) VALUES(?,?,1,?)
-      ON CONFLICT(day,token) DO UPDATE SET calls=calls+1,automatic=automatic+excluded.automatic
-      WHERE calls<? RETURNING calls`).bind(day,token,Number(auto),daily).first<{calls:number}>();
-    if (!slot) return 'budget';
+    const slot = await reserveAnalysis(db,day,token,auto,daily,globalLimit);
+    if (!slot) {
+      const used=await db.prepare('SELECT calls FROM ai_install_usage WHERE day=? AND token=?').bind(day,token).first<number>('calls');
+      return (used??0)>=daily ? 'budget' : 'global-budget';
+    }
     const guidance = await generate(p,key);
     const result = {...guidance,generated:new Date().toISOString(),cached:false};
     await db.prepare('UPDATE ai_guidance SET payload=?, expires=? WHERE fingerprint=? AND lease=?')

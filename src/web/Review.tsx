@@ -1,7 +1,7 @@
 import './style.css';
 import { useRef, useState, type FormEvent } from 'react';
 import { categories, describeProduct } from '../shared/products';
-import { datasets, energyUrl, type EnergyCategory, type Submission } from '../shared/submissions';
+import { datasets, energyUrl, type EnergyCategory, type Submission, type ReviewStats, type AiUsage } from '../shared/submissions';
 import { needsCertificate, needsShare, reviewable, validSource, type Candidate, type ClaimSource } from '../shared/claims';
 import { CLAIM_REVIEW_V1 } from '../worker/domain';
 import { reportDataset, reportLicense, reportSummary, type Report } from '../shared/reports';
@@ -11,14 +11,48 @@ function ReportSource({report:r}:{report:Report}) {
   return <div className="report-source">
     <a href={r.url} target="_blank" rel="noreferrer">{r.name} ↗</a> · {r.date}
     <p>{reportSummary(r)}</p>
-    {r.repair && <a href={r.repair.url} target="_blank" rel="noreferrer">iFixit teardown ↗</a>}
+    {r.repair && r.repair.url!==r.url && <a href={r.repair.url} target="_blank" rel="noreferrer">{r.origin==='Manufacturer'?'Manufacturer':'iFixit teardown'} ↗</a>}
     {r.origin==='Boavizta' && <small>Via <a href={reportDataset} target="_blank" rel="noreferrer">Boavizta</a> · <a href={reportLicense} target="_blank" rel="noreferrer">ODbL 1.0</a></small>}
   </div>;
 }
 
 type Queue = {items:Submission[]; suggestions?:{asin:string;label:string;created:string}[]; next:string|null;
-  aiUsage?:{day:string;daily:number;calls:number;automatic:number}};
-type Status = Submission['status'] | 'categories';
+  stats?:ReviewStats; aiUsage?:AiUsage};
+const filters={pending:'Pending',reports:'AI reports',categories:'Category suggestions',verified:'Verified',rejected:'Rejected'};
+type Status = keyof typeof filters;
+
+function Dashboard({stats:s,usage:u,status,busy,onSelect}:{
+  stats:ReviewStats;usage:AiUsage;status:Status;busy:boolean;onSelect:(status:Status)=>void;
+}) {
+  const spent=u.calls+u.research;
+  return <section className="review-metrics" aria-label="Review dashboard">
+    <div className="queue-counts">{(['pending','verified','rejected','categories'] as const).map(k=>
+      <button key={k} type="button" disabled={busy} aria-pressed={status===k} onClick={()=>onSelect(k)}>
+        {filters[k]}<strong>{s[k].toLocaleString()}</strong>
+      </button>)}</div>
+    <div className="review-overview">
+      <div>
+        <h2>AI calls <small>{u.day} UTC</small></h2>
+        <strong>{spent} <span>{u.globalLimit ? '/ '+u.globalLimit : '· AI off'}</span></strong>
+        {u.globalLimit>0 && <progress aria-label="Shared AI calls" value={spent} max={u.globalLimit}/>}
+        <p>{u.automatic} automatic · {u.calls-u.automatic} manual · {u.research} searches</p>
+        {u.globalLimit>0 && <small>{u.daily} per installation · {u.researchLimit ? u.researchLimit+' searches per day':'Search off'}</small>}
+      </div>
+      <div>
+        <h2>Manufacturer reports</h2>
+        <strong>{s.indexed.toLocaleString()} <span>indexed</span></strong>
+        <p>{s.published} attached to verified listings</p>
+        <small>{s.fetched ? 'Index updated '+new Date(s.fetched).toLocaleDateString():'No index synced yet'}</small>
+      </div>
+    </div>
+    <div className="review-discovery">
+      <button disabled={busy} aria-pressed={status==='reports'} onClick={()=>onSelect('reports')}>
+        AI reports · {s.candidates} {s.candidates===1?'model':'models'} ↗
+      </button>
+      <small>{s.waiting} queued · {s.missing} no match · {s.failed} failed</small>
+    </div>
+  </section>;
+}
 
 function EvidenceEditor({candidate}:{candidate?:Candidate}) {
   const [rows,setRows] = useState<ClaimSource[]>([]);
@@ -92,7 +126,7 @@ export default function Review() {
   }
 
   async function load(next = status, after = '') {
-    const data = await api('submissions?status=' + next + '&after=' + after);
+    const data = await api('submissions?dashboard=1&status=' + next + '&after=' + after);
     setQueue(data);
     setStatus(next);
   }
@@ -111,9 +145,11 @@ export default function Review() {
       <input type="password" name="token" autoComplete="off" required placeholder="Review key" aria-label="Review key"/>
       <button disabled={busy}>Open queue</button>
     </form> : <>
+      {queue.stats && queue.aiUsage && <Dashboard stats={queue.stats} usage={queue.aiUsage}
+        status={status} busy={busy} onSelect={next=>void run(()=>load(next))}/>}
       <div className="controls">
         <select disabled={busy} aria-label="Status" value={status} onChange={e => void run(() => load(e.target.value as Status))}>
-          <option value="pending">Pending</option><option value="categories">Category suggestions</option><option value="verified">Verified</option><option value="rejected">Rejected</option>
+          {Object.entries(filters).map(([name,label])=><option key={name} value={name}>{label}</option>)}
         </select>
         <button disabled={busy} onClick={() => void run(() => load())}>Refresh</button>
         <button disabled={busy} onClick={() => { token.current=''; setQueue(null); setMessage(''); }}>Sign out</button>
@@ -134,11 +170,6 @@ export default function Review() {
             +(result.cached ? ' · Cached' : '') : 'Refresh pending. Try again tomorrow.');
         })}>Sync product reports</button>
       </div>
-      {queue.aiUsage && <div className="ai-usage">
-        <strong>AI calls · {queue.aiUsage.calls}</strong>
-        <small>{queue.aiUsage.automatic} automatic · {queue.aiUsage.calls-queue.aiUsage.automatic} manual</small>
-        <small>{queue.aiUsage.daily} per installation · {queue.aiUsage.day} UTC</small>
-      </div>}
       <p>{status==='categories' ? 'Accepted categories stay private for planning. Products remain unrated.' : 'Verification shares identifiers and any public sources you add. Notes stay private.'}</p>
     </>}
     <p role="status">{busy ? 'Working…' : message}</p>
@@ -153,7 +184,7 @@ export default function Review() {
         })}>{decision==='accepted'?'Accept category':'Dismiss'}</button>)}</div>
     </article>)}
     {queue && !queue.items.length && !queue.suggestions?.length && <p>No products in this queue.</p>}
-    {queue?.items.map(({product:p,energy,updated,note,revision,evidence,candidate,ai,report,reviewedReport}) => <article key={p.asin+'-'+revision}>
+    {queue?.items.map(({product:p,energy,updated,note,revision,evidence,candidate,ai,report,research,reviewedReport}) => <article key={p.asin+'-'+revision}>
       <small>{categories[p.category]} · {new Date(updated).toLocaleString()} · Revision {revision}</small>
       <h2>{[p.brand,p.model].filter(Boolean).join(' ') || categories[p.category]}</h2>
       <a href={'https://www.amazon.com/dp/'+p.asin} target="_blank" rel="noreferrer">{p.asin} ↗</a> {p.barcode}
@@ -164,6 +195,7 @@ export default function Review() {
       </details>}
       {energy ? <p><a href={energyUrl(energy)} target="_blank" rel="noreferrer">ENERGY STAR candidate {energy.id} ↗</a>
         {' · '}{energy.updated} · {energy.metrics.join(' · ')}</p> : Object.hasOwn(datasets,p.category) && <p>No current official match.</p>}
+      {research && !report && <small>Manufacturer search · {research}</small>}
       {reviewedReport && <><small>Report reviewed · {reviewedReport.checkedAt.slice(0,10)}</small>
         <ReportSource report={reviewedReport}/></>}
       {note && <p>{note}</p>}
@@ -188,12 +220,12 @@ export default function Review() {
       }}>
         <input name="reason" required maxLength={500} placeholder="Evidence or reason" aria-label={'Review note for '+p.asin}/>
         {report && <aside className="report-review" key={report.id}>
-          <strong>Report candidate · Unverified</strong>
+          <strong>{report.origin==='Manufacturer'?'AI report candidate':'Report candidate'} · Unverified</strong>
           <ReportSource report={report}/>
           <label><input type="checkbox" name="reportId" value={report.id}/> I checked this configuration and the figures. Publish with verification.</label>
         </aside>}
-        {status === 'pending' && <EvidenceEditor candidate={candidate}/>}
-        {status === 'pending' ? <><button disabled={busy} value="verified">Verify identity</button>
+        {(status === 'pending' || status === 'reports') && <EvidenceEditor candidate={candidate}/>}
+        {status === 'pending' || status === 'reports' ? <><button disabled={busy} value="verified">Verify identity</button>
           <button disabled={busy} value="rejected">Reject</button></> : <button disabled={busy} value="pending">Reopen</button>}
       </form>
     </article>)}
